@@ -2804,9 +2804,6 @@ async function ensureNoChokeScores(scores, gamemode, engineChoice = null, onProg
             const perfect = stats.perfect !== undefined ? stats.perfect : (stats.count_geki || 0);
             const good = stats.good !== undefined ? stats.good : (stats.count_katu || 0);
 
-            let beatmap_id = score.beatmap?.id;
-            if (!beatmap_id) return;
-
             // Fast-path: Si la jugada no tuvo misses y no requiere rework, usamos sus datos de inmediato
             if (miss === 0 && !score.values && typeof score.pp === 'number' && score.pp > 0) {
                 score.noChoke = {
@@ -2819,6 +2816,22 @@ async function ensureNoChokeScores(scores, gamemode, engineChoice = null, onProg
                 };
                 return;
             }
+
+            let beatmap_id = score.beatmap?.id;
+            if (!beatmap_id && score.beatmap?.checksum) {
+                const resolved = await BeatmapModel.lookupBeatmapByMD5(score.beatmap.checksum).catch(() => null);
+                if (resolved?.id) {
+                    beatmap_id = resolved.id;
+                    score.beatmap.id = resolved.id;
+                    if (!score.beatmap.beatmapset_id && resolved.beatmapset_id) {
+                        score.beatmap.beatmapset_id = resolved.beatmapset_id;
+                    }
+                    if (score.beatmapset && !score.beatmapset.id && resolved.beatmapset_id) {
+                        score.beatmapset.id = resolved.beatmapset_id;
+                    }
+                }
+            }
+            if (!beatmap_id) return;
 
             const ncStats = {
                 perfect: perfect,
@@ -2853,6 +2866,39 @@ async function ensureNoChokeScores(scores, gamemode, engineChoice = null, onProg
             const ncRank = calculateNoChokeRank(ncStats, score.mods, mode);
             const beatmapset_id = score.beatmap?.beatmapset_id || score.beatmap?.set_id || score.beatmapset?.id;
             const beatmapMeta = score.beatmapset ? { ...score.beatmap, beatmapset: score.beatmapset } : score.beatmap;
+
+            if (score.user?.server === 'droid') {
+                const droidEngine = require("../utils/droidDifficultyEngine.js");
+                const filePath = await BeatmapModel.downloadBeatmapOsuFile(beatmapset_id, beatmap_id, beatmapMeta);
+                if (filePath && fs.existsSync(filePath)) {
+                    const osuContent = fs.readFileSync(filePath, 'utf8');
+                    const droidAttrs = droidEngine.calculateDroidPlayAttributes(osuContent, score, String(beatmap_id));
+                    if (droidAttrs) {
+                        const maxCombo = droidAttrs.beatmap_max_combo || score.max_combo;
+                        // ponytail: Escalar el PP del servidor con el ratio FC/actual de @rian8337 para compensar diferencias entre versiones de rework de droid
+                        let ncPP = droidAttrs.pp_fc || score.pp || 0;
+                        if (typeof score.pp === 'number' && score.pp > 0 && droidAttrs.user_pp > 0 && droidAttrs.pp_fc > 0) {
+                            ncPP = Number((score.pp * Math.max(1, droidAttrs.pp_fc / droidAttrs.user_pp)).toFixed(2));
+                        }
+                        score.beatmap_max_combo = maxCombo;
+                        if (score.beatmap) {
+                            score.beatmap.max_combo = maxCombo;
+                            score.beatmap.difficulty_rating = droidAttrs.stars;
+                        }
+                        score.noChoke = {
+                            accuracy: ncAcc * 100,
+                            pp: ncPP,
+                            live_pp: ncPP,
+                            rank: ncRank,
+                            max_combo: maxCombo,
+                            statistics: ncStats
+                        };
+                        return;
+                    }
+                }
+                return;
+            }
+
             const map = await BeatmapModel.getBeatmap_osu(beatmapset_id, beatmap_id, beatmapMeta, engineChoice);
             const maxAttrs = calculatePP(score, map, "maximo_pp", null, engineChoice);
             const maxCombo = (maxAttrs && maxAttrs.difficulty ? maxAttrs.difficulty.maxCombo : maxAttrs?.maxCombo) || score.beatmap?.max_combo || score.max_combo;

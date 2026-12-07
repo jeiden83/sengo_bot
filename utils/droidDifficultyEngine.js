@@ -60,6 +60,24 @@ function parseMods(modsInput) {
 }
 
 /**
+ * Extrae parámetros de estadísticas personalizados de mods nativos de osu!droid
+ * (ej. Custom Speed `CS` con `rateMultiplier`).
+ */
+function parseDroidStats(modsInput) {
+    const stats = {};
+    if (!Array.isArray(modsInput)) return stats;
+
+    for (const m of modsInput) {
+        if (!m || typeof m !== 'object') continue;
+        const acronym = typeof m.acronym === 'string' ? m.acronym.toUpperCase() : '';
+        if (acronym === 'CS' && m.settings && typeof m.settings.rateMultiplier === 'number' && m.settings.rateMultiplier > 0) {
+            stats.speedMultiplier = m.settings.rateMultiplier;
+        }
+    }
+    return stats;
+}
+
+/**
  * Calcula la dificultad y atributos de rendimiento de una jugada de osu!droid
  * @param {string|Buffer} osuContent Contenido del archivo .osu
  * @param {object} score Objeto de score normalizado de osu!droid
@@ -71,9 +89,10 @@ function calculateDroidScoreSkills(osuContent, score, cacheKey = null) {
     const contentStr = Buffer.isBuffer(osuContent) ? osuContent.toString('utf8') : String(osuContent);
     const beatmap = getDecodedBeatmap(contentStr, cacheKey);
 
-    const mods = parseMods(score.mods || score.droid_mods);
+    const mods = parseMods(score.droid_mods || score.mods);
+    const droidStats = parseDroidStats(score.droid_mods || score.mods);
     const diffCalc = new osuDifficulty.DroidDifficultyCalculator(beatmap);
-    diffCalc.calculate({ mods });
+    diffCalc.calculate({ mods, stats: droidStats });
 
     const diffAttrs = diffCalc.attributes;
     const maxCombo = diffAttrs.maxCombo || 1;
@@ -152,9 +171,10 @@ function calculateDroidPlayAttributes(osuContent, score, cacheKey = null) {
     const contentStr = Buffer.isBuffer(osuContent) ? osuContent.toString('utf8') : String(osuContent);
     const beatmap = getDecodedBeatmap(contentStr, cacheKey);
 
-    const mods = parseMods(score.mods || score.droid_mods);
+    const mods = parseMods(score.droid_mods || score.mods);
+    const droidStats = parseDroidStats(score.droid_mods || score.mods);
     const diffCalc = new osuDifficulty.DroidDifficultyCalculator(beatmap);
-    diffCalc.calculate({ mods });
+    diffCalc.calculate({ mods, stats: droidStats });
 
     const diffAttrs = diffCalc.attributes;
     const maxCombo = diffAttrs.maxCombo || 1;
@@ -257,5 +277,6 @@ module.exports = {
     loadDroidModules,
     calculateDroidScoreSkills,
     calculateDroidPlayAttributes,
-    parseMods
+    parseMods,
+    parseDroidStats
 };
