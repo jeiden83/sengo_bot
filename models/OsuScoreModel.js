@@ -2875,11 +2875,9 @@ async function ensureNoChokeScores(scores, gamemode, engineChoice = null, onProg
                     const droidAttrs = droidEngine.calculateDroidPlayAttributes(osuContent, score, String(beatmap_id));
                     if (droidAttrs) {
                         const maxCombo = droidAttrs.beatmap_max_combo || score.max_combo;
-                        // ponytail: Escalar el PP del servidor con el ratio FC/actual de @rian8337 para compensar diferencias entre versiones de rework de droid
-                        let ncPP = droidAttrs.pp_fc || score.pp || 0;
-                        if (typeof score.pp === 'number' && score.pp > 0 && droidAttrs.user_pp > 0 && droidAttrs.pp_fc > 0) {
-                            ncPP = Number((score.pp * Math.max(1, droidAttrs.pp_fc / droidAttrs.user_pp)).toFixed(2));
-                        }
+                        const ncPP = droidAttrs.pp_fc > 0
+                            ? Math.max(droidAttrs.pp_fc, score.pp || 0)
+                            : (score.pp || 0);
                         score.beatmap_max_combo = maxCombo;
                         if (score.beatmap) {
                             score.beatmap.max_combo = maxCombo;

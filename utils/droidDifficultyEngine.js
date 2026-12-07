@@ -34,47 +34,39 @@ function getDecodedBeatmap(contentStr, cacheKey = null) {
 }
 
 /**
- * Normaliza cualquier formato de mods de entrada a un array de Mod de @rian8337/osu-base
+ * Normaliza cualquier formato de mods de entrada a un ModMap de @rian8337/osu-base v4
+ * preservando settings nativos de osu!droid (CS rateMultiplier, FL areaFollowDelay, PR, RV6, etc.)
  */
 function parseMods(modsInput) {
     const { osuBase } = loadDroidModules();
-    if (!modsInput) return [];
+    if (!modsInput) return new osuBase.ModMap();
+
+    if (modsInput instanceof osuBase.ModMap) return modsInput;
 
     if (Array.isArray(modsInput)) {
-        // Caso: array de objetos [{ acronym: 'HD' }] o strings ['HD', 'DT']
-        const acronyms = modsInput.map(m => {
-            if (typeof m === 'string') return m.toUpperCase();
-            if (m && typeof m.acronym === 'string') return m.acronym.toUpperCase();
-            return '';
-        }).filter(Boolean);
-        const combined = acronyms.filter(a => a !== 'CL' && a !== 'NM').join('');
-        return osuBase.ModUtil.pcStringToMods(combined);
+        const serialized = modsInput
+            .map(m => {
+                if (typeof m === 'string') {
+                    const acronym = m.toUpperCase();
+                    return acronym && acronym !== 'CL' && acronym !== 'NM' ? { acronym } : null;
+                }
+                if (m && typeof m.acronym === 'string') {
+                    const acronym = m.acronym.toUpperCase();
+                    if (!acronym || acronym === 'CL' || acronym === 'NM') return null;
+                    return m.settings ? { acronym, settings: m.settings } : { acronym };
+                }
+                return null;
+            })
+            .filter(Boolean);
+        return osuBase.ModUtil.deserializeMods(serialized);
     }
 
     if (typeof modsInput === 'string') {
-        const clean = modsInput.replace(/[^A-Za-z]/g, '').toUpperCase();
+        const clean = modsInput.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
         return osuBase.ModUtil.pcStringToMods(clean);
     }
 
-    return [];
-}
-
-/**
- * Extrae parámetros de estadísticas personalizados de mods nativos de osu!droid
- * (ej. Custom Speed `CS` con `rateMultiplier`).
- */
-function parseDroidStats(modsInput) {
-    const stats = {};
-    if (!Array.isArray(modsInput)) return stats;
-
-    for (const m of modsInput) {
-        if (!m || typeof m !== 'object') continue;
-        const acronym = typeof m.acronym === 'string' ? m.acronym.toUpperCase() : '';
-        if (acronym === 'CS' && m.settings && typeof m.settings.rateMultiplier === 'number' && m.settings.rateMultiplier > 0) {
-            stats.speedMultiplier = m.settings.rateMultiplier;
-        }
-    }
-    return stats;
+    return new osuBase.ModMap();
 }
 
 /**
@@ -90,11 +82,8 @@ function calculateDroidScoreSkills(osuContent, score, cacheKey = null) {
     const beatmap = getDecodedBeatmap(contentStr, cacheKey);
 
     const mods = parseMods(score.droid_mods || score.mods);
-    const droidStats = parseDroidStats(score.droid_mods || score.mods);
-    const diffCalc = new osuDifficulty.DroidDifficultyCalculator(beatmap);
-    diffCalc.calculate({ mods, stats: droidStats });
+    const diffAttrs = new osuDifficulty.DroidDifficultyCalculator().calculate(beatmap, mods);
 
-    const diffAttrs = diffCalc.attributes;
     const maxCombo = diffAttrs.maxCombo || 1;
     const combo = typeof score.max_combo === 'number' ? score.max_combo : maxCombo;
 
@@ -125,8 +114,7 @@ function calculateDroidScoreSkills(osuContent, score, cacheKey = null) {
         });
     }
 
-    const perfCalc = new osuDifficulty.DroidPerformanceCalculator(diffAttrs);
-    perfCalc.calculate({
+    const perfCalc = new osuDifficulty.DroidPerformanceCalculator(diffAttrs).calculate({
         combo,
         accPercent: accObj
     });
@@ -134,9 +122,9 @@ function calculateDroidScoreSkills(osuContent, score, cacheKey = null) {
     const aimPP = Number.isFinite(perfCalc.aim) ? perfCalc.aim : 0;
     const tapPP = Number.isFinite(perfCalc.tap) ? perfCalc.tap : 0;
     const accPP = Number.isFinite(perfCalc.accuracy) ? perfCalc.accuracy : 0;
-    const visualPP = Number.isFinite(perfCalc.visual) ? perfCalc.visual : 0;
+    const rawReadingPP = Number.isFinite(perfCalc.reading) ? perfCalc.reading : 0;
     const flPP = Number.isFinite(perfCalc.flashlight) ? perfCalc.flashlight : 0;
-    const readingPP = Math.max(visualPP, flPP);
+    const readingPP = Math.max(rawReadingPP, flPP);
     const totalPP = Number.isFinite(perfCalc.total) ? perfCalc.total : 0;
 
     return {
@@ -146,12 +134,12 @@ function calculateDroidScoreSkills(osuContent, score, cacheKey = null) {
         speedPP: Number(tapPP.toFixed(2)),   // Tap en droid equivale a Speed
         accPP: Number(accPP.toFixed(2)),
         readingPP: Number(readingPP.toFixed(2)),
-        visualPP: Number(visualPP.toFixed(2)),
+        visualPP: Number(rawReadingPP.toFixed(2)),
         flashlightPP: Number(flPP.toFixed(2)),
         aimDifficulty: diffAttrs.aimDifficulty,
         tapDifficulty: diffAttrs.tapDifficulty,
         rhythmDifficulty: diffAttrs.rhythmDifficulty,
-        visualDifficulty: diffAttrs.visualDifficulty
+        visualDifficulty: diffAttrs.readingDifficulty
     };
 }
 
@@ -172,11 +160,8 @@ function calculateDroidPlayAttributes(osuContent, score, cacheKey = null) {
     const beatmap = getDecodedBeatmap(contentStr, cacheKey);
 
     const mods = parseMods(score.droid_mods || score.mods);
-    const droidStats = parseDroidStats(score.droid_mods || score.mods);
-    const diffCalc = new osuDifficulty.DroidDifficultyCalculator(beatmap);
-    diffCalc.calculate({ mods, stats: droidStats });
+    const diffAttrs = new osuDifficulty.DroidDifficultyCalculator().calculate(beatmap, mods);
 
-    const diffAttrs = diffCalc.attributes;
     const maxCombo = diffAttrs.maxCombo || 1;
     const combo = typeof score.max_combo === 'number' ? score.max_combo : maxCombo;
 
@@ -207,8 +192,10 @@ function calculateDroidPlayAttributes(osuContent, score, cacheKey = null) {
         });
     }
 
-    const currentPerf = new osuDifficulty.DroidPerformanceCalculator(diffAttrs);
-    currentPerf.calculate({ combo, accPercent: currentAccObj });
+    const currentPerf = new osuDifficulty.DroidPerformanceCalculator(diffAttrs).calculate({
+        combo,
+        accPercent: currentAccObj
+    });
 
     // 2. FC Play (si no fue FC)
     const isFC = score.perfect || (nmiss === 0 && combo >= maxCombo - 2);
@@ -232,15 +219,19 @@ function calculateDroidPlayAttributes(osuContent, score, cacheKey = null) {
                 nmiss: 0
             });
         }
-        const fcPerf = new osuDifficulty.DroidPerformanceCalculator(diffAttrs);
-        fcPerf.calculate({ combo: maxCombo, accPercent: fcAccObj });
+        const fcPerf = new osuDifficulty.DroidPerformanceCalculator(diffAttrs).calculate({
+            combo: maxCombo,
+            accPercent: fcAccObj
+        });
         pp_fc = Number(fcPerf.total.toFixed(2));
     }
 
     // 3. 100% SS Max PP
     const ssAccObj = new osuBase.Accuracy({ percent: 100, nobjects: totalHits });
-    const ssPerf = new osuDifficulty.DroidPerformanceCalculator(diffAttrs);
-    ssPerf.calculate({ combo: maxCombo, accPercent: ssAccObj });
+    const ssPerf = new osuDifficulty.DroidPerformanceCalculator(diffAttrs).calculate({
+        combo: maxCombo,
+        accPercent: ssAccObj
+    });
 
     const stars = Number((diffAttrs.starRating || 0).toFixed(2));
     const user_pp = Number(currentPerf.total.toFixed(2));
@@ -277,6 +268,5 @@ module.exports = {
     loadDroidModules,
     calculateDroidScoreSkills,
     calculateDroidPlayAttributes,
-    parseMods,
-    parseDroidStats
+    parseMods
 };
