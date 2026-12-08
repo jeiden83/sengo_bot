@@ -603,6 +603,39 @@ async function run(messages, args) {
         acceptedMid.sort((a, b) => b.rawScore - a.rawScore);
         acceptedLow.sort((a, b) => b.rawScore - a.rawScore);
 
+        // En osu!droid, recalcular DPP nativo sobre un pool amplio antes de elegir los 3 finales
+        // para garantizar que todos los mapas recomendados estén dentro del rango real de PP
+        if (isDroid) {
+            const droidPool = [
+                ...acceptedHigh.slice(0, 5),
+                ...acceptedMid.slice(0, 5),
+                ...acceptedLow.slice(0, 5)
+            ];
+            await RecommendationModel.recalculateExactPP(droidPool, customMods, activeGamemode, null, 'droid');
+
+            const minSSFactor = isFallbackRun ? 0.90 : 0.96;
+            const min99Factor = isFallbackRun ? 0.80 : 0.88;
+            const max99Factor = isFallbackRun ? 1.30 : 1.18;
+            const maxSSFactor = isFallbackRun ? 1.45 : 1.35;
+
+            const isValidDroidPP = (c) => {
+                if (!c._droidRecalculated || !c.maxPP) return false;
+                const refPP = (c.isChokePusher && c.pushPP) ? c.pushPP : (c.pp99 || c.maxPP);
+                return c.maxPP >= targetMinPP * minSSFactor
+                    && refPP >= targetMinPP * min99Factor
+                    && refPP <= targetMaxPP * max99Factor
+                    && c.maxPP <= targetMaxPP * maxSSFactor;
+            };
+
+            const validHigh = acceptedHigh.slice(0, 5).filter(isValidDroidPP);
+            const validMid = acceptedMid.slice(0, 5).filter(isValidDroidPP);
+            const validLow = acceptedLow.slice(0, 5).filter(isValidDroidPP);
+
+            acceptedHigh.length = 0; acceptedHigh.push(...validHigh);
+            acceptedMid.length = 0; acceptedMid.push(...validMid);
+            acceptedLow.length = 0; acceptedLow.push(...validLow);
+        }
+
         const result = [];
         // Intentar tomar la mejor de cada categoría usando selectRecommendedFromTier
         const rec1 = selectRecommendedFromTier(acceptedHigh);
@@ -754,7 +787,7 @@ async function run(messages, args) {
                 await RecommendationModel.recalculateExactPP(finalRecs, customMods, activeGamemode, null, activeServer);
 
                 // ponytail: Filtro post-recalculación para evitar discrepancias groseras con el rango solicitado
-                const minAllowed = minPP * 0.75;
+                const minAllowed = isDroid ? (minPP * 0.90) : (minPP * 0.75);
                 const maxAllowed = maxPP * 1.25;
                 const strictlyValid = finalRecs.filter(r => {
                     const comparePP = (r.isChokePusher && r.pushPP) ? r.pushPP : (r.maxPP || 0);
@@ -885,7 +918,7 @@ async function run(messages, args) {
             await RecommendationModel.recalculateExactPP(finalRecs, customMods, activeGamemode, null, activeServer);
 
             // ponytail: Filtro post-recalculación para evitar discrepancias groseras con el rango solicitado
-            const minAllowedReroll = minPP * 0.75;
+            const minAllowedReroll = isDroid ? (minPP * 0.90) : (minPP * 0.75);
             const maxAllowedReroll = maxPP * 1.25;
             const strictlyValidReroll = finalRecs.filter(r => {
                 const comparePP = (r.isChokePusher && r.pushPP) ? r.pushPP : (r.maxPP || 0);

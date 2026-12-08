@@ -669,8 +669,8 @@ async function getPersonalizedRecommendations({
             const avgPlayPP = top15Droid.reduce((acc, s) => acc + (s.pp || 0), 0) / Math.max(1, top15Droid.length) || 200;
             const minRatio = Math.max(0.25, customMinPP / Math.max(50, avgPlayPP));
             const maxRatio = Math.max(minRatio, (customMaxPP !== null ? customMaxPP : customMinPP * 1.3) / Math.max(50, avgPlayPP));
-            minStars = Math.max(1, profile.avgStars * Math.pow(minRatio, 0.25) - 0.65);
-            maxStars = profile.avgStars * Math.pow(maxRatio, 0.25) + (isChokePusher ? 1.10 : 0.65);
+            minStars = Math.max(1, profile.avgStars * Math.pow(minRatio, 0.25) - 0.85);
+            maxStars = profile.avgStars * Math.pow(maxRatio, 0.25) + (isChokePusher ? 1.35 : 1.15);
         } else if (modeInt === 0) {
             const minTargetStars = ppToStars(customMinPP);
             const maxTargetStars = ppToStars(customMaxPP !== null ? customMaxPP : customMinPP * 1.3);
@@ -1261,50 +1261,56 @@ async function recalculateExactPP(recs, activeMods, gamemode = 'osu', targetPush
         if (isDroid) {
             const fs = require("fs");
             const droidEngine = require("../utils/droidDifficultyEngine.js");
+            const pending = recs.filter(r => !r._droidRecalculated);
+            const CONCURRENCY = 4;
 
-            for (const rec of recs) {
-                try {
-                    const recMods = activeMods || rec.mods || "NM";
-                    const cleanModsStr = recMods.replace(/CL/g, "").replace(/NM/g, "");
-                    const modArray = cleanModsStr ? (cleanModsStr.match(/.{1,2}/g) || []) : [];
-                    const meta = {
-                        status: 'ranked',
-                        last_updated: new Date().toISOString(),
-                        version: rec.version,
-                        beatmapset: { artist: rec.artist, title: rec.title }
-                    };
-                    const filePath = await BeatmapModel.downloadBeatmapOsuFile(rec.beatmapsetId, rec.beatmapId, meta);
-                    if (filePath && fs.existsSync(filePath)) {
-                        const osuContent = fs.readFileSync(filePath, 'utf8');
-                        const attrs99 = droidEngine.calculateDroidPlayAttributes(
-                            osuContent,
-                            { mods: modArray, accuracy: 0.99 },
-                            String(rec.beatmapId)
-                        );
-                        if (attrs99) {
-                            rec.maxPP = Math.round(attrs99.maxAttrs?.pp || 0);
-                            rec.pp99 = Math.round(attrs99.user_pp || 0);
-                            if (typeof attrs99.stars === 'number') {
-                                rec.stars = attrs99.stars;
-                            }
-                        }
-
-                        const pushAcc = targetPushAcc || rec.targetPushAcc;
-                        if (pushAcc && (pushAcc < 0.99 || rec.isChokePusher)) {
-                            const attrsPush = droidEngine.calculateDroidPlayAttributes(
+            for (let i = 0; i < pending.length; i += CONCURRENCY) {
+                const batch = pending.slice(i, i + CONCURRENCY);
+                await Promise.all(batch.map(async (rec) => {
+                    try {
+                        const recMods = activeMods || rec.mods || "NM";
+                        const cleanModsStr = recMods.replace(/CL/g, "").replace(/NM/g, "");
+                        const modArray = cleanModsStr ? (cleanModsStr.match(/.{1,2}/g) || []) : [];
+                        const meta = {
+                            status: 'ranked',
+                            last_updated: new Date().toISOString(),
+                            version: rec.version,
+                            beatmapset: { artist: rec.artist, title: rec.title }
+                        };
+                        const filePath = await BeatmapModel.downloadBeatmapOsuFile(rec.beatmapsetId, rec.beatmapId, meta);
+                        if (filePath && fs.existsSync(filePath)) {
+                            const osuContent = fs.readFileSync(filePath, 'utf8');
+                            const attrs99 = droidEngine.calculateDroidPlayAttributes(
                                 osuContent,
-                                { mods: modArray, accuracy: pushAcc },
+                                { mods: modArray, accuracy: 0.99 },
                                 String(rec.beatmapId)
                             );
-                            if (attrsPush) {
-                                rec.pushPP = Math.round(attrsPush.user_pp || 0);
-                                rec.pushAcc = pushAcc;
+                            if (attrs99) {
+                                rec.maxPP = Math.round(attrs99.maxAttrs?.pp || 0);
+                                rec.pp99 = Math.round(attrs99.user_pp || 0);
+                                if (typeof attrs99.stars === 'number') {
+                                    rec.stars = attrs99.stars;
+                                }
+                                rec._droidRecalculated = true;
+                            }
+
+                            const pushAcc = targetPushAcc || rec.targetPushAcc;
+                            if (pushAcc && (pushAcc < 0.99 || rec.isChokePusher)) {
+                                const attrsPush = droidEngine.calculateDroidPlayAttributes(
+                                    osuContent,
+                                    { mods: modArray, accuracy: pushAcc },
+                                    String(rec.beatmapId)
+                                );
+                                if (attrsPush) {
+                                    rec.pushPP = Math.round(attrsPush.user_pp || 0);
+                                    rec.pushAcc = pushAcc;
+                                }
                             }
                         }
+                    } catch (err) {
+                        // Silencioso por mapa individual
                     }
-                } catch (err) {
-                    // Silencioso por mapa individual
-                }
+                }));
             }
             return recs;
         }
