@@ -190,7 +190,7 @@ function parseSkinArgs(args) {
 }
 
 async function run(messages, args) {
-    const { message, logger } = messages;
+    const { message, logger, res } = messages;
     const locale = message.locale || 'es';
     
     try {
@@ -274,10 +274,15 @@ async function run(messages, args) {
             }
         }
         
+        const linkedUser = await OsuUserModel.getLinkedUser(res?.User, targetUser.id).catch(() => null);
+        const osuAvatarUrl = linkedUser?.osu_id
+            ? `https://a.ppy.sh/${linkedUser.osu_id}`
+            : (linkedUser?.droid_uid ? `https://osudroid.moe/user/avatar/${linkedUser.droid_uid}.png` : null);
+
         if (availableModes.length === 1) {
             const activeMode = availableModes[0];
             const skinInfo = skins[activeMode];
-            const embed = doSkinEmbed(targetUser, skinInfo.url, skinInfo.name, activeMode, locale, message);
+            const embed = doSkinEmbed(targetUser, skinInfo.url, skinInfo.name, activeMode, locale, message, osuAvatarUrl);
             return { embeds: [embed] };
         }
         
@@ -287,13 +292,12 @@ async function run(messages, args) {
             activeMode = availableModes[0];
         }
         
-        const linkedUser = await OsuUserModel.getLinkedUser(targetUser.id);
         if (linkedUser && linkedUser.main_gamemode && availableModes.includes(linkedUser.main_gamemode)) {
             activeMode = linkedUser.main_gamemode;
         }
         
         const skinInfo = skins[activeMode];
-        const embed = doSkinEmbed(targetUser, skinInfo.url, skinInfo.name, activeMode, locale, message);
+        const embed = doSkinEmbed(targetUser, skinInfo.url, skinInfo.name, activeMode, locale, message, osuAvatarUrl);
         const row = buildSkinButtonsRow(availableModes, activeMode, locale);
         
         const sentMessage = await message.channel.send({
@@ -320,7 +324,7 @@ async function run(messages, args) {
                     if (!availableModes.includes(clickedMode)) return;
                     
                     const nextSkinInfo = skins[clickedMode];
-                    const nextEmbed = doSkinEmbed(targetUser, nextSkinInfo.url, nextSkinInfo.name, clickedMode, locale, message);
+                    const nextEmbed = doSkinEmbed(targetUser, nextSkinInfo.url, nextSkinInfo.name, clickedMode, locale, message, osuAvatarUrl);
                     const nextRow = buildSkinButtonsRow(availableModes, clickedMode, locale);
                     
                     await i.editReply({

@@ -12,7 +12,7 @@ const { getEmbedColor } = require('./osuViewHelpers.js');
  * @param {import('discord.js').Message} message Mensaje de Discord de origen (para el color)
  * @returns {EmbedBuilder} Embed formateado
  */
-function doSkinEmbed(user, skinUrl, skinName, mode, locale, message) {
+function doSkinEmbed(user, skinUrl, skinName, mode, locale, message, avatarUrl = null) {
     const embedColor = getEmbedColor(message);
 
     const linkValue = skinName 
@@ -22,10 +22,13 @@ function doSkinEmbed(user, skinUrl, skinName, mode, locale, message) {
     const modeLabel = t(locale, `skin.modes.${mode}`);
     const description = t(locale, "skin.embed_description_mode", { username: user.username, mode: modeLabel });
 
+    const authorIcon = avatarUrl || user.displayAvatarURL({ dynamic: true });
+    const thumbnailUrl = avatarUrl || user.displayAvatarURL({ dynamic: true, size: 256 });
+
     return new EmbedBuilder()
         .setAuthor({ 
             name: user.username, 
-            iconURL: user.displayAvatarURL({ dynamic: true }) 
+            iconURL: authorIcon 
         })
         .setTitle(t(locale, "skin.embed_title", { username: user.username }))
         .setDescription(description)
@@ -34,7 +37,7 @@ function doSkinEmbed(user, skinUrl, skinName, mode, locale, message) {
             value: linkValue,
             inline: false
         })
-        .setThumbnail(user.displayAvatarURL({ dynamic: true, size: 256 }))
+        .setThumbnail(thumbnailUrl)
         .setColor(embedColor)
         .setFooter({ 
             text: t(locale, "skin.embed_footer"), 
