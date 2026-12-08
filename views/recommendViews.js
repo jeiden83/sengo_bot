@@ -99,12 +99,19 @@ function doOsuRecommendEmbed(message, profile, recommendations, params, locale =
         'mania': 'osu!mania'
     };
     const currentMode = params.gamemode || 'osu';
-    const modeBadge = currentMode !== 'osu' ? ` [${modeNameMap[currentMode] || currentMode}]` : '';
+    const activeServer = params.server || profile?.server || 'bancho';
+    const isDroid = activeServer === 'droid';
+    const modeBadge = isDroid
+        ? ' [osu!droid]'
+        : (currentMode !== 'osu' ? ` [${modeNameMap[currentMode] || currentMode}]` : '');
+    const profileUrl = isDroid
+        ? `https://osudroid.moe/profile.php?uid=${profile.id}`
+        : `https://osu.ppy.sh/users/${profile.id}`;
 
     const embed = new EmbedBuilder()
         .setAuthor({
             name: t(locale, 'recommend.embed_author', { username: profile.username }) + modeBadge,
-            url: `https://osu.ppy.sh/users/${profile.id}`,
+            url: profileUrl,
             iconURL: profile.avatar_url
         })
         .setTitle(t(locale, 'recommend.embed_title', { pp: formatNumber(Math.round((minPP + maxPP) / 2), locale) }))
@@ -118,7 +125,9 @@ function doOsuRecommendEmbed(message, profile, recommendations, params, locale =
                     mods: mods || t(locale, 'recommend.label_mods_any'),
                     played: showPlayed ? t(locale, 'recommend.label_yes') : t(locale, 'recommend.label_no'),
                     style: currentStyleLabel
-                }) + (currentMode !== 'osu' ? `\n▸ **Modo:** \`${modeNameMap[currentMode] || currentMode}\`` : '')
+                })
+                    + (isDroid ? `\n▸ **${t(locale, 'recommend.label_server')}:** \`osu!droid\`` : '')
+                    + (!isDroid && currentMode !== 'osu' ? `\n▸ **Modo:** \`${modeNameMap[currentMode] || currentMode}\`` : '')
             }
         )
         .setColor(embedColor)

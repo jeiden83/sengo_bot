@@ -1642,7 +1642,8 @@
     "rand_alt_tag": "Alt Tag",
     "rand_expanded_pp": "Expanded PP Range",
     "reasons_prefix": "Reasons",
-    "cat_other": "📁 others"
+    "cat_other": "📁 others",
+    "label_server": "Server"
   },
   "fumo": {
     "err_owner_only": "❌ Only the creator of Sengo can use this command.",

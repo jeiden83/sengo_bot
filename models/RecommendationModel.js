@@ -44,6 +44,54 @@ function ppToStars(pp) {
 }
 
 /**
+ * Enriquece los Top Plays de osu!droid resolviendo sus hashes MD5 contra Bancho/Supabase
+ * en lote para obtener beatmap_id, stars, bpm, ar, duración, mapper y tags.
+ */
+async function enrichDroidTopScores(topScores) {
+    if (!Array.isArray(topScores) || topScores.length === 0) return topScores;
+
+    const BeatmapModel = require('./BeatmapModel.js');
+    const md5List = topScores
+        .filter(s => !s.beatmap?.id && s.beatmap?.checksum)
+        .map(s => String(s.beatmap.checksum).trim().toLowerCase());
+
+    if (md5List.length === 0) return topScores;
+
+    try {
+        const beatmapMap = await BeatmapModel.lookupBeatmapsByMD5Batch(md5List);
+        for (const score of topScores) {
+            if (score.beatmap?.id || !score.beatmap?.checksum) continue;
+            const cleanMd5 = String(score.beatmap.checksum).trim().toLowerCase();
+            const bInfo = beatmapMap.get(cleanMd5);
+            if (!bInfo) continue;
+
+            score.beatmap.id = bInfo.id;
+            score.beatmap.beatmapset_id = bInfo.beatmapset_id;
+            score.beatmap.difficulty_rating = bInfo.difficulty_rating != null ? Number(bInfo.difficulty_rating) : score.beatmap.difficulty_rating;
+            score.beatmap.bpm = bInfo.bpm ?? score.beatmap.bpm;
+            score.beatmap.total_length = bInfo.total_length ?? bInfo.hit_length ?? score.beatmap.total_length;
+            score.beatmap.hit_length = bInfo.hit_length ?? score.beatmap.hit_length;
+            score.beatmap.ar = bInfo.ar ?? score.beatmap.ar;
+            score.beatmap.accuracy = bInfo.accuracy ?? score.beatmap.accuracy;
+            score.beatmap.cs = bInfo.cs ?? score.beatmap.cs;
+            score.beatmap.count_circles = bInfo.count_circles ?? score.beatmap.count_circles;
+            score.beatmap.count_sliders = bInfo.count_sliders ?? score.beatmap.count_sliders;
+
+            if (!score.beatmapset) score.beatmapset = {};
+            score.beatmapset.id = bInfo.beatmapset_id ?? score.beatmapset.id;
+            if (bInfo.beatmapset?.creator) score.beatmapset.creator = bInfo.beatmapset.creator;
+            if (bInfo.beatmapset?.tags) score.beatmapset.tags = bInfo.beatmapset.tags;
+            if (bInfo.beatmapset?.title) score.beatmapset.title = bInfo.beatmapset.title;
+            if (bInfo.beatmapset?.artist) score.beatmapset.artist = bInfo.beatmapset.artist;
+        }
+    } catch (e) {
+        Logger.system("Error enriqueciendo Top Plays de osu!droid por MD5: " + e.message);
+    }
+
+    return topScores;
+}
+
+/**
  * Analiza el Top 100 de jugadas de un usuario de forma asíncrona para construir su perfil
  * utilizando los tags enriquecidos de la base de datos local.
  */
@@ -55,6 +103,7 @@ async function buildUserProfileAsync(topScores, supabase = null, gamemode = 'osu
 
     const top25 = topScores.slice(0, 25);
     let totalStars = 0;
+    let validStarsCount = 0;
     let totalBpm = 0;
     let totalLength = 0;
     let validBpmCount = 0;
@@ -66,6 +115,7 @@ async function buildUserProfileAsync(topScores, supabase = null, gamemode = 'osu
     let flCount = 0;
     let nmCount = 0;
     let hdCount = 0;
+    let prCount = 0;
 
     top25.forEach(score => {
         const mods = (score.mods || []).map(m => m?.acronym || m);
@@ -74,8 +124,10 @@ async function buildUserProfileAsync(topScores, supabase = null, gamemode = 'osu
         const hasEZ = mods.includes("EZ");
         const hasFL = mods.includes("FL");
         const hasHD = mods.includes("HD");
+        const hasPR = mods.includes("PR");
 
         if (hasHD) hdCount++;
+        if (hasPR) prCount++;
 
         if (hasEZ) ezCount++;
         else if (hasFL) flCount++;
@@ -83,10 +135,14 @@ async function buildUserProfileAsync(topScores, supabase = null, gamemode = 'osu
         else if (hasHR) hrCount++;
         else nmCount++;
 
-        totalStars += score.beatmap?.difficulty_rating || 0;
+        const sr = score.beatmap?.difficulty_rating || 0;
+        if (sr > 0) {
+            totalStars += sr;
+            validStarsCount++;
+        }
 
         let bpm = score.beatmap?.bpm || 0;
-        let length = score.beatmap?.total_length || 0;
+        let length = score.beatmap?.total_length || score.beatmap?.hit_length || 0;
 
         if (bpm > 0) {
             if (hasDT) bpm *= 1.5;
@@ -116,7 +172,8 @@ async function buildUserProfileAsync(topScores, supabase = null, gamemode = 'osu
         else if (baseMod === "FL") preferredMod = "HDFL";
     }
 
-    const avgStars = totalStars / top25.length;
+    const usesPrecise = prCount >= Math.max(5, Math.ceil(top25.length * 0.4));
+    const avgStars = validStarsCount > 0 ? (totalStars / validStarsCount) : 5.0;
     const avgBpm = validBpmCount > 0 ? (totalBpm / validBpmCount) : 180;
     const avgLength = validLengthCount > 0 ? (totalLength / validLengthCount) : 120;
 
@@ -277,6 +334,7 @@ async function buildUserProfileAsync(topScores, supabase = null, gamemode = 'osu
         avgBpm,
         avgLength,
         preferredMod,
+        usesPrecise,
         favoriteMappers,
         frequentTags,
         isEZPlayer,
@@ -573,18 +631,24 @@ async function getPersonalizedRecommendations({
     customUserTag = null,
     showPlayed = false,
     skipSet = new Set(),
-    gamemode = 'osu'
+    gamemode = 'osu',
+    server = 'bancho'
 }) {
     const supabase = getSupabaseClient();
     if (!supabase) {
         throw new Error("Supabase client not initialized");
     }
 
+    const isDroid = server === 'droid' || topScores[0]?.user?.server === 'droid';
+    if (isDroid) {
+        await enrichDroidTopScores(topScores);
+    }
+
     const MODE_INT = { osu: 0, taiko: 1, fruits: 2, catch: 2, ctb: 2, mania: 3 };
-    const modeInt = MODE_INT[gamemode] ?? 0;
+    const modeInt = isDroid ? 0 : (MODE_INT[gamemode] ?? 0);
 
     // 1. Perfilado asíncrono con SkillsModel
-    const profile = await buildUserProfileAsync(topScores, supabase, gamemode);
+    const profile = await buildUserProfileAsync(topScores, supabase, isDroid ? 'osu' : gamemode);
     if (!profile) {
         throw new Error("Could not build user profile");
     }
@@ -599,7 +663,15 @@ async function getPersonalizedRecommendations({
     let maxStars = isChokePusher ? Math.max(targetStars + 1.25, pushStars + 0.55) : (targetStars + 0.85);
 
     if (customMinPP !== null) {
-        if (modeInt === 0) {
+        if (isDroid) {
+            // ponytail: ranked_beatmaps almacena SR base de Bancho; escalar desde avgStars real del Top 25 de Droid
+            const top15Droid = topScores.slice(0, 15);
+            const avgPlayPP = top15Droid.reduce((acc, s) => acc + (s.pp || 0), 0) / Math.max(1, top15Droid.length) || 200;
+            const minRatio = Math.max(0.25, customMinPP / Math.max(50, avgPlayPP));
+            const maxRatio = Math.max(minRatio, (customMaxPP !== null ? customMaxPP : customMinPP * 1.3) / Math.max(50, avgPlayPP));
+            minStars = Math.max(1, profile.avgStars * Math.pow(minRatio, 0.25) - 0.65);
+            maxStars = profile.avgStars * Math.pow(maxRatio, 0.25) + (isChokePusher ? 1.10 : 0.65);
+        } else if (modeInt === 0) {
             const minTargetStars = ppToStars(customMinPP);
             const maxTargetStars = ppToStars(customMaxPP !== null ? customMaxPP : customMinPP * 1.3);
             
@@ -757,7 +829,9 @@ async function getPersonalizedRecommendations({
         return [];
     }
 
-    const top100MapIds = new Set(topScores.map(score => score.beatmap.id.toString()));
+    const top100MapIds = new Set(
+        topScores.filter(score => score.beatmap?.id != null).map(score => score.beatmap.id.toString())
+    );
 
     const getCleanTags = (c) => {
         const rawTags = (c.user_tags && c.user_tags.length > 0) ? c.user_tags : (c.tags || []);
@@ -781,10 +855,13 @@ async function getPersonalizedRecommendations({
                     isRandomMod = true;
                 }
             }
+            if (isDroid && profile.usesPrecise && !customMods && !candidateMod.includes("PR")) {
+                candidateMod = candidateMod === "NM" ? "PR" : `${candidateMod}PR`;
+            }
             c._assignedMod = candidateMod;
             c._isRandomMod = isRandomMod;
 
-            if (modeInt === 0 && customMinPP !== null) {
+            if (modeInt === 0 && !isDroid && customMinPP !== null) {
                 const targetPushAcc = profile.pushProfile?.targetPushAcc || 0.985;
                 const est100 = estimatePP(c.stars, 1.0, candidateMod);
                 const estPush = isChokePusher ? estimatePP(c.stars, targetPushAcc, candidateMod) : est100;
@@ -1176,10 +1253,63 @@ async function getPersonalizedRecommendations({
     return [...selectedHigh, ...selectedMid, ...selectedLow];
 }
 
-async function recalculateExactPP(recs, activeMods, gamemode = 'osu', targetPushAcc = null) {
+async function recalculateExactPP(recs, activeMods, gamemode = 'osu', targetPushAcc = null, server = 'bancho') {
     try {
-        const ppEngine = require("../utils/ppEngine.js");
         const BeatmapModel = require("./BeatmapModel.js");
+        const isDroid = server === 'droid';
+
+        if (isDroid) {
+            const fs = require("fs");
+            const droidEngine = require("../utils/droidDifficultyEngine.js");
+
+            for (const rec of recs) {
+                try {
+                    const recMods = activeMods || rec.mods || "NM";
+                    const cleanModsStr = recMods.replace(/CL/g, "").replace(/NM/g, "");
+                    const modArray = cleanModsStr ? (cleanModsStr.match(/.{1,2}/g) || []) : [];
+                    const meta = {
+                        status: 'ranked',
+                        last_updated: new Date().toISOString(),
+                        version: rec.version,
+                        beatmapset: { artist: rec.artist, title: rec.title }
+                    };
+                    const filePath = await BeatmapModel.downloadBeatmapOsuFile(rec.beatmapsetId, rec.beatmapId, meta);
+                    if (filePath && fs.existsSync(filePath)) {
+                        const osuContent = fs.readFileSync(filePath, 'utf8');
+                        const attrs99 = droidEngine.calculateDroidPlayAttributes(
+                            osuContent,
+                            { mods: modArray, accuracy: 0.99 },
+                            String(rec.beatmapId)
+                        );
+                        if (attrs99) {
+                            rec.maxPP = Math.round(attrs99.maxAttrs?.pp || 0);
+                            rec.pp99 = Math.round(attrs99.user_pp || 0);
+                            if (typeof attrs99.stars === 'number') {
+                                rec.stars = attrs99.stars;
+                            }
+                        }
+
+                        const pushAcc = targetPushAcc || rec.targetPushAcc;
+                        if (pushAcc && (pushAcc < 0.99 || rec.isChokePusher)) {
+                            const attrsPush = droidEngine.calculateDroidPlayAttributes(
+                                osuContent,
+                                { mods: modArray, accuracy: pushAcc },
+                                String(rec.beatmapId)
+                            );
+                            if (attrsPush) {
+                                rec.pushPP = Math.round(attrsPush.user_pp || 0);
+                                rec.pushAcc = pushAcc;
+                            }
+                        }
+                    }
+                } catch (err) {
+                    // Silencioso por mapa individual
+                }
+            }
+            return recs;
+        }
+
+        const ppEngine = require("../utils/ppEngine.js");
         const MODE_INT = { osu: 0, taiko: 1, fruits: 2, catch: 2, ctb: 2, mania: 3 };
         const modeInt = MODE_INT[gamemode] ?? 0;
 
@@ -1321,6 +1451,7 @@ async function validateCandidateTags(beatmapId, beatmapsetId, customUserTag, sty
 module.exports = {
     buildUserProfile,
     buildUserProfileAsync,
+    enrichDroidTopScores,
     getPersonalizedRecommendations,
     recalculateExactPP,
     estimatePP,

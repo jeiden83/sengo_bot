@@ -107,11 +107,7 @@ function calculateDroidScoreSkills(osuContent, score, cacheKey = null) {
         const rawAcc = typeof score.accuracy === 'number'
             ? (score.accuracy <= 1 ? score.accuracy * 100 : score.accuracy)
             : 100;
-        accObj = new osuBase.Accuracy({
-            percent: rawAcc,
-            nobjects: totalHits,
-            nmiss
-        });
+        accObj = osuBase.Accuracy.fromPercent(rawAcc, totalHits, nmiss);
     }
 
     const perfCalc = new osuDifficulty.DroidPerformanceCalculator(diffAttrs).calculate({
@@ -185,11 +181,7 @@ function calculateDroidPlayAttributes(osuContent, score, cacheKey = null) {
         const rawAcc = typeof score.accuracy === 'number'
             ? (score.accuracy <= 1 ? score.accuracy * 100 : score.accuracy)
             : 100;
-        currentAccObj = new osuBase.Accuracy({
-            percent: rawAcc,
-            nobjects: totalHits,
-            nmiss
-        });
+        currentAccObj = osuBase.Accuracy.fromPercent(rawAcc, totalHits, nmiss);
     }
 
     const currentPerf = new osuDifficulty.DroidPerformanceCalculator(diffAttrs).calculate({
@@ -213,11 +205,7 @@ function calculateDroidPlayAttributes(osuContent, score, cacheKey = null) {
             const rawAcc = typeof score.accuracy === 'number'
                 ? (score.accuracy <= 1 ? score.accuracy * 100 : score.accuracy)
                 : 100;
-            fcAccObj = new osuBase.Accuracy({
-                percent: rawAcc,
-                nobjects: totalHits,
-                nmiss: 0
-            });
+            fcAccObj = osuBase.Accuracy.fromPercent(rawAcc, totalHits, 0);
         }
         const fcPerf = new osuDifficulty.DroidPerformanceCalculator(diffAttrs).calculate({
             combo: maxCombo,
@@ -227,7 +215,7 @@ function calculateDroidPlayAttributes(osuContent, score, cacheKey = null) {
     }
 
     // 3. 100% SS Max PP
-    const ssAccObj = new osuBase.Accuracy({ percent: 100, nobjects: totalHits });
+    const ssAccObj = osuBase.Accuracy.fromPercent(100, totalHits, 0);
     const ssPerf = new osuDifficulty.DroidPerformanceCalculator(diffAttrs).calculate({
         combo: maxCombo,
         accPercent: ssAccObj

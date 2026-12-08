@@ -37,13 +37,18 @@ function getModAcronyms(modsBitmask) {
     return mods.length > 0 ? mods.join("") : "NoMod";
 }
 
-async function checkHasScore(beatmapId, userId, gamemode = 'osu', top100Ids = null) {
+async function checkHasScore(beatmapId, userId, gamemode = 'osu', top100Ids = null, server = 'bancho') {
     const idStr = beatmapId.toString();
     if (top100Ids && top100Ids.has(idStr)) {
         return true;
     }
 
-    const cacheKey = `${userId}:${idStr}:${gamemode}`;
+    // ponytail: En osu!droid /score-search tiene rate limit estricto (20 req/min); evitamos consultarlo por candidato
+    if (server === 'droid') {
+        return false;
+    }
+
+    const cacheKey = `${userId}:${idStr}:${gamemode}:${server}`;
     const cached = scoreCheckCache.get(cacheKey);
     if (cached) {
         if (cached.hasScore || (Date.now() - cached.timestamp < 60 * 60 * 1000)) {
@@ -55,7 +60,8 @@ async function checkHasScore(beatmapId, userId, gamemode = 'osu', top100Ids = nu
         const score = await getBeatmapUserScore({
             beatmap_url: idStr,
             username: [userId],
-            gamemode: gamemode
+            gamemode: gamemode,
+            server: server
         });
         const hasScore = score !== null && score !== undefined;
         scoreCheckCache.set(cacheKey, {
@@ -459,8 +465,18 @@ async function run(messages, args) {
 
     const topScores = parser_res.fn_response;
     const osuUserId = parser_res.parsed_args.username[0];
-    const activeGamemode = parser_res.parsed_args.gamemode || "osu";
-    const top100Ids = new Set(topScores.map(score => score.beatmap.id.toString()));
+    const activeServer = parser_res.parsed_args.server || topScores[0]?.user?.server || "bancho";
+    const isDroid = activeServer === "droid";
+    const activeGamemode = isDroid ? "osu" : (parser_res.parsed_args.gamemode || "osu");
+    const serverCacheSuffix = activeServer !== "bancho" ? `:${activeServer}` : "";
+
+    if (isDroid) {
+        await RecommendationModel.enrichDroidTopScores(topScores);
+    }
+
+    const top100Ids = new Set(
+        topScores.filter(score => score.beatmap?.id != null).map(score => score.beatmap.id.toString())
+    );
 
     if (!customMods) {
         if (parser_res.parsed_args.modFilter) {
@@ -479,7 +495,7 @@ async function run(messages, args) {
 
     // Si se usa -force, borrar la caché del usuario antes de continuar
     if (forceRefresh) {
-        const forceCacheKey = `${osuUserId}:${activeGamemode}`;
+        const forceCacheKey = `${osuUserId}:${activeGamemode}${serverCacheSuffix}`;
         recommendCache.delete(forceCacheKey);
     }
 
@@ -502,7 +518,8 @@ async function run(messages, args) {
             customUserTag: customUserTag,
             showPlayed,
             skipSet: localSkipSet,
-            gamemode: activeGamemode
+            gamemode: activeGamemode,
+            server: activeServer
         });
 
         const acceptedHigh = [];
@@ -522,9 +539,9 @@ async function run(messages, args) {
             if (pop < 150000 && acceptedLow.length >= 10) continue;
 
             const idStr = candidate.beatmapId.toString();
-            const isCached = scoreCheckCache.has(`${osuUserId}:${idStr}:${activeGamemode}`) || (top100Ids && top100Ids.has(idStr));
+            const isCached = isDroid || scoreCheckCache.has(`${osuUserId}:${idStr}:${activeGamemode}:${activeServer}`) || (top100Ids && top100Ids.has(idStr));
 
-            const hasScore = await checkHasScore(candidate.beatmapId, osuUserId, activeGamemode, top100Ids);
+            const hasScore = await checkHasScore(candidate.beatmapId, osuUserId, activeGamemode, top100Ids, activeServer);
             
             let tagIsValid = true;
             if (customUserTag || ['aim', 'speed'].includes(currentStyle)) {
@@ -620,7 +637,7 @@ async function run(messages, args) {
         return result;
     }
 
-    const cacheKey = `${osuUserId}:${activeGamemode}`;
+    const cacheKey = `${osuUserId}:${activeGamemode}${serverCacheSuffix}`;
     const cached = isDefaultRun ? recommendCache.get(cacheKey) : null;
 
     if (cached && (Date.now() - cached.timestamp < CACHE_TTL)) {
@@ -635,18 +652,28 @@ async function run(messages, args) {
         isPPExpanded = cached.isPPExpanded || false;
     } else {
         // Obtener perfil del usuario para mostrar información correcta en el embed
-        try {
+        if (activeServer !== 'bancho') {
             await updateStatus(t(locale, 'recommend.step_profile_analyze'), t(locale, 'recommend.step_profile_analyze_log'));
-            const { Client } = require('osu-web.js');
-            const token = await OsuUserModel.loadToken();
-            const client = new Client(token.access_token);
-            profile = await client.users.getUser(parseInt(osuUserId), { urlParams: { mode: activeGamemode } });
-        } catch {
             profile = {
-                id: osuUserId,
-                username: topScores[0].user.username,
-                avatar_url: topScores[0].user.avatar_url
+                id: topScores[0]?.user?.id || osuUserId,
+                username: topScores[0]?.user?.username || String(osuUserId),
+                avatar_url: topScores[0]?.user?.avatar_url,
+                server: activeServer
             };
+        } else {
+            try {
+                await updateStatus(t(locale, 'recommend.step_profile_analyze'), t(locale, 'recommend.step_profile_analyze_log'));
+                const { Client } = require('osu-web.js');
+                const token = await OsuUserModel.loadToken();
+                const client = new Client(token.access_token);
+                profile = await client.users.getUser(parseInt(osuUserId), { urlParams: { mode: activeGamemode } });
+            } catch {
+                profile = {
+                    id: osuUserId,
+                    username: topScores[0].user.username,
+                    avatar_url: topScores[0].user.avatar_url
+                };
+            }
         }
 
         const userProfile = await RecommendationModel.buildUserProfileAsync(topScores, null, activeGamemode);
@@ -724,7 +751,7 @@ async function run(messages, args) {
                     finalRecs.forEach(r => r.isPPExpanded = true);
                 }
 
-                await RecommendationModel.recalculateExactPP(finalRecs, customMods, activeGamemode);
+                await RecommendationModel.recalculateExactPP(finalRecs, customMods, activeGamemode, null, activeServer);
 
                 // ponytail: Filtro post-recalculación para evitar discrepancias groseras con el rango solicitado
                 const minAllowed = minPP * 0.75;
@@ -762,7 +789,7 @@ async function run(messages, args) {
         }
     }
 
-    if (profile && profile.id && linkedUser && linkedUser.osu_id && profile.id.toString() === linkedUser.osu_id.toString()) {
+    if (activeServer === 'bancho' && profile && profile.id && linkedUser && linkedUser.osu_id && profile.id.toString() === linkedUser.osu_id.toString()) {
         const apiSupporter = !!profile.is_supporter;
         if (apiSupporter && !hasSupporter) {
             hasSupporter = true;
@@ -785,7 +812,7 @@ async function run(messages, args) {
         }
     });
 
-    let params = { minPP, maxPP, mods: activeMods, showPlayed, hasSupporter, style: currentStyle, customUserTag, gamemode: activeGamemode };
+    let params = { minPP, maxPP, mods: activeMods, showPlayed, hasSupporter, style: currentStyle, customUserTag, gamemode: activeGamemode, server: activeServer };
     let embed = doOsuRecommendEmbed(message, profile, currentRecs, params, locale);
     let rows = buildRecommendButtonsRow(params, suggestedMod, currentRecs.length > 0, currentRecs, hasSupporter, locale);
 
@@ -855,7 +882,7 @@ async function run(messages, args) {
                 finalRecs.forEach(r => r.isPPExpanded = true);
             }
 
-            await RecommendationModel.recalculateExactPP(finalRecs, customMods, activeGamemode);
+            await RecommendationModel.recalculateExactPP(finalRecs, customMods, activeGamemode, null, activeServer);
 
             // ponytail: Filtro post-recalculación para evitar discrepancias groseras con el rango solicitado
             const minAllowedReroll = minPP * 0.75;
@@ -934,7 +961,7 @@ async function run(messages, args) {
                 }
             });
 
-            params = { minPP, maxPP, mods: activeMods, showPlayed, hasSupporter, style: currentStyle, customUserTag, gamemode: activeGamemode };
+            params = { minPP, maxPP, mods: activeMods, showPlayed, hasSupporter, style: currentStyle, customUserTag, gamemode: activeGamemode, server: activeServer };
             embed = doOsuRecommendEmbed(message, profile, currentRecs, params, locale);
             rows = buildRecommendButtonsRow(params, suggestedMod, currentRecs.length > 0, currentRecs, hasSupporter, locale);
 

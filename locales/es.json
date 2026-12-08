@@ -1642,7 +1642,8 @@
     "rand_alt_tag": "Tag aleatorio",
     "rand_expanded_pp": "Rango PP ampliado",
     "reasons_prefix": "Razones",
-    "cat_other": "📁 otros"
+    "cat_other": "📁 otros",
+    "label_server": "Servidor"
   },
   "fumo": {
     "err_owner_only": "❌ Solo el creador de Sengo puede usar este comando.",
