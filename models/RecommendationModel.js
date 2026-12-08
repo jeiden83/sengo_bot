@@ -669,8 +669,10 @@ async function getPersonalizedRecommendations({
             const avgPlayPP = top15Droid.reduce((acc, s) => acc + (s.pp || 0), 0) / Math.max(1, top15Droid.length) || 200;
             const minRatio = Math.max(0.25, customMinPP / Math.max(50, avgPlayPP));
             const maxRatio = Math.max(minRatio, (customMaxPP !== null ? customMaxPP : customMinPP * 1.3) / Math.max(50, avgPlayPP));
-            minStars = Math.max(1, profile.avgStars * Math.pow(minRatio, 0.25) - 0.85);
-            maxStars = profile.avgStars * Math.pow(maxRatio, 0.25) + (isChokePusher ? 1.35 : 1.15);
+            const targetPushAcc = profile.pushProfile?.targetPushAcc || 0.985;
+            const accBoost = targetPushAcc < 0.98 ? Math.min(0.65, (0.98 - targetPushAcc) * 15) : 0;
+            minStars = Math.max(1, profile.avgStars * Math.pow(minRatio, 0.25) - 0.50 + accBoost * 0.5);
+            maxStars = profile.avgStars * Math.pow(maxRatio, 0.25) + (isChokePusher ? 1.50 : 1.35) + accBoost;
         } else if (modeInt === 0) {
             const minTargetStars = ppToStars(customMinPP);
             const maxTargetStars = ppToStars(customMaxPP !== null ? customMaxPP : customMinPP * 1.3);
@@ -863,11 +865,12 @@ async function getPersonalizedRecommendations({
 
             if (modeInt === 0 && !isDroid && customMinPP !== null) {
                 const targetPushAcc = profile.pushProfile?.targetPushAcc || 0.985;
+                const usePushAcc = isChokePusher || targetPushAcc < 0.98;
                 const est100 = estimatePP(c.stars, 1.0, candidateMod);
-                const estPush = isChokePusher ? estimatePP(c.stars, targetPushAcc, candidateMod) : est100;
-                const limitMaxPP = customMaxPP !== null ? customMaxPP : customMinPP * (isChokePusher ? 1.60 : 1.30);
+                const estPush = usePushAcc ? estimatePP(c.stars, targetPushAcc, candidateMod) : est100;
+                const limitMaxPP = customMaxPP !== null ? customMaxPP : customMinPP * (usePushAcc ? 1.60 : 1.30);
                 
-                const evalPP = isChokePusher ? estPush : est100;
+                const evalPP = usePushAcc ? estPush : est100;
                 if (evalPP < customMinPP * 0.85 || evalPP > limitMaxPP) {
                     return false;
                 }

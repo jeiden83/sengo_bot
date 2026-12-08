@@ -136,16 +136,16 @@ async function preloadDefaultRecommendation(osuUserId, username, avatarUrl, res,
         });
         const averagePP = totalPP / top15.length;
 
-        // 35% de probabilidad de recomendar en rango de -5% a +20%
+        // Desplazar el rango hacia arriba para fomentar push de nuevos top plays (35% prob. de rango extra)
         let minPP, maxPP;
         let isPPExpanded = false;
         if (Math.random() < 0.35) {
-            minPP = averagePP * 0.95;
-            maxPP = averagePP * 1.20;
+            minPP = averagePP * 1.02;
+            maxPP = averagePP * 1.30;
             isPPExpanded = true;
         } else {
-            minPP = averagePP * 0.90;
-            maxPP = averagePP * 1.10;
+            minPP = averagePP * 0.98;
+            maxPP = averagePP * 1.22;
         }
 
         const candidates = await RecommendationModel.getPersonalizedRecommendations({
@@ -607,29 +607,26 @@ async function run(messages, args) {
         // para garantizar que todos los mapas recomendados estén dentro del rango real de PP
         if (isDroid) {
             const droidPool = [
-                ...acceptedHigh.slice(0, 5),
-                ...acceptedMid.slice(0, 5),
-                ...acceptedLow.slice(0, 5)
+                ...acceptedHigh.slice(0, 6),
+                ...acceptedMid.slice(0, 6),
+                ...acceptedLow.slice(0, 6)
             ];
             await RecommendationModel.recalculateExactPP(droidPool, customMods, activeGamemode, null, 'droid');
 
-            const minSSFactor = isFallbackRun ? 0.90 : 0.96;
-            const min99Factor = isFallbackRun ? 0.80 : 0.88;
-            const max99Factor = isFallbackRun ? 1.30 : 1.18;
-            const maxSSFactor = isFallbackRun ? 1.45 : 1.35;
+            const minRefFactor = isFallbackRun ? 0.84 : 0.92;
+            const maxRefFactor = isFallbackRun ? 1.35 : 1.18;
 
             const isValidDroidPP = (c) => {
                 if (!c._droidRecalculated || !c.maxPP) return false;
-                const refPP = (c.isChokePusher && c.pushPP) ? c.pushPP : (c.pp99 || c.maxPP);
-                return c.maxPP >= targetMinPP * minSSFactor
-                    && refPP >= targetMinPP * min99Factor
-                    && refPP <= targetMaxPP * max99Factor
-                    && c.maxPP <= targetMaxPP * maxSSFactor;
+                const usePush = c.pushPP && (c.isChokePusher || (c.pushAcc && c.pushAcc < 0.98));
+                const refPP = usePush ? c.pushPP : (c.pp99 || c.maxPP);
+                return refPP >= targetMinPP * minRefFactor
+                    && refPP <= targetMaxPP * maxRefFactor;
             };
 
-            const validHigh = acceptedHigh.slice(0, 5).filter(isValidDroidPP);
-            const validMid = acceptedMid.slice(0, 5).filter(isValidDroidPP);
-            const validLow = acceptedLow.slice(0, 5).filter(isValidDroidPP);
+            const validHigh = acceptedHigh.slice(0, 6).filter(isValidDroidPP);
+            const validMid = acceptedMid.slice(0, 6).filter(isValidDroidPP);
+            const validLow = acceptedLow.slice(0, 6).filter(isValidDroidPP);
 
             acceptedHigh.length = 0; acceptedHigh.push(...validHigh);
             acceptedMid.length = 0; acceptedMid.push(...validMid);
@@ -722,16 +719,16 @@ async function run(messages, args) {
         });
         const averagePP = totalPP / top15.length;
 
-        // 35% de probabilidad de recomendar en rango de -5% a +20%
+        // Desplazar el rango hacia arriba para fomentar push de nuevos top plays (35% prob. de rango extra)
         isPPExpanded = false;
         if (customMinPP === null) {
             if (Math.random() < 0.35) {
-                minPP = averagePP * 0.95;
-                maxPP = averagePP * 1.20;
+                minPP = averagePP * 1.02;
+                maxPP = averagePP * 1.30;
                 isPPExpanded = true;
             } else {
-                minPP = averagePP * 0.90;
-                maxPP = averagePP * 1.10;
+                minPP = averagePP * 0.98;
+                maxPP = averagePP * 1.22;
             }
         } else {
             minPP = customMinPP;
@@ -787,10 +784,11 @@ async function run(messages, args) {
                 await RecommendationModel.recalculateExactPP(finalRecs, customMods, activeGamemode, null, activeServer);
 
                 // ponytail: Filtro post-recalculación para evitar discrepancias groseras con el rango solicitado
-                const minAllowed = isDroid ? (minPP * 0.90) : (minPP * 0.75);
+                const minAllowed = isDroid ? (minPP * 0.85) : (minPP * 0.75);
                 const maxAllowed = maxPP * 1.25;
                 const strictlyValid = finalRecs.filter(r => {
-                    const comparePP = (r.isChokePusher && r.pushPP) ? r.pushPP : (r.maxPP || 0);
+                    const usePush = r.pushPP && (r.isChokePusher || (r.pushAcc && r.pushAcc < 0.98));
+                    const comparePP = usePush ? r.pushPP : (r.maxPP || 0);
                     return !comparePP || (comparePP >= minAllowed && comparePP <= maxAllowed * 1.35);
                 });
                 if (strictlyValid.length > 0) {
@@ -918,10 +916,11 @@ async function run(messages, args) {
             await RecommendationModel.recalculateExactPP(finalRecs, customMods, activeGamemode, null, activeServer);
 
             // ponytail: Filtro post-recalculación para evitar discrepancias groseras con el rango solicitado
-            const minAllowedReroll = isDroid ? (minPP * 0.90) : (minPP * 0.75);
+            const minAllowedReroll = isDroid ? (minPP * 0.85) : (minPP * 0.75);
             const maxAllowedReroll = maxPP * 1.25;
             const strictlyValidReroll = finalRecs.filter(r => {
-                const comparePP = (r.isChokePusher && r.pushPP) ? r.pushPP : (r.maxPP || 0);
+                const usePush = r.pushPP && (r.isChokePusher || (r.pushAcc && r.pushAcc < 0.98));
+                const comparePP = usePush ? r.pushPP : (r.maxPP || 0);
                 return !comparePP || (comparePP >= minAllowedReroll && comparePP <= maxAllowedReroll * 1.35);
             });
             if (strictlyValidReroll.length > 0) {
