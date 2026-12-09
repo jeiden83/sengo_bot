@@ -1005,12 +1005,20 @@ async function _renderOsuCardCanvas(user, topScores, options, locale, mode, cach
     const totalMedals = 352;
     const medalsPct = Math.round((medalsCount / totalMedals) * 100);
 
-    const [sengoData, pinnedPlayRaw] = await Promise.all([
+    const isDroidServer = user?.server === "droid" || topScores?.[0]?.user?.server === "droid" || topScores?.[0]?.droid_mods != null;
+    const [sengoData, pinnedPlayRaw, droidSkillData] = await Promise.all([
         fetchSengoData(user.id, countryCode),
-        options?.pinnedPlay ? Promise.resolve(options.pinnedPlay) : fetchPinnedScore(user.id, topScores, mode, user.server || "bancho")
+        options?.pinnedPlay ? Promise.resolve(options.pinnedPlay) : fetchPinnedScore(user.id, topScores, mode, user.server || "bancho"),
+        isDroidServer && Array.isArray(topScores) && topScores.length > 0
+            ? analyzeSkillsBreakdown(topScores, mode, {
+                userId: user.id,
+                server: "droid",
+                forceRefresh: Boolean(options?.forceRefresh)
+            }).catch(() => null)
+            : Promise.resolve(null)
     ]);
     const pinnedPlay = options?.pinnedPlay || pinnedPlayRaw;
-    const skillData = analyzeSkills(topScores, false, mode);
+    const skillData = droidSkillData || analyzeSkills(topScores, false, mode);
     const dynamicTitle = generateCardTitle(skillData, skillData.modStats, pp, user, sengoData, locale, mode);
 
     const theme = config.theme || {};
