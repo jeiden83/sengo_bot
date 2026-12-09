@@ -180,6 +180,7 @@ async function run(messages, args) {
 
     let osuUser = null;
     let detectedMode = explicitMode;
+    let fetchedMode = null;
 
     if (logger) logger.process("Consultando datos de usuario para la tarjeta");
 
@@ -203,9 +204,7 @@ async function run(messages, args) {
             ignoreBeatmap: true
         });
 
-        if (osuUserdata && osuUserdata.gamemode) {
-            detectedMode = explicitMode || osuUserdata.gamemode;
-        }
+        fetchedMode = osuUserdata?.reparsed_args?.gamemode || explicitMode || "osu";
 
         if (osuUserdata && osuUserdata.fn_response) {
             if (typeof osuUserdata.fn_response === "string") {
@@ -227,6 +226,7 @@ async function run(messages, args) {
                 if (linked && linked.droid_uid) {
                     osuUser = await getOsuUser({ username: [String(linked.droid_uid)], gamemode: "osu", server: "droid" });
                     targetMode = "osu";
+                    fetchedMode = "osu";
                 } else {
                     await progressPromise;
                     const noDroidErr = `⚠️ No tienes una cuenta de \`osu!droid\` vinculada. Usa \`s.droid link <nombre_o_uid>\` o especifica un usuario con \`s.card -droid <usuario>\`.`;
@@ -238,10 +238,8 @@ async function run(messages, args) {
                 const linkedMode = (linked.main_gamemode && linked.main_gamemode !== "default") ? linked.main_gamemode : null;
                 const modeToQuery = explicitMode || linkedMode || undefined;
                 osuUser = await getOsuUser({ username: [queryUser], gamemode: modeToQuery, server: explicitServer || "bancho" });
+                fetchedMode = modeToQuery || "osu";
                 targetMode = explicitMode || linkedMode || osuUser?.playmode || "osu";
-                if (modeToQuery !== targetMode && typeof osuUser !== "string" && osuUser?.id) {
-                    osuUser = await getOsuUser({ username: [queryUser], gamemode: targetMode, server: explicitServer || "bancho" });
-                }
             }
         } catch (err) {
             console.warn("[s.card] Error al obtener usuario vinculado:", err.message);
@@ -256,7 +254,30 @@ async function run(messages, args) {
         }
     }
 
-    targetMode = targetMode || osuUser?.playmode || "osu";
+    if (isDroid || osuUser?.server === "droid") {
+        targetMode = "osu";
+    } else {
+        targetMode = targetMode || osuUser?.playmode || "osu";
+    }
+
+    // Re-consultar perfil si las estadísticas vinieron en un modo distinto al modo final de la tarjeta
+    if (
+        osuUser &&
+        typeof osuUser === "object" &&
+        osuUser.id &&
+        (osuUser.server || explicitServer || "bancho") !== "droid" &&
+        fetchedMode &&
+        fetchedMode !== targetMode
+    ) {
+        const refetchedUser = await getOsuUser({
+            username: [String(osuUser.id)],
+            gamemode: targetMode,
+            server: osuUser.server || explicitServer || "bancho"
+        }).catch(() => null);
+        if (refetchedUser && typeof refetchedUser === "object" && refetchedUser.id) {
+            osuUser = refetchedUser;
+        }
+    }
 
     if (!osuUser || !osuUser.id || typeof osuUser === "string") {
         await progressPromise;

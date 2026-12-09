@@ -1047,7 +1047,7 @@ async function _renderOsuCardCanvas(user, topScores, options, locale, mode, cach
             if (mapObj) {
                 const engine = ppEngine.getEngine();
                 const rulesetMap = { 0: 'osu', 1: 'taiko', 2: 'fruits', 3: 'mania' };
-                const playMode = pinnedPlay.mode || (pinnedPlay.ruleset_id !== undefined ? rulesetMap[pinnedPlay.ruleset_id] : null) || user.playmode || 'osu';
+                const playMode = pinnedPlay.mode || (pinnedPlay.ruleset_id !== undefined ? rulesetMap[pinnedPlay.ruleset_id] : null) || mode || user.playmode || 'osu';
                 const gameModeMap = {
                     'osu': engine.GameMode.Osu,
                     'taiko': engine.GameMode.Taiko,
@@ -1526,7 +1526,7 @@ async function _renderOsuCardCanvas(user, topScores, options, locale, mode, cach
             total_length: pinnedPlay?.beatmap?.total_length || pinnedPlay?.beatmap?.hit_length || (pinnedPlay ? 0 : 132)
         };
         const rulesetMap = { 0: 'osu', 1: 'taiko', 2: 'fruits', 3: 'mania' };
-        const playRuleset = pinnedPlay?.mode || (pinnedPlay?.ruleset_id !== undefined ? rulesetMap[pinnedPlay.ruleset_id] : null) || user.playmode || mode || 'osu';
+        const playRuleset = pinnedPlay?.mode || (pinnedPlay?.ruleset_id !== undefined ? rulesetMap[pinnedPlay.ruleset_id] : null) || mode || user.playmode || 'osu';
         const convertedStats = BeatmapModel.getBeatmapAdjustedStats(baseBeatmapData, rawPlayMods, playRuleset);
 
         const totalLength = Number(baseBeatmapData.total_length || 0);

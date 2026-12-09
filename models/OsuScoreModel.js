@@ -1473,7 +1473,15 @@ async function fetchPinnedScore(userId, topScores, mode = 'osu', server = 'banch
             }), 10).catch(() => null);
 
             if (res && res.data && res.data.length > 0) {
-                return res.data[0];
+                const rulesetIds = { osu: 0, taiko: 1, fruits: 2, mania: 3 };
+                const expectedRuleset = rulesetIds[validMode];
+                const matchingPinned = res.data.find(s => {
+                    const scoreMode = s?.mode || (s?.ruleset_id !== undefined ? Object.keys(rulesetIds).find(k => rulesetIds[k] === s.ruleset_id) : null);
+                    return expectedRuleset === undefined || !scoreMode || scoreMode === validMode;
+                });
+                if (matchingPinned) {
+                    return matchingPinned;
+                }
             }
         }
     } catch (err) {
