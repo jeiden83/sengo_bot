@@ -17,17 +17,17 @@ const data = new SlashCommandBuilder()
     .addSubcommand(subcommand =>
         subcommand.setName("subir")
             .setDescription("Sube una o varias imágenes de fumo (Soporte batch)")
-            .addAttachmentOption(option => option.setName("imagen1").setDescription("Imagen de fumo a subir").setRequired(true))
-            .addAttachmentOption(option => option.setName("imagen2").setDescription("Imagen adicional").setRequired(false))
-            .addAttachmentOption(option => option.setName("imagen3").setDescription("Imagen adicional").setRequired(false))
-            .addAttachmentOption(option => option.setName("imagen4").setDescription("Imagen adicional").setRequired(false))
-            .addAttachmentOption(option => option.setName("imagen5").setDescription("Imagen adicional").setRequired(false))
+            .addAttachmentOption(option => option.setName("image1").setDescription("Imagen de fumo a subir").setRequired(true))
+            .addAttachmentOption(option => option.setName("image2").setDescription("Imagen adicional").setRequired(false))
+            .addAttachmentOption(option => option.setName("image3").setDescription("Imagen adicional").setRequired(false))
+            .addAttachmentOption(option => option.setName("image4").setDescription("Imagen adicional").setRequired(false))
+            .addAttachmentOption(option => option.setName("image5").setDescription("Imagen adicional").setRequired(false))
     )
     .addSubcommand(subcommand =>
         subcommand.setName("listar")
             .setDescription("Lista todas las fotos de fumo por páginas (Admins)")
             .addIntegerOption(option =>
-                option.setName("pagina")
+                option.setName("page")
                     .setDescription("Número de página a visualizar")
                     .setRequired(false)
             )
@@ -50,7 +50,7 @@ const data = new SlashCommandBuilder()
                     .setRequired(true)
             )
             .addAttachmentOption(option =>
-                option.setName("nueva_imagen")
+                option.setName("new_image")
                     .setDescription("La nueva imagen del fumo")
                     .setRequired(true)
             )
@@ -59,7 +59,7 @@ const data = new SlashCommandBuilder()
         subcommand.setName("blacklist")
             .setDescription("Gestiona la lista negra de usuarios que no pueden subir fumos (Admins)")
             .addStringOption(option =>
-                option.setName("accion")
+                option.setName("action")
                     .setDescription("Acción a realizar")
                     .setRequired(true)
                     .addChoices(
@@ -69,7 +69,7 @@ const data = new SlashCommandBuilder()
                     )
             )
             .addUserOption(option =>
-                option.setName("usuario")
+                option.setName("user")
                     .setDescription("Usuario a agregar o quitar de la blacklist")
                     .setRequired(false)
             )
@@ -109,7 +109,7 @@ async function run(interaction, res, chat_commands) {
     if (sub === "subir") {
         const attachments = [];
         for (let i = 1; i <= 5; i++) {
-            const att = interaction.options.getAttachment(`imagen${i}`);
+            const att = interaction.options.getAttachment(`image${i}`);
             if (att) attachments.push(att);
         }
         const result = await fumoChatCommand.handleUpload(supabase, interaction.user, interaction.guild, attachments, interaction);
@@ -117,7 +117,7 @@ async function run(interaction, res, chat_commands) {
     }
 
     if (sub === "listar") {
-        const page = interaction.options.getInteger("pagina");
+        const page = interaction.options.getInteger("page");
         const result = await fumoChatCommand.handleList(supabase, interaction.user, interaction.member, page, interaction);
         return result || true;
     }
@@ -130,14 +130,14 @@ async function run(interaction, res, chat_commands) {
 
     if (sub === "editar") {
         const id = interaction.options.getInteger("id");
-        const attachment = interaction.options.getAttachment("nueva_imagen");
+        const attachment = interaction.options.getAttachment("new_image");
         const result = await fumoChatCommand.handleEdit(supabase, interaction.user, interaction.member, id, [attachment], interaction);
         return result || true;
     }
 
     if (sub === "blacklist") {
-        const action = interaction.options.getString("accion");
-        const userOpt = interaction.options.getUser("usuario");
+        const action = interaction.options.getString("action");
+        const userOpt = interaction.options.getUser("user");
         const targetUserId = userOpt ? userOpt.id : null;
         const result = await fumoChatCommand.handleBlacklist(supabase, interaction.user, interaction.member, action, targetUserId, interaction);
         return result || true;

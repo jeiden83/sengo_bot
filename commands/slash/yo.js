@@ -18,7 +18,7 @@ const data = new SlashCommandBuilder()
     )
     .addStringOption(option =>
         option
-            .setName("usuario")
+            .setName("user")
             .setDescription("Usuario de osu! o mención para la tarjeta (opcional)")
             .setRequired(false)
     )
@@ -43,7 +43,7 @@ async function run(interaction, res, chat_commands) {
     }
     const isCanvas = interaction.options.getBoolean("canvas");
     const isEmbed = interaction.options.getBoolean("embed");
-    const targetUser = interaction.options.getString("usuario");
+    const targetUser = interaction.options.getString("user");
 
     const args = [];
     if (isCanvas) args.push("-canva");

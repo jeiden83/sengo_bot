@@ -9,13 +9,13 @@ const data = new SlashCommandBuilder()
         sub.setName("canal")
             .setDescription("Configura o desactiva el canal de anuncios de plays")
             .addChannelOption(opt =>
-                opt.setName("canal")
+                opt.setName("channel")
                     .setDescription("El canal de texto donde anunciar las plays")
                     .addChannelTypes(ChannelType.GuildText)
                     .setRequired(false)
             )
             .addBooleanOption(opt =>
-                opt.setName("desactivar")
+                opt.setName("disable")
                     .setDescription("Establece en True para desactivar los anuncios")
                     .setRequired(false)
             )
@@ -24,7 +24,7 @@ const data = new SlashCommandBuilder()
         sub.setName("limite")
             .setDescription("Configura o consulta el límite de Top Plays por defecto para el servidor")
             .addIntegerOption(opt =>
-                opt.setName("limite")
+                opt.setName("limit")
                     .setDescription("Límite de top plays (entre 1 y 100)")
                     .setMinValue(1)
                     .setMaxValue(100)
@@ -35,12 +35,12 @@ const data = new SlashCommandBuilder()
         sub.setName("add")
             .setDescription("Añade un usuario de osu! al seguimiento en este servidor")
             .addStringOption(opt =>
-                opt.setName("usuario")
+                opt.setName("user")
                     .setDescription("Nombre de usuario o ID de osu!")
                     .setRequired(true)
             )
             .addIntegerOption(opt =>
-                opt.setName("limite")
+                opt.setName("limit")
                     .setDescription("Límite de top plays específico para este usuario (1-100, opcional)")
                     .setMinValue(1)
                     .setMaxValue(100)
@@ -51,7 +51,7 @@ const data = new SlashCommandBuilder()
         sub.setName("remove")
             .setDescription("Quita un usuario de osu! del seguimiento en este servidor")
             .addStringOption(opt =>
-                opt.setName("usuario")
+                opt.setName("user")
                     .setDescription("Nombre de usuario o ID de osu!")
                     .setRequired(true)
             )
@@ -66,27 +66,27 @@ async function run(interaction, res) {
     const args = [sub];
 
     if (sub === "canal") {
-        const channel = interaction.options.getChannel("canal");
-        const desactivar = interaction.options.getBoolean("desactivar");
+        const channel = interaction.options.getChannel("channel");
+        const desactivar = interaction.options.getBoolean("disable");
         if (desactivar) {
             args.push("desactivar");
         } else if (channel) {
             args.push(`<#${channel.id}>`);
         }
     } else if (sub === "limite") {
-        const limit = interaction.options.getInteger("limite");
+        const limit = interaction.options.getInteger("limit");
         if (limit) {
             args.push(limit.toString());
         }
     } else if (sub === "add") {
-        const user = interaction.options.getString("usuario");
+        const user = interaction.options.getString("user");
         args.push(user);
-        const limit = interaction.options.getInteger("limite");
+        const limit = interaction.options.getInteger("limit");
         if (limit) {
             args.push(limit.toString());
         }
     } else if (sub === "remove") {
-        const user = interaction.options.getString("usuario");
+        const user = interaction.options.getString("user");
         args.push(user);
     }
 

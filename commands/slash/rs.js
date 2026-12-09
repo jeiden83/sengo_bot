@@ -16,12 +16,12 @@ const data = new SlashCommandBuilder()
             .setMaxValue(100)
     )
     .addBooleanOption(option =>
-        option.setName("lista")
+        option.setName("list")
             .setDescription("¿Mostrar una lista paginada de las jugadas más recientes?")
             .setRequired(false)
     )
     .addBooleanOption(option =>
-        option.setName("mejor")
+        option.setName("best")
             .setDescription("¿Ordenar las jugadas recientes por PP y mostrar la mejor?")
             .setRequired(false)
     )
@@ -35,8 +35,8 @@ async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
 
     const index = interaction.options.getInteger("index");
-    const lista = interaction.options.getBoolean("lista");
-    const mejor = interaction.options.getBoolean("mejor");
+    const lista = interaction.options.getBoolean("list");
+    const mejor = interaction.options.getBoolean("best");
     const rework = interaction.options.getBoolean("rework");
 
     if (index) {

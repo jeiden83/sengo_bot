@@ -7,72 +7,69 @@ const data = new SlashCommandBuilder()
     .setDescription("Muestra la tabla de clasificación (leaderboard) de osu! en el último mapa enviado")
     .addStringOption(addModoOption)
     .addStringOption(option =>
-        option.setName("mapa")
+        option.setName("map")
             .setDescription("ID o URL del beatmap de osu!")
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("pais")
+        option.setName("country")
             .setDescription("Filtrar por código de país (ej: CL, VE). Escribe SELF para autodetectar tu país.")
             .setRequired(false)
     )
     .addIntegerOption(option =>
-        option.setName("pagina")
+        option.setName("page")
             .setDescription("Página de la lista de puntuaciones a mostrar")
             .setRequired(false)
             .setMinValue(1)
     )
     .addStringOption(option =>
-        option.setName("mods_exactos")
+        option.setName("mods")
             .setDescription("Filtrar por combinación exacta de mods (ej: HDDT). NM para no mod.")
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("mods_contiene")
+        option.setName("mods_include")
             .setDescription("Filtrar por jugadas que contengan estos mods (ej: HR)")
             .setRequired(false)
     )
-    .addBooleanOption(option =>
-        option.setName("stable")
-            .setDescription("Fuerza el leaderboard al estilo classic/stable.")
+    .addStringOption(option =>
+        option.setName("scoring")
+            .setDescription("Forzar estilo de puntuación (classic/stable o lazer)")
             .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("lazer")
-            .setDescription("Fuerza el leaderboard al estilo lazer (scoring normalizado).")
-            .setRequired(false)
+            .addChoices(
+                { name: "Stable / Classic", value: "stable" },
+                { name: "Lazer", value: "lazer" }
+            )
     );
 
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
 
-    const mapa = interaction.options.getString("mapa");
-    const pais = interaction.options.getString("pais");
-    const pagina = interaction.options.getInteger("pagina");
-    const modsExactos = interaction.options.getString("mods_exactos");
-    const modsContiene = interaction.options.getString("mods_contiene");
-    const stable = interaction.options.getBoolean("stable");
-    const lazer = interaction.options.getBoolean("lazer");
+    const map = interaction.options.getString("map");
+    const country = interaction.options.getString("country");
+    const page = interaction.options.getInteger("page");
+    const mods = interaction.options.getString("mods");
+    const modsInclude = interaction.options.getString("mods_include");
+    const scoring = interaction.options.getString("scoring");
 
-    if (mapa) {
-        args.push(mapa);
+    if (map) {
+        args.push(map);
     }
-    if (pais !== null && pais !== undefined) {
-        args.push("-pais", pais);
+    if (country !== null && country !== undefined) {
+        args.push("-pais", country);
     }
-    if (pagina) {
-        args.push(`-p${pagina}`);
+    if (page) {
+        args.push(`-p${page}`);
     }
-    if (modsExactos) {
-        args.push("-m", modsExactos);
+    if (mods) {
+        args.push("-m", mods);
     }
-    if (modsContiene) {
-        args.push("-mx", modsContiene);
+    if (modsInclude) {
+        args.push("-mx", modsInclude);
     }
-    if (stable) {
+    if (scoring === "stable") {
         args.push("-stable");
-    }
-    if (lazer) {
+    } else if (scoring === "lazer") {
         args.push("-lazer");
     }
 

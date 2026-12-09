@@ -5,7 +5,7 @@ const data = new SlashCommandBuilder()
     .setName("m")
     .setDescription("Muestra detalles, estadísticas y valores de PP de un beatmap")
     .addStringOption(option =>
-        option.setName("mapa")
+        option.setName("map")
             .setDescription("ID o URL del beatmap de osu!")
             .setRequired(false)
     )
@@ -21,7 +21,7 @@ const data = new SlashCommandBuilder()
     );
 
 async function run(interaction, res) {
-    const mapa = interaction.options.getString("mapa");
+    const mapa = interaction.options.getString("map");
     const mods = interaction.options.getString("mods");
     const mapset = interaction.options.getBoolean("mapset");
 

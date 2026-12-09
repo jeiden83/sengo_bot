@@ -7,7 +7,7 @@ const data = new SlashCommandBuilder()
     .setDescription("Muestra el top de puntuaciones del servidor en el último mapa enviado")
     .addStringOption(addModoOption)
     .addStringOption(option =>
-        option.setName("mapa")
+        option.setName("map")
             .setDescription("ID o URL del beatmap de osu!")
             .setRequired(false)
     )
@@ -17,7 +17,7 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("server")
+        option.setName("guild_id")
             .setDescription("ID del servidor para hacer el gap (solo Owner)")
             .setRequired(false)
     );
@@ -26,8 +26,8 @@ async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
 
     const bypassOpt = interaction.options.getBoolean("bypass");
-    const serverOpt = interaction.options.getString("server");
-    const mapa = interaction.options.getString("mapa");
+    const serverOpt = interaction.options.getString("guild_id");
+    const mapa = interaction.options.getString("map");
 
     if (mapa) args.push(mapa);
     if (bypassOpt) args.push("-bypass");

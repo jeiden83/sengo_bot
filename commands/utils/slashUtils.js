@@ -4,14 +4,14 @@
 
 function addUsuarioOption(option) {
     return option
-        .setName("usuario")
+        .setName("user")
         .setDescription("Nombre de usuario de osu! o mención de Discord")
         .setRequired(false);
 }
 
 function addModoOption(option) {
     return option
-        .setName("modo")
+        .setName("mode")
         .setDescription("Modo de juego de osu!")
         .setRequired(false)
         .addChoices(
@@ -24,7 +24,7 @@ function addModoOption(option) {
 
 function addServidorOption(option) {
     return option
-        .setName("servidor")
+        .setName("server")
         .setDescription("Servidor de osu! (Bancho, Gatari, Mamesosu u osu!droid)")
         .setRequired(false)
         .addChoices(
@@ -215,9 +215,9 @@ function createSlashMessagesContext(interaction, res) {
  * @returns {{ args: string[], messages: any }} Contexto simulado para ejecutar .run()
  */
 function parseOsuSlashArgs(interaction, res) {
-    const usuario = interaction.options.getString("usuario");
-    const modo = interaction.options.getString("modo");
-    const servidor = interaction.options.getString("servidor");
+    const usuario = interaction.options.getString("user");
+    const modo = interaction.options.getString("mode");
+    const servidor = interaction.options.getString("server");
 
     const args = [];
     if (usuario) {
@@ -232,7 +232,7 @@ function parseOsuSlashArgs(interaction, res) {
     if (modo) args.push(`-${modo}`);
     if (servidor) args.push(`-${servidor}`);
 
-    const promedio = typeof interaction.options?.getBoolean === "function" ? interaction.options.getBoolean("promedio") : false;
+    const promedio = typeof interaction.options?.getBoolean === "function" ? interaction.options.getBoolean("average") : false;
     if (promedio) args.push("-promedio");
 
     const messages = createSlashMessagesContext(interaction, res);

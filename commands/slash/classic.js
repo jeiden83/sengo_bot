@@ -5,14 +5,14 @@ const data = new SlashCommandBuilder()
     .setName("classic")
     .setDescription("Muestra la jugada referenciada en formato clásico (Classic Score)")
     .addStringOption(option => 
-        option.setName("mensaje")
+        option.setName("message")
             .setDescription("URL o ID del mensaje con el embed a alternar (opcional)")
             .setRequired(false)
     );
 
 async function run(interaction, res) {
     const args = [];
-    const messageUrlOrId = interaction.options.getString("mensaje");
+    const messageUrlOrId = interaction.options.getString("message");
 
     const { createSlashMessagesContext } = require("../utils/slashUtils.js");
     const messages = createSlashMessagesContext(interaction, res);

@@ -5,7 +5,7 @@ const data = new SlashCommandBuilder()
     .setName("rework")
     .setDescription("Calcula estimaciones de PP de reworks o muestra perfiles de usuario en reworks")
     .addStringOption(option =>
-        option.setName("mapa")
+        option.setName("map")
             .setDescription("ID o URL del beatmap de osu!")
             .setRequired(false)
     )
@@ -20,24 +20,19 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("usuario")
+        option.setName("user")
             .setDescription("Usuario a comparar PP de rework")
             .setRequired(false)
     )
-    .addBooleanOption(option =>
-        option.setName("comparar")
-            .setDescription("Comparar PP de rework para ti o el usuario indicado")
+    .addStringOption(option =>
+        option.setName("view")
+            .setDescription("Modo de consulta del rework (comparar perfil, top plays o lista de reworks)")
             .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("lista")
-            .setDescription("Ver lista de reworks próximos, propuestos y WIP")
-            .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("top")
-            .setDescription("Ver el top de jugadas de PP recalculado para el rework")
-            .setRequired(false)
+            .addChoices(
+                { name: "Compare profile (-o)", value: "compare" },
+                { name: "Top plays (-top)", value: "top" },
+                { name: "Reworks list (-lista)", value: "list" }
+            )
     )
     .addBooleanOption(option =>
         option.setName("nochoke")
@@ -46,31 +41,28 @@ const data = new SlashCommandBuilder()
     );
 
 async function run(interaction, res) {
-    const mapa = interaction.options.getString("mapa");
+    const map = interaction.options.getString("map");
     const mods = interaction.options.getString("mods");
     const rework = interaction.options.getString("rework");
-    const usuario = interaction.options.getString("usuario");
-    const comparar = interaction.options.getBoolean("comparar");
-    const lista = interaction.options.getBoolean("lista");
-    const top = interaction.options.getBoolean("top");
+    const user = interaction.options.getString("user");
+    const view = interaction.options.getString("view");
     const nochoke = interaction.options.getBoolean("nochoke");
 
     const args = [];
-    if (lista) {
+    if (view === "list") {
         args.push("-lista");
-    }
-    if (top) {
+    } else if (view === "top") {
         args.push("-top");
-        if (usuario) args.push(usuario);
-    } else if (comparar || usuario) {
+        if (user) args.push(user);
+    } else if (view === "compare" || user) {
         args.push("-o");
-        if (usuario) args.push(usuario);
+        if (user) args.push(user);
     }
     if (rework) {
         args.push("-rework", rework);
     }
-    if (mapa) {
-        args.push(mapa);
+    if (map) {
+        args.push(map);
     }
     if (mods) {
         args.push(mods.startsWith("+") ? mods : `+${mods}`);

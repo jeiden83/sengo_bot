@@ -11,7 +11,7 @@ const data = new SlashCommandBuilder()
             .setDescription("Registra un canal para recibir actualizaciones de GitHub")
             .addChannelOption(option =>
                 option
-                    .setName("canal")
+                    .setName("channel")
                     .setDescription("El canal donde mandar los commits (por defecto el actual)")
                     .addChannelTypes(ChannelType.GuildText)
                     .setRequired(false)
@@ -23,7 +23,7 @@ const data = new SlashCommandBuilder()
             .setDescription("Elimina el registro de actualizaciones de GitHub para un canal")
             .addChannelOption(option =>
                 option
-                    .setName("canal")
+                    .setName("channel")
                     .setDescription("El canal a remover (por defecto el actual)")
                     .addChannelTypes(ChannelType.GuildText)
                     .setRequired(false)
@@ -37,7 +37,7 @@ const data = new SlashCommandBuilder()
 
 async function run(interaction, res) {
     const subcommand = interaction.options.getSubcommand();
-    const canal = interaction.options.getChannel("canal") || interaction.channel;
+    const canal = interaction.options.getChannel("channel") || interaction.channel;
 
     const args = [];
     if (subcommand === "colocar") {

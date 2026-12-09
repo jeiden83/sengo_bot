@@ -8,24 +8,24 @@ const data = new SlashCommandBuilder()
         sub.setName("crear")
             .setDescription("Crea un nuevo sorteo")
             .addChannelOption(opt =>
-                opt.setName("canal")
+                opt.setName("channel")
                     .setDescription("Canal de destino donde se enviará el sorteo")
                     .addChannelTypes(ChannelType.GuildText)
                     .setRequired(true)
             )
             .addIntegerOption(opt =>
-                opt.setName("ganadores")
+                opt.setName("winners")
                     .setDescription("Cantidad de ganadores")
                     .setMinValue(1)
                     .setRequired(true)
             )
             .addStringOption(opt =>
-                opt.setName("tiempo")
+                opt.setName("duration")
                     .setDescription("Duración del sorteo (ej: 10s, 5m, 2h, 1d)")
                     .setRequired(true)
             )
             .addStringOption(opt =>
-                opt.setName("premio")
+                opt.setName("prize")
                     .setDescription("Premio del sorteo")
                     .setRequired(true)
             )
@@ -34,7 +34,7 @@ const data = new SlashCommandBuilder()
         sub.setName("terminar")
             .setDescription("Termina un sorteo en curso de inmediato")
             .addStringOption(opt =>
-                opt.setName("mensaje")
+                opt.setName("message")
                     .setDescription("ID del mensaje o enlace del sorteo")
                     .setRequired(true)
             )
@@ -43,7 +43,7 @@ const data = new SlashCommandBuilder()
         sub.setName("reroll")
             .setDescription("Selecciona nuevos ganadores para un sorteo finalizado")
             .addStringOption(opt =>
-                opt.setName("mensaje")
+                opt.setName("message")
                     .setDescription("ID del mensaje o enlace del sorteo")
                     .setRequired(true)
             )
@@ -62,14 +62,14 @@ async function run(interaction, res, chat_commands) {
     const args = [subcommand];
 
     if (subcommand === "crear") {
-        const canal = interaction.options.getChannel("canal");
-        const ganadores = interaction.options.getInteger("ganadores");
-        const tiempo = interaction.options.getString("tiempo");
-        const premio = interaction.options.getString("premio");
+        const canal = interaction.options.getChannel("channel");
+        const ganadores = interaction.options.getInteger("winners");
+        const tiempo = interaction.options.getString("duration");
+        const premio = interaction.options.getString("prize");
 
         args.push(canal.id, ganadores.toString(), tiempo, premio);
     } else {
-        const mensaje = interaction.options.getString("mensaje");
+        const mensaje = interaction.options.getString("message");
         args.push(mensaje);
     }
 

@@ -12,12 +12,12 @@ const data = new SlashCommandBuilder()
         sub.setName("subir")
             .setDescription("Subir un nuevo emoji a la aplicación de Sengo (Solo creador)")
             .addAttachmentOption(opt =>
-                opt.setName("imagen")
+                opt.setName("image")
                     .setDescription("Imagen a subir como emoji (PNG, JPG, GIF)")
                     .setRequired(true)
             )
             .addStringOption(opt =>
-                opt.setName("nombre")
+                opt.setName("name")
                     .setDescription("Nombre personalizado para el emoji (opcional)")
                     .setRequired(false)
             )
@@ -37,8 +37,8 @@ async function run(interaction, res) {
 
     if (subcommand === "subir") {
         args.push("-subir");
-        const imagen = interaction.options.getAttachment("imagen");
-        const nombre = interaction.options.getString("nombre");
+        const imagen = interaction.options.getAttachment("image");
+        const nombre = interaction.options.getString("name");
 
         if (imagen) {
             attachments.set(imagen.id, imagen);

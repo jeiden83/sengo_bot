@@ -7,7 +7,7 @@ const data = new SlashCommandBuilder()
     .setDescription("Diagnostica debilidades, puntos ciegos, kryptonitas de mods y mapa némesis de un jugador")
     .addStringOption(addUsuarioOption)
     .addStringOption(option =>
-        option.setName("modo")
+        option.setName("mode")
             .setDescription("Modo de juego a evaluar")
             .addChoices(
                 { name: "osu! (Standard)", value: "osu" },
@@ -31,9 +31,9 @@ if (typeof data.setContexts === "function") {
 }
 
 async function run(interaction, res, chat_commands) {
-    const targetUser = interaction.options.getString("usuario");
-    const modo = interaction.options.getString("modo");
-    const servidor = interaction.options.getString("servidor");
+    const targetUser = interaction.options.getString("user");
+    const modo = interaction.options.getString("mode");
+    const servidor = interaction.options.getString("server");
     const isForce = interaction.options.getBoolean("force");
 
     const args = [];

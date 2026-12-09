@@ -8,33 +8,24 @@ const data = new SlashCommandBuilder()
     .addStringOption(addUsuarioOption)
     .addStringOption(addModoOption)
     .addStringOption(addServidorOption)
-    .addBooleanOption(option =>
-        option.setName("detallado")
-            .setDescription("Muestra estadísticas y perfil de habilidad detallado (-d)")
+    .addStringOption(option =>
+        option.setName("view")
+            .setDescription("Vista a mostrar (detallado, némesis, top jugadas o ranking nacional)")
             .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("nemesis")
-            .setDescription("Muestra estadísticas de némesis y rivales del usuario (-nemesis)")
-            .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("top")
-            .setDescription("Muestra las mejores jugadas de tops nacionales del usuario (-top)")
-            .setRequired(false)
+            .addChoices(
+                { name: "Detailed (-d)", value: "detailed" },
+                { name: "Nemesis (-nemesis)", value: "nemesis" },
+                { name: "Top plays (-top)", value: "top" },
+                { name: "Country ranking (-nacional)", value: "country" }
+            )
     )
     .addStringOption(option =>
-        option.setName("dificultad")
+        option.setName("sr")
             .setDescription("Filtra por Star Rating (ej: >5, >=5.5, <7, =5)")
             .setRequired(false)
     )
-    .addBooleanOption(option =>
-        option.setName("nacional")
-            .setDescription("Muestra el ranking nacional de tops y snipes de un país (-nacional)")
-            .setRequired(false)
-    )
     .addStringOption(option =>
-        option.setName("pais")
+        option.setName("country")
             .setDescription("Código de país de 2 letras (ej: MX, VE, CL)")
             .setRequired(false)
     );
@@ -42,34 +33,25 @@ const data = new SlashCommandBuilder()
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
     
-    const detallado = interaction.options.getBoolean("detallado");
-    if (detallado) {
+    const view = interaction.options.getString("view");
+    if (view === "detailed") {
         args.push("-d");
-    }
-
-    const nemesis = interaction.options.getBoolean("nemesis");
-    if (nemesis) {
+    } else if (view === "nemesis") {
         args.push("-nemesis");
-    }
-
-    const top = interaction.options.getBoolean("top");
-    if (top) {
+    } else if (view === "top") {
         args.push("-top");
-    }
-
-    const nacional = interaction.options.getBoolean("nacional");
-    if (nacional) {
+    } else if (view === "country") {
         args.push("-nacional");
     }
 
-    const pais = interaction.options.getString("pais");
-    if (pais) {
-        args.push("-pais", pais);
+    const country = interaction.options.getString("country");
+    if (country) {
+        args.push("-pais", country);
     }
 
-    const dificultad = interaction.options.getString("dificultad");
-    if (dificultad) {
-        args.push("-sr", dificultad);
+    const sr = interaction.options.getString("sr");
+    if (sr) {
+        args.push("-sr", sr);
     }
 
     const result = await snipesChatCommand.run(messages, args);

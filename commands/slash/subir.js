@@ -5,19 +5,19 @@ const data = new SlashCommandBuilder()
     .setName("subir")
     .setDescription("Sube una score (.osr o embed de bot) a la base de datos de Sengo")
     .addAttachmentOption(option =>
-        option.setName("archivo")
+        option.setName("file")
             .setDescription("Archivo de repetición de osu! (.osr)")
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("mensaje")
+        option.setName("message")
             .setDescription("ID o enlace de un mensaje en este canal para extraer la score")
             .setRequired(false)
     );
 
 async function run(interaction, res) {
-    const archivo = interaction.options.getAttachment("archivo");
-    const mensaje = interaction.options.getString("mensaje");
+    const archivo = interaction.options.getAttachment("file");
+    const mensaje = interaction.options.getString("message");
 
     let replyMessage = null;
 

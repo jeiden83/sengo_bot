@@ -6,13 +6,13 @@ const data = new SlashCommandBuilder()
     .setName("yuri")
     .setDescription("Muestra una imagen de la colección Yuri o estadísticas detalladas")
     .addIntegerOption(option =>
-        option.setName("indice")
+        option.setName("index")
             .setDescription("El número de imagen específica que deseas ver (1 a N)")
             .setRequired(false)
             .setMinValue(1)
     )
     .addBooleanOption(option =>
-        option.setName("estadisticas")
+        option.setName("stats")
             .setDescription("¿Quieres ver estadísticas detalladas de la colección?")
             .setRequired(false)
     );
@@ -26,8 +26,8 @@ if (typeof data.setContexts === 'function') {
 }
 
 async function run(interaction, res, chat_commands) {
-    const indice = interaction.options.getInteger("indice");
-    const estadisticas = interaction.options.getBoolean("estadisticas");
+    const indice = interaction.options.getInteger("index");
+    const estadisticas = interaction.options.getBoolean("stats");
 
     const args = [];
     if (estadisticas) {

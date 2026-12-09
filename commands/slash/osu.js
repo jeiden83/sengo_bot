@@ -9,7 +9,7 @@ const data = new SlashCommandBuilder()
     .addStringOption(addModoOption)
     .addStringOption(addServidorOption)
     .addBooleanOption(option =>
-        option.setName("promedio")
+        option.setName("average")
             .setDescription("Muestra las estadísticas y promedios de las 200 mejores jugadas")
     );
 

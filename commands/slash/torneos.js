@@ -6,7 +6,7 @@ const data = new SlashCommandBuilder()
     .setName("torneos")
     .setDescription("Busca y lista torneos activos o pasados de osu!")
     .addStringOption(option =>
-        option.setName("modo")
+        option.setName("mode")
             .setDescription("Filtrar por modo de juego")
             .setRequired(false)
             .addChoices(
@@ -17,7 +17,7 @@ const data = new SlashCommandBuilder()
             )
     )
     .addIntegerOption(option =>
-        option.setName("rango")
+        option.setName("rank")
             .setDescription("Tu rango global para encontrar torneos aptos")
             .setRequired(false)
             .setMinValue(1)
@@ -28,7 +28,7 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("estado")
+        option.setName("status")
             .setDescription("Filtrar por estado del torneo (por defecto: todos)")
             .setRequired(false)
             .addChoices(
@@ -39,7 +39,7 @@ const data = new SlashCommandBuilder()
             )
     )
     .addBooleanOption(option =>
-        option.setName("recomendar")
+        option.setName("recommend")
             .setDescription("Te recomienda un torneo según tu rango y modo de juego")
             .setRequired(false)
     )
@@ -50,19 +50,19 @@ const data = new SlashCommandBuilder()
             .addChannelTypes(ChannelType.GuildText)
     )
     .addBooleanOption(option =>
-        option.setName("desactivar_feed")
+        option.setName("disable_feed")
             .setDescription("Desactiva el feed de torneos en este servidor (Admin)")
             .setRequired(false)
     );
 
 async function run(interaction, res, chat_commands) {
-    const modo = interaction.options.getString("modo");
-    const rango = interaction.options.getInteger("rango");
+    const modo = interaction.options.getString("mode");
+    const rango = interaction.options.getInteger("rank");
     const tag = interaction.options.getString("tag");
-    const estado = interaction.options.getString("estado");
-    const recomendar = interaction.options.getBoolean("recomendar");
+    const estado = interaction.options.getString("status");
+    const recomendar = interaction.options.getBoolean("recommend");
     const trackChannel = interaction.options.getChannel("track");
-    const desactivarFeed = interaction.options.getBoolean("desactivar_feed");
+    const desactivarFeed = interaction.options.getBoolean("disable_feed");
 
     const args = [];
     if (desactivarFeed) {

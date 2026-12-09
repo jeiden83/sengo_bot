@@ -1,12 +1,12 @@
 const { SlashCommandBuilder } = require("discord.js");
 const simChatCommand = require("../chat/osu/sim.js");
-const { parseOsuSlashArgs } = require("../utils/slashUtils.js");
+const { createSlashMessagesContext, addModoOption } = require("../utils/slashUtils.js");
 
 const data = new SlashCommandBuilder()
     .setName("sim")
     .setDescription("Simula una jugada en un mapa para calcular su PP.")
     .addStringOption(option =>
-        option.setName("mapa")
+        option.setName("map")
             .setDescription("Link o ID del mapa a simular (ej: https://osu.ppy.sh/b/123456)")
             .setRequired(false)
     )
@@ -30,11 +30,7 @@ const data = new SlashCommandBuilder()
             .setDescription("Combo máximo alcanzado (ej: 500)")
             .setRequired(false)
     )
-    .addStringOption(option =>
-        option.setName("modo")
-            .setDescription("Modo de juego (std, taiko, ctb, mania)")
-            .setRequired(false)
-    )
+    .addStringOption(addModoOption)
     .addBooleanOption(option =>
         option.setName("fc")
             .setDescription("Simular jugada en Full Combo (0 misses, Max Combo)")
@@ -42,9 +38,10 @@ const data = new SlashCommandBuilder()
     );
 
 async function run(interaction, res) {
-    const { args, messages } = parseOsuSlashArgs(interaction, res);
+    const messages = createSlashMessagesContext(interaction, res);
+    const args = [];
 
-    const mapa = interaction.options.getString("mapa");
+    const mapa = interaction.options.getString("map");
     if (mapa) args.push(mapa);
 
     const acc = interaction.options.getString("acc");
@@ -62,7 +59,7 @@ async function run(interaction, res) {
     const combo = interaction.options.getInteger("combo");
     if (combo !== null && combo !== undefined) args.push("-combo", String(combo));
 
-    const modo = interaction.options.getString("modo");
+    const modo = interaction.options.getString("mode");
     if (modo) args.push("-modo", modo);
 
     const fc = interaction.options.getBoolean("fc");

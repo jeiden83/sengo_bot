@@ -8,7 +8,7 @@ const data = new SlashCommandBuilder()
         sub.setName("set")
             .setDescription("Registra o edita tu fecha de cumpleaños")
             .addStringOption(opt =>
-                opt.setName("fecha")
+                opt.setName("date")
                     .setDescription("Tu cumpleaños en formato DD/MM (ej: 15/08) o DD/MM/YYYY (ej: 15/08/2000)")
                     .setRequired(true)
             )
@@ -33,12 +33,12 @@ const data = new SlashCommandBuilder()
         sub.setName("canal")
             .setDescription("Configura el canal de anuncios de cumpleaños (Mods/Admins)")
             .addChannelOption(opt =>
-                opt.setName("canal")
+                opt.setName("channel")
                     .setDescription("El canal donde se enviarán las felicitaciones diarias")
                     .addChannelTypes(ChannelType.GuildText)
             )
             .addBooleanOption(opt =>
-                opt.setName("desactivar")
+                opt.setName("disable")
                     .setDescription("Establece en True para desactivar los anuncios")
             )
     )
@@ -46,11 +46,11 @@ const data = new SlashCommandBuilder()
         sub.setName("rol")
             .setDescription("Configura el rol temporal de cumpleaños (Mods/Admins)")
             .addRoleOption(opt =>
-                opt.setName("rol")
+                opt.setName("role")
                     .setDescription("El rol que se asignará temporalmente al cumpleañero")
             )
             .addBooleanOption(opt =>
-                opt.setName("desactivar")
+                opt.setName("disable")
                     .setDescription("Establece en True para desactivar la asignación del rol")
             )
     )
@@ -72,11 +72,11 @@ async function run(interaction, res) {
     const args = [subcommand];
 
     if (subcommand === "set") {
-        const fecha = interaction.options.getString("fecha");
+        const fecha = interaction.options.getString("date");
         args.push(fecha);
     } else if (subcommand === "canal") {
-        const canal = interaction.options.getChannel("canal");
-        const desactivar = interaction.options.getBoolean("desactivar");
+        const canal = interaction.options.getChannel("channel");
+        const desactivar = interaction.options.getBoolean("disable");
         
         if (desactivar) {
             args.push("desactivar");
@@ -84,8 +84,8 @@ async function run(interaction, res) {
             args.push(canal.id);
         }
     } else if (subcommand === "rol") {
-        const rol = interaction.options.getRole("rol");
-        const desactivar = interaction.options.getBoolean("desactivar");
+        const rol = interaction.options.getRole("role");
+        const desactivar = interaction.options.getBoolean("disable");
         
         if (desactivar) {
             args.push("desactivar");

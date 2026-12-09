@@ -5,7 +5,7 @@ const data = new SlashCommandBuilder()
     .setName("binance")
     .setDescription("Consulta la tasa promedio P2P en Binance con opciones personalizadas")
     .addStringOption(option => 
-        option.setName("tipo")
+        option.setName("type")
             .setDescription("Tipo de operación (Por defecto: Venta)")
             .setRequired(false)
             .addChoices(
@@ -24,17 +24,17 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(option => 
-        option.setName("monto")
+        option.setName("amount")
             .setDescription("Filtrar anuncios por límites de monto. Por defecto: 500000 para VES")
             .setRequired(false)
     )
     .addStringOption(option => 
-        option.setName("metodos")
+        option.setName("methods")
             .setDescription("Métodos de pago separados por comas (Ej: pago movil, banesco)")
             .setRequired(false)
     )
     .addStringOption(option => 
-        option.setName("verificado")
+        option.setName("verified")
             .setDescription("Filtrar por nivel de verificación del anunciante. Por defecto: Todos")
             .setRequired(false)
             .addChoices(
@@ -44,7 +44,7 @@ const data = new SlashCommandBuilder()
             )
     )
     .addBooleanOption(option => 
-        option.setName("detallado")
+        option.setName("detailed")
             .setDescription("Mostrar la información en un Discord Embed detallado")
             .setRequired(false)
     );
@@ -53,13 +53,13 @@ async function run(interaction, res) {
     const { createSlashMessagesContext } = require("../utils/slashUtils.js");
     const messages = createSlashMessagesContext(interaction, res);
 
-    const tipo = interaction.options.getString("tipo");
+    const tipo = interaction.options.getString("type");
     const crypto = interaction.options.getString("crypto");
     const fiat = interaction.options.getString("fiat");
-    const monto = interaction.options.getString("monto");
-    const metodos = interaction.options.getString("metodos");
-    const verificado = interaction.options.getString("verificado");
-    const detallado = interaction.options.getBoolean("detallado");
+    const monto = interaction.options.getString("amount");
+    const metodos = interaction.options.getString("methods");
+    const verificado = interaction.options.getString("verified");
+    const detallado = interaction.options.getBoolean("detailed");
 
     const args = [];
 

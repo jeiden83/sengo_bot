@@ -12,12 +12,12 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("pais")
+        option.setName("country")
             .setDescription("Código de país de 2 letras (ej: MX, CL, VE) si deseas ver regiones de otro país")
             .setRequired(false)
     )
     .addIntegerOption(option =>
-        option.setName("pagina")
+        option.setName("page")
             .setDescription("Página del ranking regional a mostrar")
             .setRequired(false)
             .setMinValue(1)
@@ -27,8 +27,8 @@ async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
 
     const region = interaction.options.getString("region");
-    const pais = interaction.options.getString("pais");
-    const pagina = interaction.options.getInteger("pagina");
+    const pais = interaction.options.getString("country");
+    const pagina = interaction.options.getInteger("page");
 
     if (region !== null && region !== undefined) {
         args.push(region);

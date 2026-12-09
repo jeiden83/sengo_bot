@@ -33,7 +33,7 @@ const data = new SlashCommandBuilder()
     .setDescription("Reportar un bug a los desarrolladores / Report a bug to developers")
     .addAttachmentOption(option =>
         option
-            .setName("foto")
+            .setName("image")
             .setDescription("Adjuntar una captura de pantalla del bug / Attach a screenshot (Optional)")
             .setRequired(false)
     );
@@ -96,7 +96,7 @@ async function run(interaction, res) {
         const body = modalSubmit.fields.getTextInputValue("bug_body")?.trim() || null;
         
         // Obtener la foto de la interacción original
-        const fotoOption = interaction.options.getAttachment("foto");
+        const fotoOption = interaction.options.getAttachment("image");
         const attachmentUrl = fotoOption ? fotoOption.url : null;
 
         // Comprobar que no esté todo vacío

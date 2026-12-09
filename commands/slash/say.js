@@ -6,14 +6,14 @@ const data = new SlashCommandBuilder()
     .setDescription("Di algo como si fuera el Sengo / Say something as Sengo")
     .addStringOption(option =>
         option
-            .setName("texto")
+            .setName("text")
             .setDescription("El mensaje que dirá Sengo / The message that Sengo will say")
             .setRequired(true)
     );
 
 async function run(interaction) {
     const locale = interaction.resolvedLocale || 'es';
-    const texto = interaction.options.getString("texto");
+    const texto = interaction.options.getString("text");
 
     if (!texto || !texto.trim()) {
         return t(locale, 'utils.say_err_empty');

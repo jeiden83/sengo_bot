@@ -19,7 +19,7 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addBooleanOption(option =>
-        option.setName("jugados")
+        option.setName("played")
             .setDescription("¿Recomendar mapas que ya has jugado en este rango?")
             .setRequired(false)
     )
@@ -44,7 +44,7 @@ async function run(interaction, res) {
 
     const pp = interaction.options.getString("pp");
     const mods = interaction.options.getString("mods");
-    const jugados = interaction.options.getBoolean("jugados");
+    const jugados = interaction.options.getBoolean("played");
     const force = interaction.options.getBoolean("force");
     const usertag = interaction.options.getString("usertag");
     const listTags = interaction.options.getBoolean("list_tags");

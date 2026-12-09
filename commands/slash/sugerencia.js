@@ -33,7 +33,7 @@ const data = new SlashCommandBuilder()
     .setDescription("Enviar una sugerencia para el bot / Submit a suggestion for the bot")
     .addAttachmentOption(option =>
         option
-            .setName("foto")
+            .setName("image")
             .setDescription("Adjuntar una imagen o captura de pantalla / Attach an image or screenshot (Optional)")
             .setRequired(false)
     );
@@ -96,7 +96,7 @@ async function run(interaction, res) {
         const body = modalSubmit.fields.getTextInputValue("suggestion_body")?.trim() || null;
         
         // Obtener la foto de la interacción original
-        const fotoOption = interaction.options.getAttachment("foto");
+        const fotoOption = interaction.options.getAttachment("image");
         const attachmentUrl = fotoOption ? fotoOption.url : null;
 
         // Comprobar que no esté todo vacío

@@ -1,13 +1,13 @@
 const { SlashCommandBuilder } = require("discord.js");
 const skillsChatCommand = require("../chat/osu/skills.js");
-const { createSlashMessagesContext, addUsuarioOption } = require("../utils/slashUtils.js");
+const { createSlashMessagesContext, addUsuarioOption, addServidorOption } = require("../utils/slashUtils.js");
 
 const data = new SlashCommandBuilder()
     .setName("skills")
     .setDescription("Desglosa las habilidades de osu! de la tarjeta (.card) con sus mejores jugadas")
     .addStringOption(addUsuarioOption)
     .addStringOption(option =>
-        option.setName("modo")
+        option.setName("mode")
             .setDescription("Modo de juego")
             .addChoices(
                 { name: "osu! (Standard)", value: "osu" },
@@ -16,20 +16,15 @@ const data = new SlashCommandBuilder()
                 { name: "osu!mania", value: "mania" }
             )
     )
+    .addStringOption(addServidorOption)
     .addStringOption(option =>
-        option.setName("server")
-            .setDescription("Servidor de osu! (Bancho, Gatari, Mamesosu u osu!droid)")
-            .setRequired(false)
+        option.setName("view")
+            .setDescription("Vista a mostrar (perfil, top de jugadas, ranking nacional o del servidor)")
             .addChoices(
-                { name: "Bancho", value: "bancho" },
-                { name: "Gatari", value: "gatari" },
-                { name: "Mamesosu", value: "mameosu" },
-                { name: "osu!droid", value: "droid" }
+                { name: "Top plays (-top)", value: "top" },
+                { name: "Country ranking (-nacional)", value: "country" },
+                { name: "Guild ranking (-server)", value: "guild" }
             )
-    )
-    .addBooleanOption(option =>
-        option.setName("top")
-            .setDescription("Desglosar habilidades en formato de lista de mejores jugadas (.top)")
     )
     .addStringOption(option =>
         option.setName("skill")
@@ -63,21 +58,13 @@ const data = new SlashCommandBuilder()
             .setMinValue(1)
             .setMaxValue(100)
     )
-    .addBooleanOption(option =>
-        option.setName("nacional")
-            .setDescription("Mostrar tabla de clasificación nacional de habilidades")
+    .addStringOption(option =>
+        option.setName("country")
+            .setDescription("Código de país de 2 letras (ej: VE, CL, MX) para ranking nacional")
     )
     .addStringOption(option =>
-        option.setName("pais")
-            .setDescription("Código de país de 2 letras (ej: VE, CL, MX, CO, AR)")
-    )
-    .addBooleanOption(option =>
-        option.setName("servidor")
-            .setDescription("Mostrar tabla de clasificación de habilidades del servidor actual")
-    )
-    .addStringOption(option =>
-        option.setName("servidor_id")
-            .setDescription("ID de Discord de un servidor específico (opcional)")
+        option.setName("guild_id")
+            .setDescription("ID de Discord de un servidor específico para ranking de servidor")
     );
 
 // Permitir instalación de usuario y servidores externos
@@ -89,35 +76,33 @@ if (typeof data.setContexts === "function") {
 }
 
 async function run(interaction, res, chat_commands) {
-    const targetUser = interaction.options.getString("usuario");
-    const modo = interaction.options.getString("modo");
+    const targetUser = interaction.options.getString("user");
+    const modo = interaction.options.getString("mode");
     const osuServer = interaction.options.getString("server");
-    const isTop = interaction.options.getBoolean("top");
+    const view = interaction.options.getString("view");
     const skill = interaction.options.getString("skill");
     const mods = interaction.options.getString("mods");
     const page = interaction.options.getInteger("page");
     const index = interaction.options.getInteger("index");
-    const isNacional = interaction.options.getBoolean("nacional");
-    const pais = interaction.options.getString("pais");
-    const isServidor = interaction.options.getBoolean("servidor");
-    const servidorId = interaction.options.getString("servidor_id");
+    const country = interaction.options.getString("country");
+    const guildId = interaction.options.getString("guild_id");
 
     const args = [];
-    if (isServidor || servidorId) {
+    if (view === "guild" || guildId) {
         args.push("-server");
-        if (servidorId) args.push(servidorId);
+        if (guildId) args.push(guildId);
         if (skill) args.push(`-${skill}`);
         if (modo) args.push(`-${modo}`);
-    } else if (isNacional || pais) {
+    } else if (view === "country" || country) {
         args.push("-nacional");
-        if (pais) args.push("-pais", pais);
+        if (country) args.push("-pais", country);
         if (skill) args.push(`-${skill}`);
         if (modo) args.push(`-${modo}`);
     } else {
         if (targetUser) args.push(targetUser);
         if (modo) args.push(`-${modo}`);
         if (osuServer) args.push(`-${osuServer}`);
-        if (isTop || skill || page || index) args.push("-top");
+        if (view === "top" || skill || page || index) args.push("-top");
         if (skill) args.push(`-${skill}`);
         if (mods) args.push("-m", mods);
         if (page) args.push("-p", String(page));

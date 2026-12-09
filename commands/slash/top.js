@@ -16,45 +16,40 @@ const data = new SlashCommandBuilder()
             .setMaxValue(100)
     )
     .addStringOption(option =>
-        option.setName("buscar")
+        option.setName("search")
             .setDescription("Filtrar por título, artista o dificultad del mapa")
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("mods_exactos")
+        option.setName("mods")
             .setDescription("Filtrar por combinación exacta de mods (ej: HDDT). NM para no mod.")
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("mods_contiene")
+        option.setName("mods_include")
             .setDescription("Filtrar por jugadas que contengan estos mods (ej: HR)")
             .setRequired(false)
     )
     .addIntegerOption(option =>
-        option.setName("umbral_pp")
+        option.setName("min_pp")
             .setDescription("Mostrar solo jugadas con esta cantidad o más de PP")
             .setRequired(false)
             .setMinValue(0)
     )
-    .addBooleanOption(option =>
-        option.setName("ordenar_reciente")
-            .setDescription("¿Ordenar el top por jugadas más recientes en lugar de por PP?")
-            .setRequired(false)
-    )
     .addStringOption(option =>
-        option.setName("ordenar")
+        option.setName("sort")
             .setDescription("Criterio de ordenamiento alternativo para las jugadas")
             .setRequired(false)
             .addChoices(
-                { name: "Más recientes (-r)", value: "reciente" },
-                { name: "Mayor Combo (-c)", value: "combo" },
-                { name: "Mayor Precisión (-acc)", value: "acc" },
-                { name: "Mayor BPM (-bpm)", value: "bpm" },
-                { name: "Mayor Circle Size / CS (-cs)", value: "cs" },
-                { name: "Mayor Approach Rate / AR (-ar)", value: "ar" },
-                { name: "Mayor Overall Difficulty / OD (-od)", value: "od" },
-                { name: "Mayor HP Drain (-hp)", value: "hp" },
-                { name: "Mayor Duración (-len / -time)", value: "duracion" }
+                { name: "Recent (-r)", value: "recent" },
+                { name: "Combo (-c)", value: "combo" },
+                { name: "Accuracy (-acc)", value: "acc" },
+                { name: "BPM (-bpm)", value: "bpm" },
+                { name: "Circle Size / CS (-cs)", value: "cs" },
+                { name: "Approach Rate / AR (-ar)", value: "ar" },
+                { name: "Overall Difficulty / OD (-od)", value: "od" },
+                { name: "HP Drain (-hp)", value: "hp" },
+                { name: "Length (-len)", value: "length" }
             )
     )
     .addBooleanOption(option =>
@@ -63,12 +58,12 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addBooleanOption(option =>
-        option.setName("revertir")
+        option.setName("reverse")
             .setDescription("¿Invertir el orden de la lista? (ej: menor a mayor)")
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("dificultad")
+        option.setName("sr")
             .setDescription("Filtra por Star Rating (ej: >5, >=5.5, <7, =5)")
             .setRequired(false)
     );
@@ -77,58 +72,57 @@ async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
 
     const index = interaction.options.getInteger("index");
-    const buscar = interaction.options.getString("buscar");
-    const modsExactos = interaction.options.getString("mods_exactos");
-    const modsContiene = interaction.options.getString("mods_contiene");
-    const umbralPp = interaction.options.getInteger("umbral_pp");
-    const ordenarReciente = interaction.options.getBoolean("ordenar_reciente");
-    const ordenar = interaction.options.getString("ordenar");
+    const search = interaction.options.getString("search");
+    const mods = interaction.options.getString("mods");
+    const modsInclude = interaction.options.getString("mods_include");
+    const minPp = interaction.options.getInteger("min_pp");
+    const sort = interaction.options.getString("sort");
     const nochoke = interaction.options.getBoolean("nochoke");
-    const revertir = interaction.options.getBoolean("revertir");
-    const dificultad = interaction.options.getString("dificultad");
+    const reverse = interaction.options.getBoolean("reverse");
+    const sr = interaction.options.getString("sr");
 
     if (index) {
         args.push(`-i${index}`);
     }
-    if (buscar) {
-        args.push("-?", buscar);
+    if (search) {
+        args.push("-?", search);
     }
-    if (modsExactos) {
-        args.push("-m", modsExactos);
+    if (mods) {
+        args.push("-m", mods);
     }
-    if (modsContiene) {
-        args.push("-mx", modsContiene);
+    if (modsInclude) {
+        args.push("-mx", modsInclude);
     }
-    if (umbralPp !== null && umbralPp !== undefined) {
-        args.push("-g", umbralPp.toString());
+    if (minPp !== null && minPp !== undefined) {
+        args.push("-g", minPp.toString());
     }
-    if (ordenar === "reciente" || ordenarReciente) {
+    if (sort === "recent") {
         args.push("-r");
-    } else if (ordenar === "combo") {
+    } else if (sort === "combo") {
         args.push("-c");
-    } else if (ordenar === "acc") {
+    } else if (sort === "acc") {
         args.push("-acc");
-    } else if (ordenar === "bpm") {
+    } else if (sort === "bpm") {
         args.push("-bpm");
-    } else if (ordenar === "cs") {
+    } else if (sort === "cs") {
         args.push("-cs");
-    } else if (ordenar === "ar") {
+    } else if (sort === "ar") {
         args.push("-ar");
-    } else if (ordenar === "od") {
+    } else if (sort === "od") {
         args.push("-od");
-    } else if (ordenar === "hp") {
+    } else if (sort === "hp") {
         args.push("-hp");
-    } else if (ordenar === "duracion") {
+    } else if (sort === "length") {
         args.push("-len");
     }
     if (nochoke) {
         args.push("-nc");
     }
-    if (revertir) {
+    if (reverse) {
         args.push("-rev");
     }
-    if (dificultad) {
-        args.push("-sr", dificultad);
+    if (sr) {
+        args.push("-sr", sr);
     }
 
     messages.interaction = interaction;

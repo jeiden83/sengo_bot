@@ -8,7 +8,7 @@ const data = new SlashCommandBuilder()
         sub.setName("ver")
             .setDescription("Muestra la skin vinculada de un usuario")
             .addStringOption(opt =>
-                opt.setName("usuario")
+                opt.setName("user")
                     .setDescription("Nombre de usuario de Discord, ID o mención a buscar")
                     .setRequired(false)
             )
@@ -17,17 +17,17 @@ const data = new SlashCommandBuilder()
         sub.setName("colocar")
             .setDescription("Vincula tu skin propia de osu! (debe ser un enlace de descarga válido)")
             .addStringOption(opt =>
-                opt.setName("enlace")
+                opt.setName("url")
                     .setDescription("El enlace de descarga directo o público de tu skin")
                     .setRequired(true)
             )
             .addStringOption(opt =>
-                opt.setName("nombre")
+                opt.setName("name")
                     .setDescription("Nombre personalizado para mostrar en tu skin (opcional)")
                     .setRequired(false)
             )
             .addStringOption(opt =>
-                opt.setName("modo")
+                opt.setName("mode")
                     .setDescription("Modo de juego para esta skin (por defecto: osu)")
                     .setRequired(false)
                     .addChoices(
@@ -42,12 +42,12 @@ const data = new SlashCommandBuilder()
         sub.setName("nombre")
             .setDescription("Cambia o edita el nombre de tu skin vinculada")
             .addStringOption(opt =>
-                opt.setName("nombre")
+                opt.setName("name")
                     .setDescription("El nuevo nombre personalizado para tu skin")
                     .setRequired(false)
             )
             .addStringOption(opt =>
-                opt.setName("modo")
+                opt.setName("mode")
                     .setDescription("Modo de juego de la skin a editar (por defecto: osu)")
                     .setRequired(false)
                     .addChoices(
@@ -62,7 +62,7 @@ const data = new SlashCommandBuilder()
         sub.setName("borrar")
             .setDescription("Elimina tu skin vinculada de mi base de datos")
             .addStringOption(opt =>
-                opt.setName("modo")
+                opt.setName("mode")
                     .setDescription("Modo de juego de la skin a borrar (si no se especifica, borra todas)")
                     .setRequired(false)
                     .addChoices(
@@ -87,14 +87,14 @@ async function run(interaction, res) {
     const args = [];
 
     if (subcommand === "ver") {
-        const usuario = interaction.options.getString("usuario");
+        const usuario = interaction.options.getString("user");
         if (usuario) {
             args.push(usuario);
         }
     } else if (subcommand === "colocar") {
-        const enlace = interaction.options.getString("enlace");
-        const nombre = interaction.options.getString("nombre");
-        const modo = interaction.options.getString("modo");
+        const enlace = interaction.options.getString("url");
+        const nombre = interaction.options.getString("name");
+        const modo = interaction.options.getString("mode");
         args.push("colocar", enlace);
         if (nombre) {
             args.push("-nombre", nombre);
@@ -103,8 +103,8 @@ async function run(interaction, res) {
             args.push(`-${modo}`);
         }
     } else if (subcommand === "nombre") {
-        const nombre = interaction.options.getString("nombre");
-        const modo = interaction.options.getString("modo");
+        const nombre = interaction.options.getString("name");
+        const modo = interaction.options.getString("mode");
         args.push("-nombre");
         if (nombre) {
             args.push(nombre);
@@ -113,7 +113,7 @@ async function run(interaction, res) {
             args.push(`-${modo}`);
         }
     } else if (subcommand === "borrar") {
-        const modo = interaction.options.getString("modo");
+        const modo = interaction.options.getString("mode");
         args.push("borrar");
         if (modo) {
             args.push(`-${modo}`);

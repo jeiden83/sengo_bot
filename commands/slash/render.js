@@ -5,7 +5,7 @@ const data = new SlashCommandBuilder()
     .setName("render")
     .setDescription("Renderiza un replay (.osr) de osu!standard a video a través de o!rdr")
     .addAttachmentOption(option =>
-        option.setName("archivo")
+        option.setName("file")
             .setDescription("Archivo de repetición de osu! (.osr)")
             .setRequired(true)
     )
@@ -15,7 +15,7 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("resolucion")
+        option.setName("resolution")
             .setDescription("Resolución del video a renderizar")
             .setRequired(false)
             .addChoices(
@@ -25,9 +25,9 @@ const data = new SlashCommandBuilder()
     );
 
 async function run(interaction, res) {
-    const archivo = interaction.options.getAttachment("archivo");
+    const archivo = interaction.options.getAttachment("file");
     const skin = interaction.options.getString("skin");
-    const resolucion = interaction.options.getString("resolucion");
+    const resolucion = interaction.options.getString("resolution");
 
     const attachments = new Collection();
     if (archivo) {

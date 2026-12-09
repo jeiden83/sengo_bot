@@ -5,82 +5,68 @@ const data = new SlashCommandBuilder()
     .setName("ranked")
     .setDescription("Muestra las estadísticas de Ranked Play (lazer)")
     .addStringOption(option =>
-        option.setName("usuario")
+        option.setName("user")
             .setDescription("Usuario de osu! a consultar")
             .setRequired(false)
     )
-    .addBooleanOption(option =>
-        option.setName("top")
-            .setDescription("Mostrar la tabla de clasificación global")
+    .addStringOption(option =>
+        option.setName("scope")
+            .setDescription("Clasificación global o del servidor actual")
             .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("server")
-            .setDescription("Mostrar la tabla de clasificación del servidor")
-            .setRequired(false)
+            .addChoices(
+                { name: "Global (-top)", value: "global" },
+                { name: "Guild (-server)", value: "guild" }
+            )
     )
     .addStringOption(option =>
-        option.setName("server_id")
+        option.setName("guild_id")
             .setDescription("ID de un servidor específico")
             .setRequired(false)
     )
-    .addBooleanOption(option =>
-        option.setName("wins")
-            .setDescription("Ordenar por victorias en lugar de rating (ELO)")
+    .addStringOption(option =>
+        option.setName("sort")
+            .setDescription("Criterio de ordenamiento (por defecto: rating ELO)")
             .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("winrate")
-            .setDescription("Ordenar por porcentaje de victorias (% WR)")
-            .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("partidas")
-            .setDescription("Ordenar por total de partidas jugadas")
-            .setRequired(false)
+            .addChoices(
+                { name: "Wins (-wins)", value: "wins" },
+                { name: "Winrate (-wr)", value: "winrate" },
+                { name: "Plays (-plays)", value: "plays" }
+            )
     )
     .addIntegerOption(option =>
-        option.setName("pagina")
+        option.setName("page")
             .setDescription("Página de la clasificación a mostrar")
             .setRequired(false)
     );
 
 async function run(interaction, res) {
-    const usuario = interaction.options.getString("usuario");
-    const top = interaction.options.getBoolean("top");
-    const server = interaction.options.getBoolean("server");
-    const server_id = interaction.options.getString("server_id");
-    const wins = interaction.options.getBoolean("wins");
-    const winrate = interaction.options.getBoolean("winrate");
-    const partidas = interaction.options.getBoolean("partidas");
-    const pagina = interaction.options.getInteger("pagina");
+    const user = interaction.options.getString("user");
+    const scope = interaction.options.getString("scope");
+    const guildId = interaction.options.getString("guild_id");
+    const sort = interaction.options.getString("sort");
+    const page = interaction.options.getInteger("page");
 
     const args = [];
-    if (usuario) {
-        args.push(usuario);
+    if (user) {
+        args.push(user);
     }
-    if (top) {
+    if (scope === "global") {
         args.push("-top");
-    }
-    if (server) {
+    } else if (scope === "guild" || guildId) {
         args.push("-server");
-        if (server_id) {
-            args.push(server_id);
+        if (guildId) {
+            args.push(guildId);
         }
-    } else if (server_id) {
-        args.push("-server", server_id);
     }
-    if (wins) {
+    if (sort === "wins") {
         args.push("-wins");
-    }
-    if (winrate) {
+    } else if (sort === "winrate") {
         args.push("-wr");
-    }
-    if (partidas) {
+    } else if (sort === "plays") {
         args.push("-plays");
     }
-    if (pagina) {
-        args.push("-p", pagina.toString());
+    if (page) {
+        args.push("-p", page.toString());
     }
 
     const { createSlashMessagesContext } = require("../utils/slashUtils.js");

@@ -5,13 +5,13 @@ const data = new SlashCommandBuilder()
     .setName("bg")
     .setDescription("Muestra el fondo (background) de un beatmap")
     .addStringOption(option =>
-        option.setName("mapa")
+        option.setName("map")
             .setDescription("ID o URL del beatmap de osu!")
             .setRequired(false)
     );
 
 async function run(interaction, res) {
-    const mapa = interaction.options.getString("mapa");
+    const mapa = interaction.options.getString("map");
 
     const args = [];
     if (mapa) args.push(mapa);

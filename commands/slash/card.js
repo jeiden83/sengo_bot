@@ -7,7 +7,7 @@ const data = new SlashCommandBuilder()
     .setDescription("Genera una tarjeta de perfil dinámica de osu! con Canvas")
     .addStringOption(addUsuarioOption)
     .addStringOption(option =>
-        option.setName("modo")
+        option.setName("mode")
             .setDescription("Modo de juego de la tarjeta")
             .setRequired(false)
             .addChoices(
@@ -18,21 +18,17 @@ const data = new SlashCommandBuilder()
             )
     )
     .addStringOption(addServidorOption)
-    .addBooleanOption(option =>
-        option
-            .setName("embed")
-            .setDescription("¿Enviar la tarjeta dentro de un embed?")
+    .addStringOption(option =>
+        option.setName("type")
+            .setDescription("Tipo de tarjeta a generar (jugador o mapper)")
             .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option
-            .setName("userpage")
-            .setDescription("¿Obtener el código BBCode seguro por mensaje privado para tu perfil de osu!?")
-            .setRequired(false)
+            .addChoices(
+                { name: "Player (-jugador)", value: "player" },
+                { name: "Mapper (-mapper)", value: "mapper" }
+            )
     )
     .addStringOption(option =>
-        option
-            .setName("preset")
+        option.setName("preset")
             .setDescription("Preset de diseño y dimensiones de la tarjeta")
             .setRequired(false)
             .addChoices(
@@ -48,19 +44,19 @@ const data = new SlashCommandBuilder()
     )
     .addBooleanOption(option =>
         option
-            .setName("mapper")
-            .setDescription("¿Generar la tarjeta visual de creador/mapper?")
+            .setName("embed")
+            .setDescription("¿Enviar la tarjeta dentro de un embed?")
             .setRequired(false)
     )
     .addBooleanOption(option =>
         option
-            .setName("jugador")
-            .setDescription("¿Forzar la tarjeta clásica de jugador (ignora si es mapper)?")
+            .setName("userpage")
+            .setDescription("¿Obtener el código BBCode seguro por mensaje privado para tu perfil de osu!?")
             .setRequired(false)
     )
     .addBooleanOption(option =>
         option
-            .setName("recargar")
+            .setName("refresh")
             .setDescription("¿Forzar la recarga ignorando la caché de 1 hora?")
             .setRequired(false)
     );
@@ -76,21 +72,20 @@ if (typeof data.setContexts === "function") {
 async function run(interaction, res, chat_commands) {
     const isEmbed = interaction.options.getBoolean("embed");
     const isUserpage = interaction.options.getBoolean("userpage");
-    const isMapper = interaction.options.getBoolean("mapper");
-    const isPlayer = interaction.options.getBoolean("jugador");
+    const cardType = interaction.options.getString("type");
     const preset = interaction.options.getString("preset");
-    const isForce = interaction.options.getBoolean("recargar");
-    const targetUser = interaction.options.getString("usuario");
-    const modo = interaction.options.getString("modo");
-    const servidor = interaction.options.getString("servidor");
+    const isForce = interaction.options.getBoolean("refresh");
+    const targetUser = interaction.options.getString("user");
+    const modo = interaction.options.getString("mode");
+    const servidor = interaction.options.getString("server");
 
     const args = [];
     if (targetUser) args.push(targetUser);
     if (modo) args.push(`-${modo}`);
     if (servidor) args.push(`-${servidor}`);
     if (preset) args.push(`-${preset}`);
-    if (isMapper) args.push("-mapper");
-    if (isPlayer) args.push("-jugador");
+    if (cardType === "mapper") args.push("-mapper");
+    else if (cardType === "player") args.push("-jugador");
     if (isEmbed) args.push("-embed");
     if (isUserpage) args.push("-userpage");
     if (isForce) args.push("-refresh");

@@ -12,7 +12,7 @@ const data = new SlashCommandBuilder()
         sub.setName("perfil")
             .setDescription("Muestra el perfil general y estadísticas de un jugador de osu!droid")
             .addStringOption(opt =>
-                opt.setName("usuario")
+                opt.setName("user")
                     .setDescription("Nombre de usuario o UID numérico en osu!droid")
                     .setRequired(false)
             )
@@ -21,7 +21,7 @@ const data = new SlashCommandBuilder()
         sub.setName("reciente")
             .setDescription("Muestra la jugada más reciente de un jugador en osu!droid")
             .addStringOption(opt =>
-                opt.setName("usuario")
+                opt.setName("user")
                     .setDescription("Nombre de usuario o UID numérico en osu!droid")
                     .setRequired(false)
             )
@@ -30,7 +30,7 @@ const data = new SlashCommandBuilder()
         sub.setName("top")
             .setDescription("Muestra las mejores 50 jugadas de un jugador en osu!droid")
             .addStringOption(opt =>
-                opt.setName("usuario")
+                opt.setName("user")
                     .setDescription("Nombre de usuario o UID numérico en osu!droid")
                     .setRequired(false)
             )
@@ -48,7 +48,7 @@ const data = new SlashCommandBuilder()
         sub.setName("comparar")
             .setDescription("Compara la puntuación de un usuario en el mapa actual de osu!droid")
             .addStringOption(opt =>
-                opt.setName("usuario")
+                opt.setName("user")
                     .setDescription("Nombre de usuario o UID numérico en osu!droid")
                     .setRequired(false)
             )
@@ -57,7 +57,7 @@ const data = new SlashCommandBuilder()
         sub.setName("vincular")
             .setDescription("Vincula tu cuenta de Discord a un usuario o UID de osu!droid")
             .addStringOption(opt =>
-                opt.setName("cuenta")
+                opt.setName("account")
                     .setDescription("Nombre de usuario o UID numérico en osu!droid")
                     .setRequired(true)
             )
@@ -81,15 +81,15 @@ async function run(interaction, res) {
 
     if (subCommand === 'perfil') {
         args.push('profile');
-        const user = interaction.options.getString('usuario');
+        const user = interaction.options.getString('user');
         if (user) args.push(user);
     } else if (subCommand === 'reciente') {
         args.push('recent');
-        const user = interaction.options.getString('usuario');
+        const user = interaction.options.getString('user');
         if (user) args.push(user);
     } else if (subCommand === 'top') {
         args.push('top');
-        const user = interaction.options.getString('usuario');
+        const user = interaction.options.getString('user');
         if (user) args.push(user);
     } else if (subCommand === 'leaderboard') {
         args.push('lb');
@@ -97,11 +97,11 @@ async function run(interaction, res) {
         if (hash) args.push(hash);
     } else if (subCommand === 'comparar') {
         args.push('compare');
-        const user = interaction.options.getString('usuario');
+        const user = interaction.options.getString('user');
         if (user) args.push(user);
     } else if (subCommand === 'vincular') {
         args.push('link');
-        const cuenta = interaction.options.getString('cuenta');
+        const cuenta = interaction.options.getString('account');
         if (cuenta) args.push(cuenta);
     } else if (subCommand === 'desvincular') {
         args.push('unlink');

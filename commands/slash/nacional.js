@@ -7,25 +7,27 @@ const data = new SlashCommandBuilder()
     .setDescription("Muestra la tabla de clasificación por Performance Points (pp) de un país")
     .addStringOption(addModoOption)
     .addStringOption(option =>
-        option.setName("pais")
+        option.setName("country")
             .setDescription("Código de país de 2 letras (ej: MX, CL, VE). Escribe SELF para autodetectar.")
             .setRequired(false)
     )
+    .addStringOption(option =>
+        option.setName("ranking")
+            .setDescription("Tipo de tabla nacional a mostrar")
+            .setRequired(false)
+            .addChoices(
+                { name: "Top PP Plays (-pp)", value: "pp" },
+                { name: "National #1s / Snipes (-tops)", value: "tops" },
+                { name: "Accuracy (-acc)", value: "acc" },
+                { name: "Ranked Score (-score)", value: "score" },
+                { name: "Total Score (-totalscore)", value: "totalscore" }
+            )
+    )
     .addIntegerOption(option =>
-        option.setName("pagina")
+        option.setName("page")
             .setDescription("Página del ranking nacional a mostrar")
             .setRequired(false)
             .setMinValue(1)
-    )
-    .addBooleanOption(option =>
-        option.setName("pp")
-            .setDescription("Muestra el ranking de mejores jugadas por PP a nivel nacional (-pp)")
-            .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("tops")
-            .setDescription("Muestra el ranking de tops nacionales (#1s) y snipes (-tops)")
-            .setRequired(false)
     )
     .addStringOption(option =>
         option.setName("mods")
@@ -33,7 +35,7 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("buscar")
+        option.setName("search")
             .setDescription("Busca jugadas por nombre de mapa, artista o creador en modo -pp")
             .setRequired(false)
     )
@@ -43,7 +45,7 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addNumberOption(option =>
-        option.setName("minpp")
+        option.setName("min_pp")
             .setDescription("Filtra por umbral mínimo de PP (ej: 600) en modo -pp")
             .setRequired(false)
     )
@@ -53,28 +55,13 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
             .setMinValue(1)
     )
-    .addBooleanOption(option =>
-        option.setName("acc")
-            .setDescription("Ordenar por precisión (Acc) en lugar de Performance Points")
-            .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("score")
-            .setDescription("Ordenar por ranked score en lugar de Performance Points")
-            .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("totalscore")
-            .setDescription("Ordenar por score total en lugar de Performance Points")
-            .setRequired(false)
-    )
     .addStringOption(option =>
-        option.setName("regional")
+        option.setName("region")
             .setDescription("Nombre o código de la región para mostrar, o 'lista' para ver las opciones")
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("skills")
+        option.setName("skill")
             .setDescription("Muestra el ranking nacional por habilidad (aim, speed, acc, reading, stamina)")
             .setRequired(false)
             .addChoices(
@@ -89,63 +76,55 @@ const data = new SlashCommandBuilder()
 async function run(interaction, res) {
     const { args } = parseOsuSlashArgs(interaction, res);
 
-    const pais = interaction.options.getString("pais");
-    const pagina = interaction.options.getInteger("pagina");
-    const pp = interaction.options.getBoolean("pp");
-    const tops = interaction.options.getBoolean("tops");
+    const country = interaction.options.getString("country");
+    const ranking = interaction.options.getString("ranking");
+    const page = interaction.options.getInteger("page");
     const mods = interaction.options.getString("mods");
-    const buscar = interaction.options.getString("buscar");
+    const search = interaction.options.getString("search");
     const sr = interaction.options.getString("sr");
-    const minpp = interaction.options.getNumber("minpp");
+    const minPp = interaction.options.getNumber("min_pp");
     const index = interaction.options.getInteger("index");
-    const acc = interaction.options.getBoolean("acc");
-    const score = interaction.options.getBoolean("score");
-    const totalscore = interaction.options.getBoolean("totalscore");
-    const regional = interaction.options.getString("regional");
-    const skills = interaction.options.getString("skills");
+    const region = interaction.options.getString("region");
+    const skill = interaction.options.getString("skill");
 
-    if (pais !== null && pais !== undefined) {
-        args.push("-pais", pais);
+    if (country !== null && country !== undefined) {
+        args.push("-pais", country);
     }
-    if (skills) {
-        args.push("-skills", skills);
+    if (skill) {
+        args.push("-skills", skill);
     }
-    if (pagina) {
-        args.push(`-p${pagina}`);
+    if (page) {
+        args.push(`-p${page}`);
     }
-    if (pp) {
+    if (ranking === "pp") {
         args.push("-pp");
-    }
-    if (tops) {
+    } else if (ranking === "tops") {
         args.push("-tops");
+    } else if (ranking === "acc") {
+        args.push("-acc");
+    } else if (ranking === "score") {
+        args.push("-score");
+    } else if (ranking === "totalscore") {
+        args.push("-totalscore");
     }
     if (mods) {
         args.push("-m", mods);
     }
-    if (buscar) {
-        args.push("-?", `"${buscar}"`);
+    if (search) {
+        args.push("-?", `"${search}"`);
     }
     if (sr) {
         const cleanSr = sr.trim().startsWith("-sr") ? sr.trim() : `-sr${sr.trim()}`;
         args.push(cleanSr);
     }
-    if (minpp !== null && minpp !== undefined) {
-        args.push("-g", minpp.toString());
+    if (minPp !== null && minPp !== undefined) {
+        args.push("-g", minPp.toString());
     }
     if (index) {
         args.push("-i", index.toString());
     }
-    if (acc) {
-        args.push("-acc");
-    }
-    if (score) {
-        args.push("-score");
-    }
-    if (totalscore) {
-        args.push("-totalscore");
-    }
-    if (regional !== null && regional !== undefined) {
-        args.push("-regional", regional);
+    if (region !== null && region !== undefined) {
+        args.push("-regional", region);
     }
 
     const messages = createSlashMessagesContext(interaction, res);

@@ -16,8 +16,13 @@ const data = new SlashCommandBuilder()
             .setMaxValue(100)
     )
     .addBooleanOption(option =>
-        option.setName("lista")
+        option.setName("list")
             .setDescription("¿Mostrar una lista paginada de las jugadas más recientes?")
+            .setRequired(false)
+    )
+    .addBooleanOption(option =>
+        option.setName("best")
+            .setDescription("¿Ordenar las jugadas recientes por PP y mostrar la mejor?")
             .setRequired(false)
     )
     .addBooleanOption(option =>

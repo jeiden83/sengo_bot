@@ -6,7 +6,7 @@ const data = new SlashCommandBuilder()
     .setName("link")
     .setDescription("Vincula o desvincula tu cuenta de discord con un usuario de osu!")
     .addStringOption(option =>
-        option.setName("usuario")
+        option.setName("user")
             .setDescription("Escribe 'unlink' o 'desvincular' para desvincular tu cuenta")
             .setRequired(false)
     )

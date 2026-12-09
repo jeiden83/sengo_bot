@@ -5,7 +5,7 @@ const data = new SlashCommandBuilder()
     .setName("queue")
     .setDescription("Muestra o gestiona la queue de solicitudes de mapeo de un usuario de Discord")
     .addUserOption(option =>
-        option.setName("usuario")
+        option.setName("user")
             .setDescription("Usuario de Discord para consultar su queue de mapper")
             .setRequired(false)
     )
@@ -20,12 +20,12 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("linkname")
+        option.setName("link_name")
             .setDescription("Nombre personalizado para el enlace (ej: Mi Perfil de osu!, Formulario)")
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("estado")
+        option.setName("status")
             .setDescription("Cambia el estado de tu queue de mapper")
             .setRequired(false)
             .addChoices(
@@ -34,30 +34,30 @@ const data = new SlashCommandBuilder()
             )
     )
     .addStringOption(option =>
-        option.setName("modo")
+        option.setName("mode")
             .setDescription("Modos de juego que aceptas (ej: STD, MANIA, CTB, TAIKO, ALL)")
             .setRequired(false)
     )
     .addBooleanOption(option =>
-        option.setName("servidor")
+        option.setName("guild")
             .setDescription("Muestra la lista de queues de mappers en este servidor")
             .setRequired(false)
     )
     .addBooleanOption(option =>
-        option.setName("borrar")
+        option.setName("delete")
             .setDescription("Elimina tu queue de mapper por completo")
             .setRequired(false)
     );
 
 async function run(interaction, res) {
-    const usuario = interaction.options.getUser("usuario");
+    const usuario = interaction.options.getUser("user");
     const setMsg = interaction.options.getString("set");
     const linkUrl = interaction.options.getString("link");
-    const linkName = interaction.options.getString("linkname");
-    const estado = interaction.options.getString("estado");
-    const modo = interaction.options.getString("modo");
-    const servidor = interaction.options.getBoolean("servidor");
-    const borrar = interaction.options.getBoolean("borrar");
+    const linkName = interaction.options.getString("link_name");
+    const estado = interaction.options.getString("status");
+    const modo = interaction.options.getString("mode");
+    const servidor = interaction.options.getBoolean("guild");
+    const borrar = interaction.options.getBoolean("delete");
 
     const args = [];
 

@@ -5,7 +5,7 @@ const data = new SlashCommandBuilder()
     .setName("bcv")
     .setDescription("Consulta la tasa oficial de cambio del Banco Central de Venezuela")
     .addStringOption(option => 
-        option.setName("moneda")
+        option.setName("currency")
             .setDescription("Moneda a consultar (Por defecto: Dólar)")
             .setRequired(false)
             .addChoices(
@@ -21,7 +21,7 @@ async function run(interaction, res) {
     const { createSlashMessagesContext } = require("../utils/slashUtils.js");
     const messages = createSlashMessagesContext(interaction, res);
 
-    const moneda = interaction.options.getString("moneda") || "dolar";
+    const moneda = interaction.options.getString("currency") || "dolar";
     const args = [moneda];
 
     const result = await bcvChatCommand.run(messages, args);

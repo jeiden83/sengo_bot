@@ -6,12 +6,12 @@ const data = new SlashCommandBuilder()
     .setName("entre")
     .setDescription("Compara estadísticas generales entre dos jugadores")
     .addStringOption(option =>
-        option.setName("jugador1")
+        option.setName("player1")
             .setDescription("Nombre de usuario de osu! o mención de Discord del primer jugador")
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("jugador2")
+        option.setName("player2")
             .setDescription("Nombre de usuario de osu! o mención de Discord del segundo jugador")
             .setRequired(false)
     )
@@ -19,10 +19,10 @@ const data = new SlashCommandBuilder()
     .addStringOption(addServidorOption);
 
 async function run(interaction, res) {
-    const jugador1 = interaction.options.getString("jugador1");
-    const jugador2 = interaction.options.getString("jugador2");
-    const modo = interaction.options.getString("modo");
-    const servidor = interaction.options.getString("servidor");
+    const jugador1 = interaction.options.getString("player1");
+    const jugador2 = interaction.options.getString("player2");
+    const modo = interaction.options.getString("mode");
+    const servidor = interaction.options.getString("server");
 
     const args = [];
     if (jugador1) {

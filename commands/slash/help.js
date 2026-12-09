@@ -6,7 +6,7 @@ const data = new SlashCommandBuilder()
     .setName("help")
     .setDescription("Muestra la lista de comandos de Sengo o ayuda para uno específico")
     .addStringOption(option =>
-        option.setName("comando")
+        option.setName("command")
             .setDescription("Comando del que quieres ver los detalles y modo de uso")
             .setRequired(false)
     );
@@ -20,7 +20,7 @@ if (typeof data.setContexts === 'function') {
 }
 
 async function run(interaction, res, chat_commands) {
-    const comando = interaction.options.getString("comando");
+    const comando = interaction.options.getString("command");
 
     const args = [];
     if (comando) {

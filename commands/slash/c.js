@@ -7,7 +7,7 @@ const data = new SlashCommandBuilder()
     .setDescription("Compara tus scores (o las de otro usuario) en el último mapa enviado en el canal o en uno específico")
     .addStringOption(addUsuarioOption)
     .addStringOption(option =>
-        option.setName("mapa")
+        option.setName("map")
             .setDescription("ID o URL del beatmap de osu!")
             .setRequired(false)
     )
@@ -20,23 +20,23 @@ const data = new SlashCommandBuilder()
             .setMinValue(1)
     )
     .addIntegerOption(option =>
-        option.setName("pagina")
+        option.setName("page")
             .setDescription("Página de la lista de puntuaciones a mostrar")
             .setRequired(false)
             .setMinValue(1)
     )
     .addStringOption(option =>
-        option.setName("mods_exactos")
+        option.setName("mods")
             .setDescription("Filtrar por combinación exacta de mods (ej: HDDT). NM para no mod.")
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("mods_contiene")
+        option.setName("mods_include")
             .setDescription("Filtrar por jugadas que contengan estos mods (ej: HR)")
             .setRequired(false)
     )
     .addIntegerOption(option =>
-        option.setName("umbral_pp")
+        option.setName("min_pp")
             .setDescription("Mostrar solo jugadas con esta cantidad o más de PP")
             .setRequired(false)
             .setMinValue(0)
@@ -45,12 +45,12 @@ const data = new SlashCommandBuilder()
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
 
-    const mapa = interaction.options.getString("mapa");
+    const mapa = interaction.options.getString("map");
     const index = interaction.options.getInteger("index");
-    const pagina = interaction.options.getInteger("pagina");
-    const modsExactos = interaction.options.getString("mods_exactos");
-    const modsContiene = interaction.options.getString("mods_contiene");
-    const umbralPp = interaction.options.getInteger("umbral_pp");
+    const pagina = interaction.options.getInteger("page");
+    const modsExactos = interaction.options.getString("mods");
+    const modsContiene = interaction.options.getString("mods_include");
+    const umbralPp = interaction.options.getInteger("min_pp");
 
     if (mapa) {
         args.push(mapa);

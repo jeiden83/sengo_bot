@@ -18,7 +18,7 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(option =>
-        option.setName("skills")
+        option.setName("skill")
             .setDescription("Buscar por cercanía en habilidades cinéticas")
             .setRequired(false)
             .addChoices(
@@ -31,22 +31,22 @@ const data = new SlashCommandBuilder()
             )
     )
     .addStringOption(option =>
-        option.setName("pais")
+        option.setName("country")
             .setDescription("Filtrar gemelos únicamente de este código de país (ej: CL, VE, ES, AR, US)")
             .setRequired(false)
     )
     .addBooleanOption(option =>
-        option.setName("priorizar_pais")
+        option.setName("prioritize_country")
             .setDescription("Priorizar jugadores de tu país al inicio de la lista")
             .setRequired(false)
     )
     .addBooleanOption(option =>
-        option.setName("lista")
+        option.setName("list")
             .setDescription("Mostrar los gemelos en una lista compacta de a 5")
             .setRequired(false)
     )
     .addIntegerOption(option =>
-        option.setName("indice")
+        option.setName("index")
             .setDescription("Índice de gemelo específico a consultar directamente (1 a 25)")
             .setRequired(false)
             .setMinValue(1)
@@ -67,15 +67,15 @@ if (typeof data.setContexts === "function") {
 }
 
 async function run(interaction, res, chat_commands) {
-    const targetUser = interaction.options.getString("usuario");
-    const modo = interaction.options.getString("modo");
+    const targetUser = interaction.options.getString("user");
+    const modo = interaction.options.getString("mode");
     const mods = interaction.options.getString("mods");
     const sortByPP = interaction.options.getBoolean("pp");
-    const skills = interaction.options.getString("skills");
-    const pais = interaction.options.getString("pais");
-    const priorizarPais = interaction.options.getBoolean("priorizar_pais");
-    const lista = interaction.options.getBoolean("lista");
-    const indice = interaction.options.getInteger("indice");
+    const skills = interaction.options.getString("skill");
+    const pais = interaction.options.getString("country");
+    const priorizarPais = interaction.options.getBoolean("prioritize_country");
+    const lista = interaction.options.getBoolean("list");
+    const indice = interaction.options.getInteger("index");
     const closeRank = interaction.options.getBoolean("rank");
 
     const args = [];

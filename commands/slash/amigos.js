@@ -5,45 +5,42 @@ const data = new SlashCommandBuilder()
     .setName("amigos")
     .setDescription("Muestra tu lista de amigos de osu! por páginas")
     .addStringOption(option =>
-        option.setName("pais")
+        option.setName("country")
             .setDescription("Filtra amigos por código de país (ej. CL, AR) o 'self'")
             .setRequired(false)
     )
-    .addBooleanOption(option =>
-        option.setName("mutuals")
-            .setDescription("Filtra solo amigos que son mutuales (💕)")
+    .addStringOption(option =>
+        option.setName("filter")
+            .setDescription("Filtrar por amigos mutuales o no mutuales")
             .setRequired(false)
-    )
-    .addBooleanOption(option =>
-        option.setName("nomutuals")
-            .setDescription("Filtra solo amigos que no te siguen de vuelta (❌)")
-            .setRequired(false)
+            .addChoices(
+                { name: "Mutuals only", value: "mutuals" },
+                { name: "Non-mutuals only", value: "nomutuals" }
+            )
     )
     .addStringOption(option =>
         option.setName("track")
             .setDescription("Configura el canal para tracking de mutuales cada 8h (Solo Creador)")
             .setRequired(false)
             .addChoices(
-                { name: "Activar en este canal", value: "on" },
-                { name: "Desactivar", value: "off" },
-                { name: "Comprobar ahora", value: "check" }
+                { name: "Enable in this channel", value: "on" },
+                { name: "Disable", value: "off" },
+                { name: "Check now", value: "check" }
             )
     );
 
 async function run(interaction, res) {
     const args = [];
-    const pais = interaction.options.getString("pais");
-    const mutuals = interaction.options.getBoolean("mutuals");
-    const nomutuals = interaction.options.getBoolean("nomutuals");
+    const country = interaction.options.getString("country");
+    const filter = interaction.options.getString("filter");
     const track = interaction.options.getString("track");
 
-    if (pais) {
-        args.push("-pais", pais);
+    if (country) {
+        args.push("-pais", country);
     }
-    if (mutuals) {
+    if (filter === "mutuals") {
         args.push("-mutuals");
-    }
-    if (nomutuals) {
+    } else if (filter === "nomutuals") {
         args.push("-nomutuals");
     }
     if (track) {

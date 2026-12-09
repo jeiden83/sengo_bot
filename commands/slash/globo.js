@@ -5,13 +5,13 @@ const data = new SlashCommandBuilder()
     .setName("globo")
     .setDescription("Añade un globo de texto a una imagen")
     .addAttachmentOption(option =>
-        option.setName("imagen")
+        option.setName("image")
             .setDescription("Imagen a la que añadir el globo de texto")
             .setRequired(true)
     );
 
 async function run(interaction, res) {
-    const imagen = interaction.options.getAttachment("imagen");
+    const imagen = interaction.options.getAttachment("image");
 
     const attachments = new Collection();
     if (imagen) {
