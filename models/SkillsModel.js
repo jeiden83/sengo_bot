@@ -744,12 +744,15 @@ async function _computeSkillsBreakdown(scores, mode = "osu") {
 
     const calculatedData = new Map();
 
+    const DROID_NERFS = {
+        aim: 2.8,
+        speed: 2.0,
+        acc: 1.2,
+        reading: 1.9
+    };
+
     if (isDroid) {
-        // ponytail: Motor nativo oficial de dificultad y PP táctil para osu!droid (@rian8337)
-        const DROID_AIM_NERF = 4.0;
-        const DROID_SPEED_NERF = 2.8;
-        const DROID_ACC_NERF = 1.2;
-        const DROID_READING_NERF = 2.6;
+        // ponytail: Motor nativo oficial de dificultad y PP táctil para osu!droid (@rian8337 v4)
         const droidEngine = require('../utils/droidDifficultyEngine.js');
         const BeatmapModel = require('../models/BeatmapModel.js');
         const fs = require('fs');
@@ -786,10 +789,10 @@ async function _computeSkillsBreakdown(scores, mode = "osu") {
 
                         calculatedData.set(key, {
                             stars: droidSkills.stars,
-                            aim: mapToSkillCurve(droidSkills.aimPP / DROID_AIM_NERF),
-                            speed: mapToSkillCurve(droidSkills.speedPP / DROID_SPEED_NERF),
-                            acc: mapToSkillCurve(droidSkills.accPP / DROID_ACC_NERF),
-                            reading: mapToSkillCurve(droidSkills.readingPP / DROID_READING_NERF),
+                            aim: mapToSkillCurve(droidSkills.aimPP / DROID_NERFS.aim),
+                            speed: mapToSkillCurve(droidSkills.speedPP / DROID_NERFS.speed),
+                            acc: mapToSkillCurve(droidSkills.accPP / DROID_NERFS.acc),
+                            reading: mapToSkillCurve(droidSkills.readingPP / DROID_NERFS.reading),
                             aimPP: droidSkills.aimPP,
                             speedPP: droidSkills.speedPP,
                             accPP: droidSkills.accPP,
@@ -911,24 +914,32 @@ async function _computeSkillsBreakdown(scores, mode = "osu") {
         finalResult.averageStars[k] = avgStars(sorted);
     });
 
-    // ponytail: Recalcular promedios ponderados basados en las 50 jugadas evaluadas con el motor nativo de osu!droid
+    // ponytail: Recalcular promedios ponderados con mapToSkillCurve(avgRaw) (paridad matemática con Bancho) sobre el motor nativo de osu!droid
     if (isDroid) {
-        const realSums = {};
-        skillKeys.forEach(k => { realSums[k] = 0; });
-        let realTotalWeight = 0;
+        const realRawSums = {};
+        const realWeights = {};
+        skillKeys.forEach(k => {
+            realRawSums[k] = 0;
+            realWeights[k] = 0;
+        });
+
         scores.forEach((s, idx) => {
             const weight = Math.pow(0.95, idx);
-            realTotalWeight += weight;
             skillKeys.forEach(k => {
-                realSums[k] += (s.skills?.[k] || 0) * weight;
+                const rawPP = s.skills?.[`${k}PP`];
+                const nerf = DROID_NERFS[k];
+                if (rawPP != null && nerf) {
+                    realRawSums[k] += (rawPP / nerf) * weight;
+                    realWeights[k] += weight;
+                }
             });
         });
 
-        if (realTotalWeight > 0) {
-            skillKeys.forEach(k => {
-                finalResult[k] = Number((realSums[k] / realTotalWeight).toFixed(2));
-            });
-        }
+        skillKeys.forEach(k => {
+            if (realWeights[k] > 0) {
+                finalResult[k] = Number(mapToSkillCurve(realRawSums[k] / realWeights[k]).toFixed(2));
+            }
+        });
     }
 
     return finalResult;
