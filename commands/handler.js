@@ -777,6 +777,40 @@ async function loadSlashCommands(chat_commands, config) {
 		return Object.keys(localizations).length > 0 ? localizations : null;
 	}
 
+	// Inyectar description_localizations en las opciones de un slash command usando locales/es.json y locales/en.json
+	function localizeSlashOptions(options, commandName) {
+		if (!Array.isArray(options)) return;
+		for (const opt of options) {
+			if (opt.type === 1 || opt.type === 2) {
+				localizeSlashOptions(opt.options, commandName);
+				continue;
+			}
+			const specificKey = `slash_options.${commandName}.${opt.name}`;
+			const commonKey = `slash_options._common.${opt.name}`;
+			let esDesc = t('es', specificKey);
+			let enDesc = t('en', specificKey);
+			if (esDesc === specificKey && enDesc === specificKey) {
+				esDesc = t('es', commonKey);
+				enDesc = t('en', commonKey);
+				if (esDesc === commonKey && enDesc === commonKey) continue;
+			}
+			const locs = { ...(opt.description_localizations || {}) };
+			if (esDesc !== specificKey && esDesc !== commonKey) {
+				const trunc = esDesc.length > 100 ? esDesc.slice(0, 97) + '...' : esDesc;
+				locs['es-ES'] = trunc;
+				locs['es-419'] = trunc;
+			}
+			if (enDesc !== specificKey && enDesc !== commonKey) {
+				const trunc = enDesc.length > 100 ? enDesc.slice(0, 97) + '...' : enDesc;
+				locs['en-US'] = trunc;
+				locs['en-GB'] = trunc;
+			}
+			if (Object.keys(locs).length > 0) {
+				opt.description_localizations = locs;
+			}
+		}
+	}
+
 	// Listar los slashs
 	const commands = Array.from(chat_main_commands_set).map(command_name => {
 		const descLocalizations = getDescriptionLocalizations(command_name);
@@ -794,7 +828,9 @@ async function loadSlashCommands(chat_commands, config) {
 				if (typeof data.setContexts === 'function') {
 					data.setContexts([0, 1, 2]);
 				}
-				return data.toJSON();
+				const json = data.toJSON();
+				localizeSlashOptions(json.options, command_name);
+				return json;
 			}
 		}
 
