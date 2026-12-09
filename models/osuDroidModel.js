@@ -152,6 +152,116 @@ async function searchScore(uid, hash) {
 }
 
 /**
+ * Obtiene una página del ranking global o regional de PP en osu!droid
+ * @param {string} [region='all'] - Código ISO del país (ej: 've', 'us') o 'all' para global
+ * @param {number} [page=1] - Número de página (1-indexed, máx. 200)
+ * @param {number} [limit=50] - Cantidad de resultados por página (máx. 50)
+ */
+async function fetchPlayerLeaderboard(region = 'all', page = 1, limit = 50) {
+    const safeRegion = (!region || String(region).trim().toLowerCase() === 'all')
+        ? 'all'
+        : String(region).trim().toLowerCase();
+    const safePage = Math.max(1, Math.min(200, Math.floor(Number(page) || 1)));
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(Number(limit) || 50)));
+    return fetchDroidApi(`/frontend/leaderboard/type=pp/region=${encodeURIComponent(safeRegion)}/page=${safePage}/limit=${safeLimit}`);
+}
+
+/**
+ * Estima el ranking global o nacional que alcanzaría un jugador de osu!droid
+ * con un valor de PP dado mediante búsqueda binaria sobre el leaderboard oficial.
+ * @param {number} targetPP - Cantidad de PP simulado.
+ * @param {string} [region='all'] - 'all' para ranking global o código ISO del país.
+ * @param {number|null} [currentRank=null] - Posición actual para acotar la búsqueda.
+ * @returns {Promise<number|null>} Posición estimada o null si no se puede determinar.
+ */
+async function estimateDroidRankByPP(targetPP, region = 'all', currentRank = null) {
+    if (!targetPP || targetPP <= 0) return null;
+
+    const regionParam = (!region || String(region).trim().toLowerCase() === 'all')
+        ? 'all'
+        : String(region).trim().toLowerCase();
+
+    // ponytail: límite de 200 páginas (top 10,000) impuesto por la API v2 de osu!droid
+    const MAX_API_PAGES = 200;
+
+    try {
+        const p1 = await fetchPlayerLeaderboard(regionParam, 1, 50);
+        const firstResults = p1?.Results;
+        if (!Array.isArray(firstResults) || firstResults.length === 0) return null;
+
+        if (targetPP >= firstResults[0].OverallPP) return 1;
+
+        const p1Last = firstResults[firstResults.length - 1].OverallPP;
+        if (targetPP >= p1Last) {
+            const idx = firstResults.findIndex(r => targetPP >= r.OverallPP);
+            return idx >= 0 ? idx + 1 : firstResults.length;
+        }
+
+        const totalPages = Math.min(Number(p1.TotalPages) || 1, MAX_API_PAGES);
+        if (totalPages <= 1) {
+            return firstResults.length + 1;
+        }
+
+        let minPage = 2;
+        let maxPage = (currentRank && currentRank > 0)
+            ? Math.min(Math.ceil(currentRank / 50), totalPages)
+            : totalPages;
+
+        if (maxPage < minPage) {
+            return 51;
+        }
+
+        let foundRank = null;
+        let iterations = 0;
+
+        while (minPage <= maxPage && iterations < 9) {
+            iterations++;
+            const midPage = Math.floor((minPage + maxPage) / 2);
+            const data = await fetchPlayerLeaderboard(regionParam, midPage, 50);
+            const results = data?.Results || [];
+
+            if (results.length === 0) {
+                maxPage = midPage - 1;
+                continue;
+            }
+
+            const pFirst = results[0].OverallPP;
+            const pLast = results[results.length - 1].OverallPP;
+
+            if (targetPP < pLast) {
+                minPage = midPage + 1;
+            } else if (targetPP >= pFirst) {
+                maxPage = midPage - 1;
+            } else {
+                let offset = results.length;
+                for (let i = 0; i < results.length; i++) {
+                    if (targetPP >= results[i].OverallPP) {
+                        offset = i;
+                        break;
+                    }
+                }
+                foundRank = (midPage - 1) * 50 + offset + 1;
+                break;
+            }
+        }
+
+        if (foundRank === null) {
+            if (minPage > totalPages) {
+                return null;
+            }
+            if (minPage > maxPage) {
+                foundRank = (maxPage * 50) + 1;
+            }
+        }
+
+        return foundRank;
+    } catch (err) {
+        console.warn(`[osuDroidModel] No se pudo estimar ranking (${regionParam}):`, err.message || err);
+        return null;
+    }
+}
+
+/**
  * Formatea los mods de osu!droid en una cadena legible (+HD,DT,PR...)
  * @param {Array<object>|null} mods 
  * @returns {string}
@@ -283,6 +393,8 @@ module.exports = {
     fetchProfileByUid,
     resolveDroidUser,
     fetchLeaderboardByHash,
+    fetchPlayerLeaderboard,
+    estimateDroidRankByPP,
     searchScore,
     formatDroidMods,
     getReplayUrl,

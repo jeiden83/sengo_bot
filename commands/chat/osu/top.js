@@ -1,4 +1,5 @@
 const { getBeatmap_osu, getUserTopScores, getOsuUser, argsParser, getBeatmap, calculatePP, ensureNoChokeScores, estimateGlobalRankByPP, estimateCountryRankByPP } = require("../../utils/osu.js");
+const { estimateDroidRankByPP } = require("../../../models/osuDroidModel.js");
 const { sortScores, hasCustomSort } = require("../../../models/OsuScoreModel.js");
 
 const { doOsuTopSingleEmbed, doOsuTopListEmbed, doOsuTopProgressEmbed } = require("../../../views/osuEmbeds.js");
@@ -213,14 +214,22 @@ async function run(messages, args, options = {}) {
         let simulatedGlobalRank = null;
         let simulatedCountryRank = null;
 
-        if (server === 'bancho') {
+        if (server === 'bancho' || server === 'droid') {
             if (diffPP === 0) {
                 simulatedGlobalRank = originalGlobalRank;
                 simulatedCountryRank = originalCountryRank;
             } else if (diffPP > 0) {
+                const isDroid = server === 'droid';
+                const hasCountry = Boolean(countryCode && countryCode !== 'XX');
                 const [globalRes, countryRes] = await Promise.allSettled([
-                    estimateGlobalRankByPP(simulatedTotalPP, gamemode),
-                    countryCode ? estimateCountryRankByPP(countryCode, simulatedTotalPP, gamemode, originalCountryRank) : Promise.resolve(null)
+                    isDroid
+                        ? estimateDroidRankByPP(simulatedTotalPP, 'all', originalGlobalRank)
+                        : estimateGlobalRankByPP(simulatedTotalPP, gamemode),
+                    hasCountry
+                        ? (isDroid
+                            ? estimateDroidRankByPP(simulatedTotalPP, countryCode, originalCountryRank)
+                            : estimateCountryRankByPP(countryCode, simulatedTotalPP, gamemode, originalCountryRank))
+                        : Promise.resolve(null)
                 ]);
 
                 if (globalRes.status === 'fulfilled' && globalRes.value) {
