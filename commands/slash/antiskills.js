@@ -1,6 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
 const antiskillsChatCommand = require("../chat/osu/antiskills.js");
-const { createSlashMessagesContext, addUsuarioOption } = require("../utils/slashUtils.js");
+const { createSlashMessagesContext, addUsuarioOption, addServidorOption } = require("../utils/slashUtils.js");
 
 const data = new SlashCommandBuilder()
     .setName("antiskills")
@@ -16,6 +16,7 @@ const data = new SlashCommandBuilder()
                 { name: "osu!mania", value: "mania" }
             )
     )
+    .addStringOption(addServidorOption)
     .addBooleanOption(option =>
         option.setName("force")
             .setDescription("Forzar recálculo ignorando la caché")
@@ -32,11 +33,13 @@ if (typeof data.setContexts === "function") {
 async function run(interaction, res, chat_commands) {
     const targetUser = interaction.options.getString("usuario");
     const modo = interaction.options.getString("modo");
+    const servidor = interaction.options.getString("servidor");
     const isForce = interaction.options.getBoolean("force");
 
     const args = [];
     if (targetUser) args.push(targetUser);
     if (modo) args.push(`-${modo}`);
+    if (servidor) args.push(`-${servidor}`);
     if (isForce) args.push("-force");
 
     const messages = createSlashMessagesContext(interaction, res);

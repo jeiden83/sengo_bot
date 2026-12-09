@@ -421,7 +421,7 @@
     "skills": {
       "header": "Breaks down osu! profile card skills (.card) with top plays.",
       "body": "Shows the breakdown of Aim, Speed, Accuracy, and Reading with averages and Top 3 plays for each skill. Supports national leaderboard with -national / -country and server leaderboard with -server [id].",
-      "usage": "s.skills [user] [-top] [-aim|-speed|-acc|-reading] [-national] [-country CO] [-server [id]] [-force]"
+      "usage": "s.skills [user] [-droid|-bancho|-gatari|-mameosu] [-top] [-aim|-speed|-acc|-reading] [-national] [-country CO] [-server [id]] [-force]"
     },
     "antiskills": {
       "header": "Kinematic diagnosis of weaknesses, blind spots, mod kryptonites, and nemesis beatmap",

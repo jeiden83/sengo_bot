@@ -1288,7 +1288,10 @@ async function saveUserSkills({ osuUser, skillsBreakdown, gamemode, discordId = 
         const stats = osuUser.statistics || {};
         const pp = Number(stats.pp != null ? stats.pp : (osuUser.pp || 0));
         const globalRank = Number(stats.global_rank != null ? stats.global_rank : (osuUser.global_rank || 0));
-        const countryRank = Number(stats.country_rank != null ? stats.country_rank : (osuUser.country_rank || 0));
+        const countryRank = Number(
+            stats.country_rank != null ? stats.country_rank
+                : (stats.rank?.country != null ? stats.rank.country : (osuUser.country_rank || 0))
+        );
 
         const aim = Number(skillsBreakdown?.aim || 0);
         const speed = Number(skillsBreakdown?.speed || 0);

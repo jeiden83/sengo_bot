@@ -16,6 +16,17 @@ const data = new SlashCommandBuilder()
                 { name: "osu!mania", value: "mania" }
             )
     )
+    .addStringOption(option =>
+        option.setName("server")
+            .setDescription("Servidor de osu! (Bancho, Gatari, Mamesosu u osu!droid)")
+            .setRequired(false)
+            .addChoices(
+                { name: "Bancho", value: "bancho" },
+                { name: "Gatari", value: "gatari" },
+                { name: "Mamesosu", value: "mameosu" },
+                { name: "osu!droid", value: "droid" }
+            )
+    )
     .addBooleanOption(option =>
         option.setName("top")
             .setDescription("Desglosar habilidades en formato de lista de mejores jugadas (.top)")
@@ -80,6 +91,7 @@ if (typeof data.setContexts === "function") {
 async function run(interaction, res, chat_commands) {
     const targetUser = interaction.options.getString("usuario");
     const modo = interaction.options.getString("modo");
+    const osuServer = interaction.options.getString("server");
     const isTop = interaction.options.getBoolean("top");
     const skill = interaction.options.getString("skill");
     const mods = interaction.options.getString("mods");
@@ -104,6 +116,7 @@ async function run(interaction, res, chat_commands) {
     } else {
         if (targetUser) args.push(targetUser);
         if (modo) args.push(`-${modo}`);
+        if (osuServer) args.push(`-${osuServer}`);
         if (isTop || skill || page || index) args.push("-top");
         if (skill) args.push(`-${skill}`);
         if (mods) args.push("-m", mods);

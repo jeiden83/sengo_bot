@@ -238,7 +238,7 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
     * `-refresh`: Fuerza la recarga ignorando la caché de 1 hora.
 * **`s.skills [usuario]`**
   Desglosa las habilidades de la tarjeta de perfil con matemática cinética calibrada y factor de rendimiento real.
-  * Muestra los promedios en puntos de Aim, Speed, Accuracy y Reading junto con el Top 3 de jugadas demostradas por cada habilidad.
+  * Muestra los promedios en puntos de Aim, Speed, Accuracy y Reading junto con el Top 3 de jugadas demostradas por cada habilidad. Soporta servidores alternativos (`-droid`, `-bancho`, `-gatari`, `-mameosu`) tanto en chat como en `/skills`.
   * *Ranking de Servidor de Habilidades:*
     * `s.skills -server` (o `-servidor`, `-guild`, `-srv`): Tabla de clasificación de habilidades de los miembros vinculados en el servidor local.
     * `s.skills -server <id>`: Consulta el ranking de habilidades para un servidor de Discord específico por su ID.

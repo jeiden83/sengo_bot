@@ -552,6 +552,7 @@ async function run(messages, args) {
         const lower = arg.toLowerCase();
         if (["-droid", "--droid", "droid", "-osudroid", "--osudroid", "osudroid", "-od", "-odroid"].includes(lower)) explicitServer = "droid";
         else if (["-gatari", "--gatari", "gatari"].includes(lower)) explicitServer = "gatari";
+        else if (["-mameosu", "--mameosu", "mameosu", "-mamesosu", "--mamesosu", "mamesosu", "-mosu", "mosu"].includes(lower)) explicitServer = "mameosu";
         else if (["-bancho", "--bancho", "bancho"].includes(lower)) explicitServer = "bancho";
     }
 
@@ -638,7 +639,12 @@ async function run(messages, args) {
         let authorDiscordId = null;
         try {
             const authorLinked = await OsuUserModel.getLinkedUser(res?.User, message.author?.id);
-            if (authorLinked && String(authorLinked.osu_id) === String(osuUser.id)) {
+            const isAuthorMatch = authorLinked && (
+                targetServer === "droid"
+                    ? (authorLinked.droid_uid && String(authorLinked.droid_uid) === String(osuUser.id))
+                    : (authorLinked.osu_id && String(authorLinked.osu_id) === String(osuUser.id))
+            );
+            if (isAuthorMatch) {
                 authorDiscordId = message.author?.id;
             }
         } catch {
