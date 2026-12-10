@@ -351,8 +351,57 @@ async function run(messages, args, options = {}) {
         ppThresholdCount = filtered_scores.length;
     }
 
-    // 4b. Filtrar por Star Rating / Dificultad (-sr / -diff)
+    // 4b. Hidratar metadatos de beatmaps para osu!droid bajo demanda (solo si se filtra por SR o se ordena por stats del mapa)
     const srFilters = parser_res.parsed_args.srFilters;
+    const needsBeatmapStats = Boolean(
+        (srFilters && srFilters.length > 0) ||
+        parser_res.parsed_args.bpmSort ||
+        parser_res.parsed_args.csSort ||
+        parser_res.parsed_args.arSort ||
+        parser_res.parsed_args.odSort ||
+        parser_res.parsed_args.hpSort ||
+        parser_res.parsed_args.durationSort
+    );
+
+    if (needsBeatmapStats && filtered_scores.length > 0) {
+        const droidMissing = filtered_scores.filter(s => s.user?.server === 'droid' && s.beatmap?.checksum && s.beatmap?.difficulty_rating == null);
+        if (droidMissing.length > 0) {
+            try {
+                const { lookupBeatmapsByMD5Batch } = require("../../../models/BeatmapModel.js");
+                const uniqueHashes = Array.from(new Set(droidMissing.map(s => String(s.beatmap.checksum).trim().toLowerCase())));
+                const mapByHash = await lookupBeatmapsByMD5Batch(uniqueHashes);
+                for (const s of droidMissing) {
+                    const bm = mapByHash.get(String(s.beatmap.checksum).trim().toLowerCase());
+                    if (!bm) continue;
+                    s.beatmap.id = bm.id ?? s.beatmap.id;
+                    s.beatmap.beatmapset_id = bm.beatmapset_id ?? s.beatmap.beatmapset_id;
+                    if (bm.difficulty_rating != null) s.beatmap.difficulty_rating = Number(bm.difficulty_rating);
+                    if (bm.bpm != null) s.beatmap.bpm = bm.bpm;
+                    if (bm.ar != null) s.beatmap.ar = bm.ar;
+                    if (bm.accuracy != null) s.beatmap.accuracy = bm.accuracy;
+                    if (bm.cs != null) s.beatmap.cs = bm.cs;
+                    if (bm.drain != null) {
+                        s.beatmap.drain = bm.drain;
+                        s.beatmap.hp = bm.drain;
+                    }
+                    if (bm.hit_length != null) s.beatmap.hit_length = bm.hit_length;
+                    if (bm.total_length != null) s.beatmap.total_length = bm.total_length;
+                    if (bm.max_combo != null) s.beatmap.max_combo = bm.max_combo;
+                    if (bm.version) s.beatmap.version = bm.version;
+                    if (bm.beatmapset) {
+                        s.beatmapset.id = bm.beatmapset_id ?? s.beatmapset.id;
+                        if (bm.beatmapset.title) s.beatmapset.title = bm.beatmapset.title;
+                        if (bm.beatmapset.artist) s.beatmapset.artist = bm.beatmapset.artist;
+                        if (bm.beatmapset.covers) s.beatmapset.covers = bm.beatmapset.covers;
+                    }
+                }
+            } catch (e) {
+                console.warn("[top] Error hidratando metadatos de osu!droid por MD5:", e.message);
+            }
+        }
+    }
+
+    // 4c. Filtrar por Star Rating / Dificultad (-sr / -diff)
     if (srFilters && srFilters.length > 0) {
         filtered_scores = filtered_scores.filter(score => {
             const stars = score.beatmap?.difficulty_rating ? parseFloat(score.beatmap.difficulty_rating) : 0;
