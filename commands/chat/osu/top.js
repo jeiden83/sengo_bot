@@ -276,14 +276,23 @@ async function run(messages, args, options = {}) {
     // APLICAR FILTROS SOLICITADOS
     let filtered_scores = originalScores;
 
+    // Helper para extraer acrónimos de mods (soporta objetos { acronym } y strings; oculta CL y RV\d+ salvo petición explícita)
+    const extractModAcronyms = (mods, filterStr) => {
+        const hasExplicitCL = filterStr.includes("CL");
+        const hasExplicitRV = /RV\d*/.test(filterStr);
+        return (Array.isArray(mods) ? mods : [])
+            .map(m => (typeof m === 'string' ? m : m?.acronym))
+            .filter(Boolean)
+            .map(a => a.toUpperCase())
+            .filter(mod => (hasExplicitCL || mod !== 'CL') && (hasExplicitRV || !/^RV\d+$/.test(mod)));
+    };
+
     // 1. Filtrar por mods exactos (-m)
     if (parser_res.parsed_args.modFilter !== null) {
-        const filterStr = parser_res.parsed_args.modFilter;
-        const hasExplicitCL = filterStr.includes("CL");
+        const filterStr = parser_res.parsed_args.modFilter.toUpperCase();
 
         filtered_scores = filtered_scores.filter(score => {
-            const scoreAcronyms = score.mods.map(m => m.acronym);
-            const filteredScoreAcronyms = hasExplicitCL ? scoreAcronyms : scoreAcronyms.filter(mod => mod !== 'CL');
+            const filteredScoreAcronyms = extractModAcronyms(score.mods, filterStr);
 
             if (filterStr === "NM" || filterStr === "NONE") {
                 return filteredScoreAcronyms.length === 0;
@@ -304,8 +313,7 @@ async function run(messages, args, options = {}) {
 
     // 2. Filtrar por mods contenidos (-mx)
     if (parser_res.parsed_args.modContainFilter !== null) {
-        const filterStr = parser_res.parsed_args.modContainFilter;
-        const hasExplicitCL = filterStr.includes("CL");
+        const filterStr = parser_res.parsed_args.modContainFilter.toUpperCase();
 
         const filterChunks = [];
         for (let j = 0; j < filterStr.length; j += 2) {
@@ -313,8 +321,7 @@ async function run(messages, args, options = {}) {
         }
 
         filtered_scores = filtered_scores.filter(score => {
-            const scoreAcronyms = score.mods.map(m => m.acronym);
-            const filteredScoreAcronyms = hasExplicitCL ? scoreAcronyms : scoreAcronyms.filter(mod => mod !== 'CL');
+            const filteredScoreAcronyms = extractModAcronyms(score.mods, filterStr);
 
             if (filterStr === "NM" || filterStr === "NONE") {
                 return filteredScoreAcronyms.length === 0;

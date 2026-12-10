@@ -864,7 +864,9 @@ async function getUserRecentScores(parsed_args) {
 
                 result = droidUser.Last50Scores.map((s, idx) => {
                     const passed = s.MapRank !== "F";
-                    const modsFormatted = Array.isArray(s.Mods) ? s.Mods.map(m => m.acronym).filter(Boolean) : [];
+                    const modsFormatted = Array.isArray(s.Mods)
+                        ? s.Mods.map(m => (typeof m === 'string' ? { acronym: m } : m)).filter(m => m && m.acronym)
+                        : [];
                     const bInfo = idx === 0 && recentBeatmap ? recentBeatmap : null;
                     const coverUrl = bInfo?.beatmapset?.covers?.['cover@2x'] || bInfo?.beatmapset?.covers?.cover || u.avatar_url;
                     const bId = bInfo?.id || null;
@@ -1209,7 +1211,9 @@ async function _getUserTopScores(parsed_args) {
 
             return returnAndCache(droidUser.Top50Plays.map((s, idx) => {
                 const passed = s.MapRank !== "F";
-                const modsFormatted = Array.isArray(s.Mods) ? s.Mods.map(m => m.acronym).filter(Boolean) : [];
+                const modsFormatted = Array.isArray(s.Mods)
+                    ? s.Mods.map(m => (typeof m === 'string' ? { acronym: m } : m)).filter(m => m && m.acronym)
+                    : [];
                 const bInfo = idx === 0 && top1Beatmap ? top1Beatmap : null;
                 const coverUrl = bInfo?.beatmapset?.covers?.['cover@2x'] || bInfo?.beatmapset?.covers?.cover || u.avatar_url;
                 const bId = bInfo?.id || null;
@@ -1527,7 +1531,9 @@ async function getBeatmapUserAllScores(parsed_args) {
         if (!Array.isArray(droidScores) || droidScores.length === 0) return [];
 
         const normalizedScores = droidScores.map(targetScore => {
-            const modsFormatted = Array.isArray(targetScore.mods) ? targetScore.mods.map(m => m.acronym).filter(Boolean) : [];
+            const modsFormatted = Array.isArray(targetScore.mods)
+                ? targetScore.mods.map(m => (typeof m === 'string' ? { acronym: m } : m)).filter(m => m && m.acronym)
+                : [];
             const coverUrl = bData?.beatmapset?.covers?.['cover@2x'] || bData?.beatmapset?.covers?.cover || null;
             return {
                 id: targetScore.id,
