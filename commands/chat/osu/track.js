@@ -248,7 +248,7 @@ async function run(messages, args) {
         }
 
         // Buscar jugada top #1
-        const { getBeatmap, getBeatmap_osu, calculatePP, normalizeScore, getUserTopScores } = require('../../utils/osu.js');
+        const { getBeatmap, getBeatmap_osu, calculatePP, calculateIfFcPP, normalizeScore, getUserTopScores } = require('../../utils/osu.js');
         const { doOsuEmbed } = require('../../../views/osuEmbeds.js');
 
         // Indicamos en chat que estamos cargando el test
@@ -290,17 +290,7 @@ async function run(messages, args) {
             const isFC = score.perfect || (miss === 0 && score.max_combo >= beatmap_max_combo - 2);
             if (!isFC) {
                 try {
-                    const fc_statistics = {
-                        ...statistics,
-                        great: (statistics.great || 0) + miss,
-                        miss: 0
-                    };
-                    const fc_score = {
-                        ...score,
-                        max_combo: beatmap_max_combo,
-                        statistics: fc_statistics
-                    };
-                    pp_fc = calculatePP(fc_score, mapObj, null, maxAttrs).pp;
+                    pp_fc = calculateIfFcPP(score, mapObj, maxAttrs);
                 } catch (err) {
                     console.error("[TRACK-COMMAND-TEST] Error calculating pp_fc:", err);
                 }

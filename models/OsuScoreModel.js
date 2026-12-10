@@ -616,7 +616,13 @@ function calculatePP(recent_scores, map, maximo_pp, Attrs, engineChoice = null) 
 
     // Para jugadas completadas (Full Plays e IF FC), calculamos con el motor completo de Performance (con Reading)
     if (recent_scores.passed !== false && !recent_scores.isFailed) {
-        const perfConstructor = { ...difficulty_constructor };
+        const perfConstructor = recent_scores._useAccuracyOnly
+            ? {
+                ...max_perfomance_constructor,
+                maxCombo: (recent_scores.max_combo != null) ? recent_scores.max_combo : undefined,
+                misses: miss
+            }
+            : { ...difficulty_constructor };
         if (recent_scores.accuracy !== undefined) {
             perfConstructor.accuracy = typeof recent_scores.accuracy === 'number' && recent_scores.accuracy <= 1 
                 ? recent_scores.accuracy * 100 
@@ -669,6 +675,51 @@ function calculatePP(recent_scores, map, maximo_pp, Attrs, engineChoice = null) 
         }
     }
     return gradResult;
+}
+
+/**
+ * Calcula el PP hipotético si la jugada hubiera sido Full Combo (mapa completo, sin misses).
+ */
+function calculateIfFcPP(score, map, maxAttrs, engineChoice = null) {
+    if (!score || !map) return null;
+    normalizeScore(score);
+    const stats = score.statistics || {};
+    const miss = stats.miss || 0;
+    const isFailed = score.passed === false || Boolean(score.isFailed);
+
+    const fc_statistics = {
+        ...stats,
+        great: (stats.great || 0) + miss,
+        miss: 0
+    };
+
+    // En jugadas fallidas, los conteos de ticks/sliderends de lazer son parciales; limpiarlos para no penalizar el FC completo.
+    if (isFailed) {
+        delete fc_statistics.large_tick_hit;
+        delete fc_statistics.slider_tail_hit;
+        delete fc_statistics.ignore_hit;
+    }
+
+    const beatmapMaxCombo = (maxAttrs && maxAttrs.difficulty ? maxAttrs.difficulty.maxCombo : maxAttrs?.maxCombo)
+        || score.beatmap?.max_combo
+        || score.max_combo
+        || 0;
+
+    const fc_score = {
+        ...score,
+        passed: true,
+        isFailed: false,
+        _useAccuracyOnly: isFailed,
+        max_combo: beatmapMaxCombo,
+        statistics: fc_statistics
+    };
+
+    const computedFcAcc = calculateScoreAccuracy(fc_score);
+    if (computedFcAcc > 0) {
+        fc_score.accuracy = computedFcAcc;
+    }
+
+    return calculatePP(fc_score, map, null, maxAttrs, engineChoice).pp;
 }
 
 /**
@@ -2917,7 +2968,10 @@ async function ensureNoChokeScores(scores, gamemode, engineChoice = null, onProg
 
             const nc_score = {
                 ...score,
+                passed: true,
+                isFailed: false,
                 max_combo: maxCombo,
+                accuracy: ncAcc,
                 statistics: ncStats,
                 mods: score.mods
             };
@@ -3108,6 +3162,7 @@ const OsuScoreModel = {
     calculateScoreRank,
     calculateMapCompletion,
     calculatePP,
+    calculateIfFcPP,
     hasUnrankedPPMods,
     hasZeroPPMods,
     hasRelaxMod,

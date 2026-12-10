@@ -1,4 +1,4 @@
-const { getBeatmap_osu, saveUserscore, getUserRecentScores, argsParser, getBeatmap, calculatePP, calculateMapCompletion } = require("../../utils/osu.js");
+const { getBeatmap_osu, saveUserscore, getUserRecentScores, argsParser, getBeatmap, calculatePP, calculateIfFcPP, calculateMapCompletion } = require("../../utils/osu.js");
 const { t } = require("../../../utils/i18n.js");
 
 const { doOsuEmbed, doOsuListEmbed } = require("../../../views/osuEmbeds.js");
@@ -384,17 +384,7 @@ async function run(messages, args) {
 
         if (!isFC && map && maxAttrs) {
             try {
-                const fc_statistics = {
-                    ...recent_scores.statistics,
-                    great: (recent_scores.statistics.great || 0) + miss,
-                    miss: 0
-                };
-                const fc_score = {
-                    ...recent_scores,
-                    max_combo: beatmap_max_combo,
-                    statistics: fc_statistics
-                };
-                pp_fc = calculatePP(fc_score, map, null, maxAttrs).pp;
+                pp_fc = calculateIfFcPP(recent_scores, map, maxAttrs);
             } catch (err) {
                 console.error("Error calculating pp_fc:", err);
             }

@@ -210,7 +210,7 @@ async function run(messages, args) {
             const score = filtered_scores[scoreIndex - 1];
             const { great = 0, ok = 0, meh = 0, miss = 0 } = score.statistics;
             const total_hits = great + ok + meh + miss;
-            const { getBeatmap_osu, calculatePP, calculateMapCompletion } = require("../../utils/osu.js");
+            const { getBeatmap_osu, calculatePP, calculateIfFcPP, calculateMapCompletion } = require("../../utils/osu.js");
             let map = await getBeatmap_osu(beatmap_metadata.beatmapset_id, beatmap_metadata.id, beatmap_metadata);
             let maxAttrs = calculatePP(score, map, "maximo_pp");
 
@@ -221,17 +221,7 @@ async function run(messages, args) {
             const isFC = score.perfect || (miss === 0 && score.max_combo >= beatmap_max_combo - 2);
             if (!isFC) {
                 try {
-                    const fc_statistics = {
-                        ...score.statistics,
-                        great: (score.statistics.great || 0) + miss,
-                        miss: 0
-                    };
-                    const fc_score = {
-                        ...score,
-                        max_combo: beatmap_max_combo,
-                        statistics: fc_statistics
-                    };
-                    pp_fc = calculatePP(fc_score, map, null, maxAttrs).pp;
+                    pp_fc = calculateIfFcPP(score, map, maxAttrs);
                 } catch (err) {
                     console.error("Error calculating pp_fc:", err);
                 }

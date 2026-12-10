@@ -1,5 +1,5 @@
 const config = require("../../../config.js");
-const { getBeatmap_osu, saveUserscore, getBeatmap, findBeatmapInChannel, getOsuUser, lookupBeatmapByMD5, getScoreDetails, argsParserNoCommand, searchBeatmapsets, calculateMapCompletion } = require("../../utils/osu.js");
+const { getBeatmap_osu, saveUserscore, getBeatmap, findBeatmapInChannel, getOsuUser, lookupBeatmapByMD5, getScoreDetails, argsParserNoCommand, searchBeatmapsets, calculateMapCompletion, calculateIfFcPP } = require("../../utils/osu.js");
 const { parseOSR } = require("../../utils/osr_parser.js");
 const OsuUserModel = require("../../../models/OsuUserModel.js");
 
@@ -625,17 +625,7 @@ async function run(messages, args, initialized_data) {
     const isFC = recent_scores.perfect || (miss === 0 && recent_scores.max_combo >= beatmap_max_combo - 2);
     if (!isFC) {
         try {
-            const fc_statistics = {
-                ...recent_scores.statistics,
-                great: (recent_scores.statistics.great || 0) + miss,
-                miss: 0
-            };
-            const fc_score = {
-                ...recent_scores,
-                max_combo: beatmap_max_combo,
-                statistics: fc_statistics
-            };
-            pp_fc = calculatePP(fc_score, map, null, maxAttrs).pp;
+            pp_fc = calculateIfFcPP(recent_scores, map, maxAttrs);
         } catch (err) {
             console.error("Error calculating pp_fc:", err);
         }

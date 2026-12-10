@@ -1,4 +1,4 @@
-const { getBeatmap_osu, getUserRecentScores, getUserTopScores, getBeatmapUserAllScores, getUnrankedBeatmapUserAllScores, getBeatmap, calculatePP, saveUserscore, argsParserNoCommand, calculateMapCompletion } = require("../../utils/osu.js");
+const { getBeatmap_osu, getUserRecentScores, getUserTopScores, getBeatmapUserAllScores, getUnrankedBeatmapUserAllScores, getBeatmap, calculatePP, calculateIfFcPP, saveUserscore, argsParserNoCommand, calculateMapCompletion } = require("../../utils/osu.js");
 const { doOsuEmbed, doOsuCompareSingleEmbed, doOsuTopSingleEmbed } = require("../../../views/osuEmbeds.js");
 const { buildRecentButtonsRow, buildCompareSingleButtonsRow, buildTopSingleButtonsRow, formatMods } = require("../../../views/osuViewHelpers.js");
 const { t } = require("../../../utils/i18n.js");
@@ -186,17 +186,7 @@ async function run(messages, args, forcedMode = 'lazer') {
         const isFC = score.perfect || (miss === 0 && score.max_combo >= beatmap_max_combo - 2);
         if (!isFC) {
             try {
-                const fc_statistics = {
-                    ...score.statistics,
-                    great: (score.statistics.great || 0) + miss,
-                    miss: 0
-                };
-                const fc_score = {
-                    ...score,
-                    max_combo: beatmap_max_combo,
-                    statistics: fc_statistics
-                };
-                pp_fc = calculatePP(fc_score, map, null, maxAttrs).pp;
+                pp_fc = calculateIfFcPP(score, map, maxAttrs);
             } catch (err) {
                 console.error("Error calculating pp_fc:", err);
             }

@@ -857,7 +857,7 @@ async function handleNationalPPPlays(messages, args, parsed_args, countryFilter,
             const miss = stats.miss !== undefined ? stats.miss : (stats.count_miss || 0);
             const total_hits = great + ok + meh + miss;
 
-            const { getBeatmap, getBeatmap_osu, calculatePP } = require("../../utils/osu.js");
+            const { getBeatmap, getBeatmap_osu, calculatePP, calculateIfFcPP } = require("../../utils/osu.js");
             const beatmap = await getBeatmap(score.beatmap.id);
             const map = await getBeatmap_osu(score.beatmapset.id, score.beatmap.id, beatmap);
             const maxAttrs = calculatePP(score, map, "maximo_pp");
@@ -869,17 +869,7 @@ async function handleNationalPPPlays(messages, args, parsed_args, countryFilter,
             const isFC = score.perfect || (score.accuracy === 1) || (!score.isStatsEstimated && miss === 0 && score.max_combo !== null && score.max_combo >= beatmap_max_combo - 2);
             if (!isFC) {
                 try {
-                    const fc_statistics = {
-                        ...score.statistics,
-                        great: (score.statistics.great || 0) + miss,
-                        miss: 0
-                    };
-                    const fc_score = {
-                        ...score,
-                        max_combo: beatmap_max_combo,
-                        statistics: fc_statistics
-                    };
-                    pp_fc = calculatePP(fc_score, map, null, maxAttrs).pp;
+                    pp_fc = calculateIfFcPP(score, map, maxAttrs);
                 } catch (err) {}
             }
 

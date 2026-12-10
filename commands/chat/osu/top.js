@@ -1,4 +1,4 @@
-const { getBeatmap_osu, getUserTopScores, getOsuUser, argsParser, getBeatmap, calculatePP, ensureNoChokeScores, estimateGlobalRankByPP, estimateCountryRankByPP } = require("../../utils/osu.js");
+const { getBeatmap_osu, getUserTopScores, getOsuUser, argsParser, getBeatmap, calculatePP, calculateIfFcPP, ensureNoChokeScores, estimateGlobalRankByPP, estimateCountryRankByPP } = require("../../utils/osu.js");
 const { estimateDroidRankByPP } = require("../../../models/osuDroidModel.js");
 const { sortScores, hasCustomSort } = require("../../../models/OsuScoreModel.js");
 
@@ -510,17 +510,7 @@ async function run(messages, args, options = {}) {
             const isFC = score.perfect || (miss === 0 && score.max_combo >= beatmap_max_combo - 2);
             if (!isFC) {
                 try {
-                    const fc_statistics = {
-                        ...score.statistics,
-                        great: (score.statistics.great || 0) + miss,
-                        miss: 0
-                    };
-                    const fc_score = {
-                        ...score,
-                        max_combo: beatmap_max_combo,
-                        statistics: fc_statistics
-                    };
-                    pp_fc = calculatePP(fc_score, map, null, maxAttrs, parser_res.parsed_args.ppEngine).pp;
+                    pp_fc = calculateIfFcPP(score, map, maxAttrs, parser_res.parsed_args.ppEngine);
                 } catch (err) {
                     console.error("Error calculating pp_fc:", err);
                 }

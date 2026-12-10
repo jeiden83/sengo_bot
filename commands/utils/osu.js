@@ -39,6 +39,7 @@ module.exports = {
     argsParserNoCommand, 
     getBeatmapUserAllScores: OsuScoreModel.getBeatmapUserAllScores,
     calculatePP: OsuScoreModel.calculatePP,
+    calculateIfFcPP: OsuScoreModel.calculateIfFcPP,
     calculateMapCompletion: OsuScoreModel.calculateMapCompletion,
     triggerBackgroundGapCache: OsuScoreModel.triggerBackgroundGapCache,
     triggerBackgroundRecentPreload: OsuScoreModel.triggerBackgroundRecentPreload,
