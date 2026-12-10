@@ -502,6 +502,17 @@ async function linkUser(User, discordId, osuId, mainGamemode) {
         } catch (syncErr) {
             console.error(`[OsuUserModel] Error al invocar syncUserGuilds en linkUser:`, syncErr);
         }
+        try {
+            if (!mainGamemode || mainGamemode === 'osu') {
+                const osuTrackerService = require("../services/osuTrackerService.js");
+                osuTrackerService.addSnipesOnlyUserInMemory({
+                    osuId: String(osuId),
+                    discordId
+                });
+            }
+        } catch (trackErr) {
+            console.error(`[OsuUserModel] Error al registrar usuario en modo solo-snipes:`, trackErr);
+        }
     }
     return res;
 }
@@ -781,6 +792,14 @@ async function saveOAuthToken(discordId, osuUser, tokenData) {
     try {
         const { syncUserGuilds } = require("../services/guildsSync.js");
         const OsuTrackerModel = require("./OsuTrackerModel.js");
+        const osuTrackerService = require("../services/osuTrackerService.js");
+        if (!osuUser.playmode || osuUser.playmode === 'osu') {
+            osuTrackerService.addSnipesOnlyUserInMemory({
+                osuId: osuUser.id.toString(),
+                osuUsername: osuUser.username,
+                discordId
+            });
+        }
         syncUserGuilds(discordId).then(() => {
             return OsuTrackerModel.syncOAuthUserToTracking(discordId, osuUser.id.toString(), osuUser.username);
         }).catch((err) => {

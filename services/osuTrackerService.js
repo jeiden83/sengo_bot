@@ -111,6 +111,10 @@ async function addTrackedUserInMemory(record) {
         // Si el registro de la DB tenía un lastScoreId configurado, lo actualizamos si es mayor
         if (record.last_score_id && (!userObj.lastScoreId || String(record.last_score_id) > String(userObj.lastScoreId))) {
             userObj.lastScoreId = String(record.last_score_id);
+        } else if (!userObj.lastScoreId && record.id) {
+            // Si venía de modo solo-snipes sin lastScoreId, inicializar para evitar anunciar plays antiguas al añadir .track
+            userObj.lastScoreId = await fetchLatestScoreIdForUser(osuId);
+            await OsuTrackerModel.updateTrackedUser(record.id, { last_score_id: userObj.lastScoreId });
         }
         return;
     }
@@ -136,6 +140,7 @@ async function addTrackedUserInMemory(record) {
         lastScoreId: lastScoreId,
         isActive: isStillActive,
         lastActiveAt: isStillActive ? lastActiveDate : null,
+        isLinkedSnipes: false,
         servers: [{
             guildId: record.guild_id,
             channelId: record.channel_id,
@@ -154,6 +159,41 @@ async function addTrackedUserInMemory(record) {
 }
 
 /**
+ * Añade un usuario vinculado a Sengo en modo solo-snipes (sin anuncios de top plays en canales).
+ * ponytail: no llama a fetchLatestScoreIdForUser al arrancar para evitar ráfagas de API; el primer tick de user_recent inicializa lastScoreId.
+ */
+function addSnipesOnlyUserInMemory({ osuId, osuUsername = null, discordId = null }) {
+    if (!osuId) return;
+    const osuIdStr = String(osuId).trim();
+    if (!osuIdStr) return;
+
+    if (usersMap.has(osuIdStr)) {
+        const existing = usersMap.get(osuIdStr);
+        existing.isLinkedSnipes = true;
+        if (discordId && !existing.discordId) existing.discordId = discordId;
+        if (osuUsername && (!existing.osuUsername || existing.osuUsername.startsWith('User#'))) {
+            existing.osuUsername = osuUsername;
+        }
+        return;
+    }
+
+    usersMap.set(osuIdStr, {
+        osuId: osuIdStr,
+        osuUsername: osuUsername || `User#${osuIdStr}`,
+        discordId: discordId || null,
+        lastScoreId: null,
+        isActive: false,
+        lastActiveAt: null,
+        isLinkedSnipes: true,
+        servers: []
+    });
+
+    if (!slowQueue.includes(osuIdStr) && !fastQueue.includes(osuIdStr)) {
+        slowQueue.push(osuIdStr);
+    }
+}
+
+/**
  * Elimina un registro de guild y osuId de la memoria.
  */
 function removeTrackedUserInMemory(guildId, osuId) {
@@ -164,6 +204,10 @@ function removeTrackedUserInMemory(guildId, osuId) {
     userObj.servers = userObj.servers.filter(s => s.guildId !== guildId);
 
     if (userObj.servers.length === 0) {
+        if (userObj.isLinkedSnipes) {
+            Logger.system(`[TRACKER-SERVICE] Usuario ${osuIdStr} removido de servidores de .track; continúa en modo solo-snipes.`);
+            return;
+        }
         // Eliminar del mapa y colas
         usersMap.delete(osuIdStr);
         slowQueue = slowQueue.filter(id => id !== osuIdStr);
@@ -520,18 +564,25 @@ async function checkUserRecentScore(client, userObj) {
     const osuId = userObj.osuId;
 
     try {
+        const isSnipesOnly = !userObj.servers || userObj.servers.length === 0;
         await OsuUserModel.NewloadToken();
         const scores = await osuApiQueue.add(() => v2.scores.list({
             type: 'user_recent',
             user_id: osuId,
-            include_fails: true,
+            include_fails: !isSnipesOnly,
             limit: 5
         }), 0);
 
         if (!scores || scores.length === 0) return false;
 
+        if (scores[0]?.user?.username && (!userObj.osuUsername || userObj.osuUsername.startsWith('User#'))) {
+            userObj.osuUsername = scores[0].user.username;
+        }
+
         // Buscar hasta qué índice habíamos procesado anteriormente
-        let stopIndex = scores.findIndex(s => String(s.id) === String(userObj.lastScoreId));
+        let stopIndex = userObj.lastScoreId
+            ? scores.findIndex(s => String(s.id) === String(userObj.lastScoreId))
+            : -1;
 
         // Si la jugada más reciente ya es la última guardada, no hay novedades
         if (stopIndex === 0) return false;
@@ -551,7 +602,7 @@ async function checkUserRecentScore(client, userObj) {
 
             // ponytail: Verificar si la jugada es un nuevo #1 nacional para registrar snipes en tiempo real
             try {
-                await OsuScoreModel.checkAndRecordRealtimeSnipe(score, userObj.osuUsername);
+                await OsuScoreModel.checkAndRecordRealtimeSnipe(score, score.user?.username || userObj.osuUsername);
             } catch (errRealtimeSnipe) {
                 console.error("[TRACKER-SERVICE] Error en checkAndRecordRealtimeSnipe:", errRealtimeSnipe);
             }
@@ -563,8 +614,8 @@ async function checkUserRecentScore(client, userObj) {
                 });
             }
 
-            // Procesar y ver si entra en el Top 200 (solo jugadas pasadas)
-            if (score.passed) {
+            // Procesar y ver si entra en el Top 200 (solo jugadas pasadas y si hay servidores de .track escuchando)
+            if (score.passed && userObj.servers.length > 0) {
                 await processNewScore(client, userObj, score);
             }
             hadNewScore = true;
@@ -713,7 +764,20 @@ async function initOsuTracker(client) {
                 await addTrackedUserInMemory(record);
             }
 
-            Logger.system(`[TRACKER-SERVICE] Cargados ${usersMap.size} usuarios únicos para tracking. Cola Rápida: ${fastQueue.length}, Cola Lenta: ${slowQueue.length}`);
+            const trackedBeforeSnipesOnly = usersMap.size;
+
+            // Incorporar a todos los usuarios vinculados en Sengo en modo solo-snipes (sin anuncios de top plays)
+            const linkedSnipesUsers = await OsuTrackerModel.getLinkedSnipesUsers();
+            for (const linked of linkedSnipesUsers) {
+                addSnipesOnlyUserInMemory({
+                    osuId: linked.osu_id,
+                    osuUsername: linked.osu_username,
+                    discordId: linked.discord_id
+                });
+            }
+
+            const addedSnipesOnly = usersMap.size - trackedBeforeSnipesOnly;
+            Logger.system(`[TRACKER-SERVICE] Cargados ${usersMap.size} usuarios únicos para tracking (${addedSnipesOnly} solo-snipes). Cola Rápida: ${fastQueue.length}, Cola Lenta: ${slowQueue.length}`);
 
             // Iniciar bucles asíncronos
             tickFast(client);
@@ -727,6 +791,7 @@ async function initOsuTracker(client) {
 module.exports = {
     initOsuTracker,
     addTrackedUserInMemory,
+    addSnipesOnlyUserInMemory,
     removeTrackedUserInMemory,
     updateTrackChannelInMemory,
     updateGuildTrackLimitInMemory,

@@ -304,6 +304,60 @@ async function updateTrackedUser(id, updates) {
 }
 
 /**
+ * Obtiene todos los usuarios vinculados en Sengo (tabla users) elegibles para tracking solo-snipes (Bancho + osu!std).
+ * ponytail: 2 lecturas ligeras en paralelo (users + oauth_tokens) para evitar N+1 y conocer usernames disponibles.
+ * @returns {Promise<Array<{ osu_id: string, discord_id: string, osu_username: string }>>}
+ */
+async function getLinkedSnipesUsers() {
+    const supabase = getSupabaseClient();
+    if (!supabase) return [];
+
+    try {
+        const [{ data: users, error: usersErr }, { data: oauthRows, error: oauthErr }] = await Promise.all([
+            supabase
+                .from('users')
+                .select('discord_id, osu_id, main_gamemode, osu_server')
+                .not('osu_id', 'is', null),
+            supabase
+                .from('oauth_tokens')
+                .select('osu_id, username')
+        ]);
+
+        if (usersErr) throw usersErr;
+
+        const usernameByOsuId = new Map();
+        if (!oauthErr && Array.isArray(oauthRows)) {
+            for (const row of oauthRows) {
+                if (row.osu_id && row.username) {
+                    usernameByOsuId.set(String(row.osu_id), row.username);
+                }
+            }
+        }
+
+        const uniqueMap = new Map();
+        for (const u of users || []) {
+            if (!u.osu_id) continue;
+            if (u.osu_server && u.osu_server !== 'bancho') continue;
+            if (u.main_gamemode && u.main_gamemode !== 'osu') continue;
+
+            const osuIdStr = String(u.osu_id).trim();
+            if (!osuIdStr || uniqueMap.has(osuIdStr)) continue;
+
+            uniqueMap.set(osuIdStr, {
+                osu_id: osuIdStr,
+                discord_id: u.discord_id || null,
+                osu_username: usernameByOsuId.get(osuIdStr) || `User#${osuIdStr}`
+            });
+        }
+
+        return Array.from(uniqueMap.values());
+    } catch (err) {
+        console.error('[TRACKER-MODEL] Error al obtener usuarios vinculados para solo-snipes:', err);
+        return [];
+    }
+}
+
+/**
  * Sincroniza automáticamente a un usuario vinculado por OAuth agregándolo al tracking.
  * Se añade a todas las guilds donde esté presente el usuario y que tengan canal de tracking configurado.
  * @param {string} discordId ID de Discord
@@ -314,15 +368,27 @@ async function syncOAuthUserToTracking(discordId, osuId, osuUsername) {
     const supabase = getSupabaseClient();
     if (!supabase) return;
 
+    const osuTrackerService = require('../services/osuTrackerService.js');
+
     try {
         // 1. Obtener el registro de vinculación para saber las guilds asociadas
         const { data: user, error: userError } = await supabase
             .from('users')
-            .select('guilds')
+            .select('guilds, main_gamemode')
             .eq('discord_id', discordId)
             .maybeSingle();
 
         if (userError) throw userError;
+
+        // Asegurar siempre tracking solo-snipes en memoria para usuarios de osu!std
+        if (!user?.main_gamemode || user.main_gamemode === 'osu') {
+            osuTrackerService.addSnipesOnlyUserInMemory({
+                osuId: String(osuId),
+                osuUsername,
+                discordId
+            });
+        }
+
         if (!user || !user.guilds || user.guilds.length === 0) {
             // ponytail: Si el usuario no tiene guilds mapeadas en la DB todavía, esperamos a que guildsSync lo haga
             return;
@@ -338,15 +404,18 @@ async function syncOAuthUserToTracking(discordId, osuId, osuUsername) {
         if (configError) throw configError;
         if (!configs || configs.length === 0) return;
 
-        // 3. Agregar el usuario a la tabla de tracking en cada una de esas guilds
+        // 3. Agregar el usuario a la tabla de tracking y cargarlo en memoria al instante
         for (const config of configs) {
-            await addTrackedUser(
+            const record = await addTrackedUser(
                 config.guild_id,
                 config.track_channel_id,
                 osuId,
                 osuUsername,
                 discordId
             );
+            if (record) {
+                await osuTrackerService.addTrackedUserInMemory(record);
+            }
         }
         Logger.system(`[TRACKER-MODEL] Usuario OAuth ${osuUsername} sincronizado a tracking en ${configs.length} servidor(es).`);
     } catch (err) {
@@ -361,6 +430,7 @@ module.exports = {
     setTrackTopLimit,
     getAllGuildTrackLimits,
     getTrackedUsers,
+    getLinkedSnipesUsers,
     addTrackedUser,
     removeTrackedUser,
     getTrackedUsersInGuild,
