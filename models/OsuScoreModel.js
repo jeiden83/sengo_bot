@@ -2994,78 +2994,31 @@ async function getProcessedSnipesCount(mode, country_code = 'VE') {
 }
 
 /**
- * Obtiene las puntuaciones nacionales (#1) de un usuario en un modo específico y país.
- * ponytail: Utiliza Turso como motor primario ultra-rápido con fallback automático a Supabase.
+ * Obtiene las puntuaciones nacionales (#1) de un usuario en un modo específico y país desde Turso.
+ * ponytail: top_scores vive exclusivamente en Turso (Supabase está vacío y sin FK a ranked_beatmaps).
  */
 async function getUserNationalTops(userId, mode, country_code = 'VE', detailed = false, onPageLoad = null) {
     const TursoDB = require('../db/turso.js');
-    if (TursoDB.isTursoAvailable()) {
-        try {
-            return await TursoDB.getUserNationalTops(userId, mode, country_code, detailed, onPageLoad);
-        } catch (tursoErr) {
-            console.error(`[OsuScoreModel] Fallo en Turso al obtener tops de ${userId}, aplicando fallback a Supabase:`, tursoErr.message);
-        }
+    if (!TursoDB.isTursoAvailable()) {
+        throw new Error("Turso no está disponible para consultar tops nacionales.");
     }
-
-    const supabase = getSupabaseClient();
-    const selectFields = detailed
-        ? 'pp, mods, ended_at, score, accuracy, beatmap_id, max_combo, perfect, statistics, rank, build_id, mod_settings, ranked_beatmaps!inner(mode, title, artist, version, creator, stars, bpm, ar, od, cs, hp, beatmapset_id, max_combo, ranked_status)'
-        : 'pp, mods, ended_at, build_id, mod_settings, ranked_beatmaps!inner(mode, stars, ranked_status)';
-    
-    const allData = [];
-    let from = 0;
-    const PAGE_SIZE = 1000;
- 
-    while (true) {
-        const { data, error } = await supabase
-            .from('top_scores')
-            .select(selectFields)
-            .eq('user_id', userId.toString())
-            .eq('ranked_beatmaps.mode', mode)
-            .eq('country_code', country_code)
-            .range(from, from + PAGE_SIZE - 1);
-            
-        if (error) throw error;
-        if (!data || data.length === 0) break;
-        
-        allData.push(...data);
-        if (onPageLoad) {
-            try {
-                onPageLoad(allData.length);
-            } catch (err) {
-                console.error("[OsuScoreModel] Error in onPageLoad callback:", err);
-            }
-        }
-        if (data.length < PAGE_SIZE) break;
-        from += PAGE_SIZE;
+    try {
+        return await TursoDB.getUserNationalTops(userId, mode, country_code, detailed, onPageLoad);
+    } catch (tursoErr) {
+        console.error(`[OsuScoreModel] Error en Turso al obtener tops de ${userId}:`, tursoErr.message);
+        throw tursoErr;
     }
-    
-    return allData;
 }
 
 async function getUserNationalTopsCount(userId, mode, country_code = 'VE') {
     const TursoDB = require('../db/turso.js');
-    if (TursoDB.isTursoAvailable()) {
-        try {
-            return await TursoDB.getUserNationalTopsCount(userId, mode, country_code);
-        } catch (tursoErr) {
-            console.error(`[OsuScoreModel] Fallo en Turso al contar tops de ${userId}, aplicando fallback a Supabase:`, tursoErr.message);
-        }
-    }
-
-    const supabase = getSupabaseClient();
-    const { count, error } = await supabase
-        .from('top_scores')
-        .select('ranked_beatmaps!inner(mode)', { count: 'exact', head: true })
-        .eq('user_id', userId.toString())
-        .eq('ranked_beatmaps.mode', mode)
-        .eq('country_code', country_code);
-        
-    if (error) {
-        console.error(`[OsuScoreModel] Error al contar tops nacionales para ${userId}:`, error);
+    if (!TursoDB.isTursoAvailable()) return 0;
+    try {
+        return await TursoDB.getUserNationalTopsCount(userId, mode, country_code);
+    } catch (tursoErr) {
+        console.error(`[OsuScoreModel] Error en Turso al contar tops de ${userId}:`, tursoErr.message);
         return 0;
     }
-    return count || 0;
 }
 
 function benchmarkPP(score, mapInstance) {
@@ -3211,56 +3164,15 @@ async function getCountryTopsLeaderboard(countryCode = 'VE') {
 
 async function getUserSnipesHistory(userId) {
     const TursoDB = require('../db/turso.js');
-    if (TursoDB.isTursoAvailable()) {
-        try {
-            return await TursoDB.getUserSnipesHistory(userId);
-        } catch (tursoErr) {
-            console.error(`[OsuScoreModel] Fallo en Turso al obtener historial de snipes de ${userId}, aplicando fallback a Supabase:`, tursoErr.message);
-        }
+    if (!TursoDB.isTursoAvailable()) {
+        throw new Error("Turso no está disponible para consultar el historial de snipes.");
     }
-
-    const supabase = getSupabaseClient();
-    
-    const made = [];
-    let fromMade = 0;
-    const PAGE_SIZE = 1000;
-    
-    while (true) {
-        const { data, error } = await supabase
-            .from('snipes_history')
-            .select('sniped_name, sniped_id, beatmap_id, pp, ended_at, ranked_beatmaps(title, version)')
-            .eq('sniper_id', userId.toString())
-            .order('ended_at', { ascending: false })
-            .range(fromMade, fromMade + PAGE_SIZE - 1);
-            
-        if (error) throw error;
-        if (!data || data.length === 0) break;
-        
-        made.push(...data);
-        if (data.length < PAGE_SIZE) break;
-        fromMade += PAGE_SIZE;
+    try {
+        return await TursoDB.getUserSnipesHistory(userId);
+    } catch (tursoErr) {
+        console.error(`[OsuScoreModel] Error en Turso al obtener historial de snipes de ${userId}:`, tursoErr.message);
+        throw tursoErr;
     }
-
-    const received = [];
-    let fromRec = 0;
-    
-    while (true) {
-        const { data, error } = await supabase
-            .from('snipes_history')
-            .select('sniper_name, sniper_id, beatmap_id, pp, ended_at, ranked_beatmaps(title, version)')
-            .eq('sniped_id', userId.toString())
-            .order('ended_at', { ascending: false })
-            .range(fromRec, fromRec + PAGE_SIZE - 1);
-            
-        if (error) throw error;
-        if (!data || data.length === 0) break;
-        
-        received.push(...data);
-        if (data.length < PAGE_SIZE) break;
-        fromRec += PAGE_SIZE;
-    }
-
-    return { made, received };
 }
 
 /**

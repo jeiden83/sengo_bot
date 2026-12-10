@@ -27,12 +27,44 @@ function isTursoAvailable() {
     return Boolean(getClient());
 }
 
+const TRANSIENT_TURSO_ERROR_RE = /fetch failed|EAI_AGAIN|ENOTFOUND|ECONNRESET|ETIMEDOUT|EPIPE|UND_ERR_|status\s*(?:502|503|504)\b/i;
+
+function isTransientTursoError(err) {
+    if (!err) return false;
+    const text = [
+        err.message,
+        err.code,
+        err.cause?.message,
+        err.cause?.code
+    ].filter(Boolean).join(' ');
+    return TRANSIENT_TURSO_ERROR_RE.test(text);
+}
+
+// ponytail: 2 reintentos cortos (250ms, 750ms) para absorber microcortes de DNS/red en Wispbyte sin colgar comandos.
+async function withTursoRetry(fn, delays = [250, 750]) {
+    let lastErr;
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+            return await fn();
+        } catch (err) {
+            lastErr = err;
+            if (attempt >= delays.length || !isTransientTursoError(err)) {
+                throw err;
+            }
+            const delayMs = delays[attempt];
+            console.warn(`[Turso] Error transitorio de red (${err.cause?.code || err.message}), reintentando en ${delayMs}ms (${attempt + 1}/${delays.length})...`);
+            await new Promise(resolve => setTimeout(resolve, delayMs));
+        }
+    }
+    throw lastErr;
+}
+
 async function executeTurso(sql, args = []) {
     const client = getClient();
     if (!client) {
         throw new Error("Turso no está configurado (faltan TURSO_DATABASE_URL o TURSO_AUTH_TOKEN)");
     }
-    const result = await client.execute({ sql, args });
+    const result = await withTursoRetry(() => client.execute({ sql, args }));
     return result.rows || [];
 }
 
@@ -41,7 +73,7 @@ async function executeTursoBatch(statements) {
     if (!client || !statements || statements.length === 0) return [];
 
     const stmts = statements.map(s => ({ sql: s.sql, args: s.args || [] }));
-    const results = await client.batch(stmts, "write");
+    const results = await withTursoRetry(() => client.batch(stmts, "write"));
     return results || [];
 }
 
@@ -778,6 +810,8 @@ async function saveBeatmapRawFile(beatmapId, rawText, checksum = null) {
 
 module.exports = {
     isTursoAvailable,
+    isTransientTursoError,
+    withTursoRetry,
     executeTurso,
     executeTursoBatch,
     getUserNationalTops,
