@@ -437,6 +437,54 @@
       "header": "Encuentra a tu gemelo de juego en osu! según afinidad de mods, PP o habilidades.",
       "body": "Analiza la ponderación real de tus mejores jugadas y busca en la base de datos a los jugadores con patrones más cercanos a tu estilo de juego. Admite filtros avanzados de mods (-mods), cercanía en PP (-pp), habilidades cinéticas (-skills), país (-pais), vista compacta (-l), selección directa (-i) o búsqueda para otro jugador.",
       "usage": "s.twins : Busca gemelos para tu cuenta vinculada.\ns.twins [usuario] : Busca gemelos para un jugador específico.\ns.twins -mods EZ : Filtra afinidad exclusivamente por partidas con EZ.\ns.twins -mods HDDT : Filtra afinidad considerando solo HD y DT.\ns.twins -pp : Ordena por cercanía en PP (más cercano primero).\ns.twins -skills : Compara y busca afinidad en el perfil general de skills.\ns.twins -skills AIM : Busca gemelos con nivel similar de puntería (AIM).\ns.twins -skills SPEED : Busca gemelos con nivel similar de velocidad (SPEED).\ns.twins -skills ACC : Busca gemelos con nivel similar de precisión (ACC).\ns.twins -pais CL : Busca gemelos exclusivamente de Chile.\ns.twins -pais : Prioriza gemelos de tu mismo país al inicio.\ns.twins -l : Muestra los gemelos en una lista compacta de a 5.\ns.twins -i 4 : Consulta directamente el gemelo #4 de la lista.\ns.twins -rank : Filtra gemelos con rango/nivel global similar al tuyo."
+    },
+    "about": {
+      "header": "Muestra información detallada sobre Sengo y qué lo hace sobresalir."
+    },
+    "ai": {
+      "header": "Ejecuta comandos de Sengo usando lenguaje natural con TypeSafe Jev"
+    },
+    "bcv": {
+      "header": "Consulta la tasa oficial de cambio del Banco Central de Venezuela"
+    },
+    "binance": {
+      "header": "Consulta la tasa promedio P2P en Binance con opciones personalizadas"
+    },
+    "brecha": {
+      "header": "Calcula la brecha cambiaria en Venezuela (BCV vs Binance P2P)"
+    },
+    "classic": {
+      "header": "Muestra la jugada referenciada en formato clásico (Classic Score)"
+    },
+    "emojis": {
+      "header": "Gestión de emojis de la aplicación de Sengo"
+    },
+    "fumo": {
+      "header": "Comando para ver, subir y gestionar fotos de fumo"
+    },
+    "idioma": {
+      "header": "Configura el idioma de Sengo en el servidor"
+    },
+    "lazer": {
+      "header": "Muestra la jugada referenciada en formato lazer (Lazer Score)"
+    },
+    "m": {
+      "header": "Muestra detalles, estadísticas y valores de PP de un beatmap"
+    },
+    "oauth": {
+      "header": "Vincula tu cuenta de osu! de forma segura y privada mediante OAuth"
+    },
+    "recent": {
+      "header": "Muestra la jugada reciente de un usuario"
+    },
+    "recomendar": {
+      "header": "Recomienda mapas de farm (PP) basados en tu nivel de habilidad"
+    },
+    "sim": {
+      "header": "Simula una jugada en un mapa para calcular su PP"
+    },
+    "twin": {
+      "header": "Encuentra a tu gemelo de juego en osu! según afinidad de mods, PP o habilidades"
     }
   },
   "card": {
@@ -2605,6 +2653,64 @@
     "language": {
       "scope": "Ámbito del idioma (personal o servidor)"
     }
+  },
+  "slash_subcommands": {
+    "cumple": {
+      "set": "Registra o edita tu fecha de cumpleaños",
+      "quitar": "Elimina tu cumpleaños de la base de datos",
+      "lista": "Muestra todos los cumpleaños del servidor agrupados por mes",
+      "proximo": "Muestra el cumpleaños más cercano en el futuro",
+      "anterior": "Muestra el cumpleaños más reciente en el pasado",
+      "canal": "Configura el canal de anuncios de cumpleaños (Mods/Admins)",
+      "rol": "Configura el rol temporal de cumpleaños (Mods/Admins)",
+      "actualizar": "Fuerza la comprobación de cumpleaños del día y felicita a los que falten"
+    },
+    "emojis": {
+      "listar": "Lista los emojis de la aplicación de Sengo",
+      "subir": "Sube un nuevo emoji a la aplicación de Sengo (Solo creador)",
+      "exportar": "Exporta todos los emojis de la aplicación a un archivo .txt (Solo creador)"
+    },
+    "fumo": {
+      "ver": "Muestra una foto de fumo aleatoria o específica por ID",
+      "subir": "Sube una o varias imágenes de fumo (Soporte batch)",
+      "listar": "Lista todas las fotos de fumo por páginas (Admins)",
+      "borrar": "Borra una foto de fumo por su ID (Admins)",
+      "editar": "Reemplaza la imagen de un fumo existente (Admins)",
+      "blacklist": "Gestiona la lista negra de usuarios que no pueden subir fumos (Admins)"
+    },
+    "github": {
+      "colocar": "Registra un canal para recibir actualizaciones de GitHub",
+      "borrar": "Elimina el registro de actualizaciones de GitHub para un canal",
+      "listar": "Muestra la lista de servidores y canales escuchando (Solo creador)"
+    },
+    "giveaway": {
+      "crear": "Crea un nuevo sorteo",
+      "terminar": "Termina un sorteo en curso de inmediato",
+      "reroll": "Selecciona nuevos ganadores para un sorteo finalizado"
+    },
+    "mapper": {
+      "perfil": "Muestra las estadísticas de creador/mapper de un usuario",
+      "top": "Muestra la tabla de clasificación de mappers",
+      "bn": "Muestra la lista de Beatmap Nominators (BNs)",
+      "card": "Genera una tarjeta estética para mappers con Canvas",
+      "track": "Configuración y gestión de Mapping Tracker",
+      "track_usuario": "Configura tus alertas de tracking (o de otro usuario si eres Admin)",
+      "track_canal": "Solo Admins: Configura o desactiva el canal de notificaciones",
+      "track_test": "Solo Admins: Envía una notificación de prueba al canal de tracking",
+      "track_lista": "Muestra la guía interactiva y los mappers rastreados en este servidor"
+    },
+    "skin": {
+      "ver": "Muestra la skin vinculada de un usuario",
+      "colocar": "Vincula tu skin propia de osu! (debe ser un enlace de descarga válido)",
+      "nombre": "Cambia o edita el nombre de tu skin vinculada",
+      "borrar": "Elimina tu skin vinculada de la base de datos"
+    },
+    "track": {
+      "canal": "Configura o desactiva el canal de anuncios de plays",
+      "limite": "Configura o consulta el límite de Top Plays por defecto para el servidor",
+      "add": "Añade un usuario de osu! al seguimiento en este servidor",
+      "remove": "Quita un usuario de osu! del seguimiento en este servidor",
+      "list": "Muestra la lista de usuarios seguidos en este servidor"
+    }
   }
 }
-
