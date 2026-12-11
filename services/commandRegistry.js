@@ -735,11 +735,6 @@ const COMMAND_DEFINITIONS = {
         category: "osu",
         flags: ['target_user', 'target_mention']
     },
-    droid: {
-        intent: "Consultar scores o perfil de osu! droid (droid, osu droid, perfil droid, móvil, celular)",
-        category: "osu",
-        flags: ['target_user', 'target_mention']
-    },
     pais: {
         intent: "Asignar autorol de país de Discord en el servidor osu! Latinoamérica (pais, autorol país, rol de país, ponerme rol de país)",
         category: "moderation",

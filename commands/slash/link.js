@@ -1,16 +1,17 @@
 const { SlashCommandBuilder } = require("discord.js");
 const linkChatCommand = require("../chat/osu/link.js");
-const { addModoOption, parseOsuSlashArgs } = require("../utils/slashUtils.js");
+const { addModoOption, addServidorOption, parseOsuSlashArgs } = require("../utils/slashUtils.js");
 
 const data = new SlashCommandBuilder()
     .setName("link")
     .setDescription("Vincula o desvincula tu cuenta de discord con un usuario de osu!")
     .addStringOption(option =>
         option.setName("user")
-            .setDescription("Escribe 'unlink' o 'desvincular' para desvincular tu cuenta")
+            .setDescription("Usuario/UID (para osu!droid) o escribe 'unlink'/'desvincular' para desvincular")
             .setRequired(false)
     )
-    .addStringOption(addModoOption);
+    .addStringOption(addModoOption)
+    .addStringOption(addServidorOption);
 
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);

@@ -1,4 +1,5 @@
 const OsuUserModel = require("../../../models/OsuUserModel.js");
+const osuDroidModel = require("../../../models/osuDroidModel.js");
 const { argsParserNoCommand } = require("../../utils/osu.js"); 
 const { getRedirectUri, getAuthUrl } = require("../../../utils/osuAuth.js");
 const { doOsuOAuthEmbed } = require("../../../views/osuUserViews.js");
@@ -14,6 +15,42 @@ async function run(messages, args) {
         // 1. Si se provee la palabra "unlink" o "desvincular"
         const isUnlink = args && args.some(arg => typeof arg === 'string' && (arg.toLowerCase() === 'unlink' || arg.toLowerCase() === 'desvincular'));
         
+        // 1.5. Flujo para osu!droid (-droid)
+        const isDroid = args && args.some(arg => typeof arg === 'string' && arg.toLowerCase() === '-droid');
+        if (isDroid) {
+            const respond = async (text) => {
+                if (messages.isSlash && messages.interaction) {
+                    await messages.interaction.reply({ content: text });
+                    return true;
+                }
+                return text;
+            };
+
+            if (isUnlink) {
+                await osuDroidModel.unlinkDroidUser(discord_id);
+                return respond(t(locale, 'droid.unlink_success') || '✅ Se ha desvinculado tu cuenta de osu!droid.');
+            }
+
+            const target = args.find(a => typeof a === 'string' && !a.startsWith('-'));
+            if (!target) {
+                return respond(t(locale, 'droid.link_usage') || '💡 Uso: `s.link -droid <nombre_o_uid>`');
+            }
+
+            if (logger) logger.process(t(locale, 'droid.searching') || 'Consultando API de osu!droid...');
+            const profile = await osuDroidModel.resolveDroidUser(target);
+            if (!profile) {
+                return respond(t(locale, 'droid.user_not_found', { user: target }) || `❌ No se encontró al jugador **${target}** en osu!droid.`);
+            }
+
+            const linkRes = await osuDroidModel.linkDroidUser(discord_id, profile.UserId);
+            if (!linkRes.success) {
+                return respond(`❌ Error al vincular cuenta en la base de datos: ${linkRes.error}`);
+            }
+
+            return respond(t(locale, 'droid.link_success', { username: profile.Username, uid: profile.UserId }) ||
+                `✅ Cuenta de osu!droid **${profile.Username}** (UID: \`${profile.UserId}\`) vinculada exitosamente.`);
+        }
+
         // 2. Verificar si se solicitó explícitamente el flujo tradicional (chat)
         const isChat = args && args.some(arg => typeof arg === 'string' && arg.toLowerCase() === '-chat');
 
