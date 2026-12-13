@@ -2,7 +2,7 @@
 
 ![](https://jeiden.s-ul.eu/9dtHHLhw)
 
-Bot de Discord para [**osu!**](https://osu.ppy.sh/) enfocado en alta velocidad, automatización y funciones avanzadas para la comunidad. Inspirado en [**owo!**](https://github.com/AznStevy/owo-bot).
+Bot de Discord para [**osu!**](https://osu.ppy.sh/) (Bancho, osu!droid y servidores privados). Inspirado en [**owo!**](https://github.com/AznStevy/owo-bot).
 
 🔗 **[Para invitar a Sengo a tu servidor](https://discord.com/oauth2/authorize?client_id=1064201701210468454)**
 
@@ -56,7 +56,7 @@ OSU_CLIENT_SECRET=tu_secreto_de_cliente_osu_aqui
 SUPABASE_URL=tu_url_de_supabase_aqui
 SUPABASE_KEY=tu_anon_key_de_supabase_aqui
 
-# Turso / LibSQL (Base de datos de alto rendimiento para Snipes y Top Scores)
+# Turso / LibSQL (Base de datos para Snipes y Top Scores)
 TURSO_DATABASE_URL=libsql://tu_base_de_datos.turso.io
 TURSO_AUTH_TOKEN=tu_token_de_turso_aqui
 
@@ -73,7 +73,7 @@ ORDR_DEV_MODE=false
 # Tatsu API (para otorgar experiencia en Starboard)
 TATSU_API_KEY=tu_tatsu_key_aqui
 
-# Groq API (para análisis inteligente con IA de torneos y hojas de cálculo)
+# Groq API (para análisis con IA de torneos y hojas de cálculo)
 GROQ_API_KEY=tu_api_key_de_groq_aqui
 
 # Google Gemini API (para análisis multimodal y OCR de afiches de torneos en foros)
@@ -126,7 +126,7 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
 
 #### 🧠 Lenguaje Natural e Inteligencia Artificial (TypeSafe AI / Jev)
 * **`s.ai <petición>` o `@Sengo <petición>`**
-  Interpreta y ejecuta cualquier comando de Sengo a partir de lo que pides en lenguaje natural, usando el modelo System One ultrarrápido **Jev (TypeSafe AI)** sin alucinaciones y con latencia de ~200ms.
+  Interpreta y ejecuta comandos de Sengo a partir de texto en lenguaje natural usando **Jev (TypeSafe AI)**.
   * *Métodos de activación (Híbrido):*
     * **Mención directa:** `@Sengo dime mi top en std` (en cualquier canal donde el bot esté presente).
     * **Mensaje Privado (DM):** Escribe directo a Sengo sin necesidad de prefijo (ej: `dime mi top en std`, `recomiéndame mapas`, `a cuánto está el bcv`).
@@ -151,9 +151,9 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
 * **`s.osu` o `s.o [usuario]`**
   Muestra el perfil general de un jugador en osu!, con estadísticas de Ranked Play, PP, precisión, medallas, nivel y tiempo de juego.
   * *Flags:*
-    * `-promedio` (o `-stats`, `-t100`, `-t200`, `-average`, o flag secreto `-meow`): Muestra el panel interactivo de 2 páginas:
-      * **Página 1 (Top 200 Stats):** Tabla compacta anti-wrap de estadísticas mínimas, promedio y máximas calculadas sobre el Top 200 (Accuracy, Combo, Misses, PP, Stars con mods, BPM, HP, AR, CS, OD y Length).
-      * **Página 2 (Métricas Sengo):** Promedios y análisis propios del ecosistema Sengo cargados de forma asíncrona (promedio de SR y PP en snipes / primeros lugares nacionales, maestría cinética en Aim/Speed/Acc/Reading con `SkillsModel`, concentración de PP en Top 10 vs Total, tasa de FCs y afinidad de mods / gemelo más afín con `TwinModel`).
+    * `-promedio` (o `-stats`, `-t100`, `-t200`, `-average`, `-meow`): Muestra un panel de 2 páginas:
+      * **Página 1 (Stats del Top):** Tabla con valores mínimos, promedio y máximos del Top (Precisión, Combo, Fallos, PP, Estrellas con mods, BPM, HP, AR, CS, OD y Duración).
+      * **Página 2 (Resumen Sengo):** Promedios y datos de Sengo cargados en segundo plano (snipes y #1 nacionales, habilidades de Aim/Velocidad/Precisión/Lectura con `SkillsModel`, PP del Top 10 vs Total, distribución de mods y gemelo más cercano con `TwinModel`).
     * `-d` o `-detail`: Muestra el perfil completo con grados y estadísticas avanzadas.
     * `-std` / `-taiko` / `-ctb` / `-mania`: Cambia el modo de juego.
     * `-bancho` / `-gatari`: Cambia el servidor consultado.
@@ -203,14 +203,14 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
     * `s.sim +HDDT 98.5% 1200x 2m`
     * `s.sim 99.2% 5x100 1x50`
 * **`s.puedo [mapa/enlace] [+mods] [usuario]`**
-  Diagnóstico cinemático y predictivo para determinar si un jugador puede pasar (**Pass**) o hacer Full Combo (**FC**) en un beatmap.
-  * *Modelo Matemático y Cinemático:*
-    * **Desacople Pass vs FC:** Modela de forma independiente la probabilidad de supervivencia (Pass) y de consistencia (FC). En mapas con alta demanda de saltos (Aim puro), permite techos de Pass de hasta ~1.5★ por encima del límite de FC.
-    * **Análisis de Strains:** Desglosa el esfuerzo de Aim y Speed del mapa en intervalos de 400ms vía `sengo-pp`.
-    * **Tolerancia y Tempo:** Evalúa el HP Drain (mayor tolerancia y margen de fallos con HP bajo) y penalización por BPM sobre el umbral de confort en mapas de stream.
-    * **Aislamiento de Mods:** Filtra y aísla mods asistidos (`RX`, `AP`, `AT`), reducción (`EZ`, `HT`) o velocidad (`DT`), evitando falsos positivos por jugadas en Relax.
-  * *Gráfico Diagnóstico Panorámico (Canvas 2x Retina):*
-    * Genera un gráfico de 1920x760 px en milisegundos que ilustra el cronograma temporal de strains (Aim en magenta, Speed en cian) con líneas horizontales del límite de Pass y FC, tarjetas de probabilidad y barras de benchmark (excedente de Aim, confort de tempo y dificultad).
+  Calcula tus probabilidades de pasar (**Pass**) o hacer Full Combo (**FC**) en un beatmap.
+  * *Cómo lo calcula:*
+    * **Pass vs FC por separado:** Evalúa por aparte la probabilidad de supervivencia (Pass) y de consistencia (FC). En mapas de saltos (Aim), el techo de Pass puede quedar hasta ~1.5★ por encima del límite de FC.
+    * **Curva de strains:** Desglosa Aim y Speed del mapa en intervalos de 400ms con `sengo-pp`.
+    * **HP y BPM:** Tiene en cuenta el HP Drain y penaliza cuando el BPM supera tu zona cómoda en mapas de streams.
+    * **Filtro de mods:** Separa mods asistidos (`RX`, `AP`, `AT`), de reducción (`EZ`, `HT`) o velocidad (`DT`) para evitar falsos positivos.
+  * *Gráfica:*
+    * Genera una imagen (1920x760 px) con la curva de strains a lo largo del mapa (Aim en magenta, Speed en cian), tus referencias de Pass y FC, y una comparativa con tu perfil.
   * *Flags y Filtros:*
     * `+<mods>` o `-m <mods>`: Simula la predicción con mods específicos (ej: `+HDDT`, `+HR`).
     * `-u <usuario>` o mención: Evalúa a otro jugador en vez del usuario vinculado.
@@ -237,7 +237,7 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
     * `-compact`, `-linea`, `-panoramica`, `-ultra`, `-mini`: Presets de dimensiones y diseño.
     * `-refresh`: Fuerza la recarga ignorando la caché de 1 hora.
 * **`s.skills [usuario]`**
-  Desglosa las habilidades de la tarjeta de perfil con matemática cinética calibrada y factor de rendimiento real.
+  Desglosa las habilidades de la tarjeta de perfil a partir de tus mejores jugadas.
   * Muestra los promedios en puntos de Aim, Speed, Accuracy y Reading junto con el Top 3 de jugadas demostradas por cada habilidad. Soporta servidores alternativos (`-droid`, `-bancho`, `-gatari`, `-mameosu`) tanto en chat como en `/skills`.
   * *Ranking de Servidor de Habilidades:*
     * `s.skills -server` (o `-servidor`, `-guild`, `-srv`): Tabla de clasificación de habilidades de los miembros vinculados en el servidor local.
@@ -250,11 +250,11 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
     * `s.skills -top` o `s.skills -aim` / `-speed` / `-acc` / `-reading`: Muestra la lista interactiva de mejores jugadas del usuario ordenadas por los puntos de esa habilidad.
   * *Alias:* `s.skill`, `s.ts`.
 * **`s.antiskills [usuario]`**
-  Diagnóstico cinemático avanzado de debilidades relativas, puntos ciegos, kryptonitas de mods y arquetipo de mapa némesis.
-  * Calcula la brecha ($\Delta$) de cada habilidad respecto a la fortaleza pico del jugador y clasifica su severidad (🔴 Crítico, 🟡 Notable, 🟢 Equilibrado).
-  * Evalúa la tasa de chokes en el Top 100 ($0.95^i$), techo de FC consistente vs estrellas push, y límites de tempo (BPM promedio, zona de confort del 85% y muro cinético).
-  * Identifica combinaciones de mods dominantes y kryptonitas evidentes (ausencia extrema de mods opuestos como HR para jugadores EZ o viceversa).
-  * Sintetiza el perfil en un **Mapa Némesis** prototípico (densidad visual, muerte por streams, metrónomo quirúrgico, saltos de pantalla cruzada o maratón) y genera una prescripción concreta de entrenamiento.
+  Muestra tus debilidades relativas, mods que más te cuestan y el tipo de mapa que más se te complica.
+  * Compara cada habilidad frente a tu punto fuerte y marca la diferencia (🔴 Crítico, 🟡 Notable, 🟢 Equilibrado).
+  * Revisa tu tasa de chokes en el Top 100 ($0.95^i$), tu techo de FC frente a los mapas que intentas pushear y tus límites de BPM.
+  * Detecta qué mods usas menos o te cuestan más (por ejemplo, HR si juegas casi todo con EZ, o viceversa).
+  * Resume el tipo de mapa más difícil para tu perfil (lectura densa, streams largos, precisión, saltos amplios o maratones) con sugerencias prácticas.
   * *Flags:* `-std`, `-taiko`, `-fruits`, `-mania` (para cambiar el modo de juego), `-droid`, `-gatari`, `-bancho` (servidor), `-force` (ignorar caché).
   * *Slash Command:* `/antiskills [usuario] [modo] [force]`
   * *Alias:* `s.antiskill`, `s.antihabilidades`, `s.debilidades`, `s.weaknesses`, `s.blindspots`.
@@ -270,7 +270,7 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
     * `[usuario]` o `-u <usuario>`: Busca gemelos para ese jugador específico en lugar del tuyo.
     * `-mods <mods>` / `+<mods>`: Evalúa la afinidad considerando únicamente la combinación de mods indicada (ej: `s.twins -mods EZ` o `s.twins -mods HDDT`).
     * `-pp`: Ordena los gemelos por cercanía en PP respecto a tu perfil (del más cercano al más lejano).
-    * `-skills [ACC|AIM|SPEED|READING|STAMINA]`: Busca gemelos por cercanía en habilidades cinéticas específicas o generales en lugar de mods.
+    * `-skills [ACC|AIM|SPEED|READING|STAMINA]`: Busca gemelos por cercanía en habilidades específicas o generales en lugar de mods.
     * `-pais [código]`: Si se especifica un país (ej: `s.twins -pais CL`), filtra exclusivamente gemelos de ese país. Si se usa sin parámetro (`s.twins -pais`), prioriza y muestra primero a los gemelos de tu país.
     * `-l` / `--list`: Muestra los resultados en una lista compacta de a 5 jugadores por página con navegación interactiva.
     * `-i <número>`: Salta directamente al índice o página del gemelo seleccionado (ej: `s.twins -i 4`).
@@ -340,7 +340,7 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
   Calcula y muestra estadísticas detalladas y valores de PP ajustados a mods de cualquier beatmap. Si no se provee ID, busca en el historial del canal.
   * *Flags:* `+<mods>` / `-m <mods>`, `-mapset` (muestra dificultades del mapset), `-std` / `-taiko` / `-ctb` / `-mania`.
 * **`s.recommend` o `s.rec`**
-  Recomendador inteligente de mapas de rendimiento (farm/PP) adaptados a tu nivel, estilo cinético de juego (Aim, Speed, Reading, Stamina, Acc) y push profile (calibrado tanto para FC como para jugadores de alto SR / choke pushers).
+  Sugiere mapas para subir PP según tu nivel, tus habilidades (Aim, Velocidad, Lectura, Resistencia, Precisión) y tu estilo (tanto para FCs como para mapas de mayor dificultad).
   * *Flags:*
     * `-std` / `-taiko` / `-catch` / `-mania`: Cambia el modo de juego para recomendaciones de mapas nativos.
     * `-pp <valor|rango>`: Filtra por PP objetivo (ej: `-pp 300` o `-pp 250-300`).
@@ -390,7 +390,7 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
     * `s.queue -server`: Muestra los mappers con queue abierta en el servidor actual.
     * `s.queue -borrar`: Elimina tu queue.
 * **`s.torneos`**
-  Búsqueda, recomendaciones inteligentes por perfil y feed automático de torneos de osu!.
+  Búsqueda, recomendaciones por perfil y feed automático de torneos de osu!.
   * *Flags:*
     * `s.torneos [-modo <std|mania|taiko|catch>] [-rango <rango>] [-tag <tag>] [-pasados] [-estado <estado>]`: Búsqueda interactiva con filtros.
     * `s.torneos -rec` *(o `-recomendar`)*: Te recomienda un torneo activo según tu rango y modo de juego.
@@ -504,5 +504,5 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
 ### ℹ️ Información
 
 * **`s.help` o `s.h [comando]`**: Menú de ayuda interactivo con paginación y búsqueda por comando.
-* **`s.acerca` o `s.about`**: Presentación interactiva y detalles técnicos sobre la arquitectura de Sengo.
+* **`s.acerca` o `s.about`**: Resumen interactivo de Sengo y sus funciones principales.
 * **`s.donadores`**: Lista de usuarios que apoyan económicamente el desarrollo del bot.
