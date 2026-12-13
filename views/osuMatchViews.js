@@ -90,9 +90,10 @@ function getMedalsMap(result) {
     return medals;
 }
 
-function formatPlayerName(nameStr, userId, source) {
+function formatPlayerName(nameStr, userId, usersMap, source) {
     if (source === 'droid') {
-        return `\`${nameStr}\``;
+        const profileUrl = usersMap?.get(userId)?.profile_url;
+        return profileUrl ? `[\`${nameStr}\`](${profileUrl})` : `\`${nameStr}\``;
     }
     return `[\`${nameStr}\`](${OSU_BASE}u/${userId})`;
 }
@@ -105,7 +106,7 @@ function formatCompactLines(players, lengths, usersMap, medalsMap, startIndex = 
         const nameStr = getUsername(usersMap, entry.userId).padEnd(lengths.name, ' ');
         const costStr = entry.matchCost.toFixed(2);
         const medal = medalsMap.get(entry.userId) || '';
-        lines.push(`\`${idxStr}\` ${formatPlayerName(nameStr, entry.userId, source)} \`${costStr}\`${medal}`);
+        lines.push(`\`${idxStr}\` ${formatPlayerName(nameStr, entry.userId, usersMap, source)} \`${costStr}\`${medal}`);
     }
     return lines.join('\n');
 }
@@ -124,7 +125,7 @@ function formatFullLines(players, lengths, usersMap, startIndex = 1, source = 'b
         const avgStr = formatWithCommas(entry.avgScore).padStart(lengths.avgScore, ' ');
 
         lines.push(
-            `\`${idxStr}\` ${formatPlayerName(nameStr, entry.userId, source)} ` +
+            `\`${idxStr}\` ${formatPlayerName(nameStr, entry.userId, usersMap, source)} ` +
             `\`${costStr} = (${perfStr} * ${partStr} * ${modsStr}) + ${tbStr}\` \`${avgStr}\``
         );
     }

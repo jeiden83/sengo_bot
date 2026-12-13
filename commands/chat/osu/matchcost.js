@@ -2,7 +2,7 @@ const {
     parseMatchTarget,
     fetchMatch,
     fetchDroidMatch,
-    resolveDroidMvpAvatar,
+    resolveDroidProfiles,
     calculateMatchCosts
 } = require('../../../models/OsuMatchModel.js');
 const {
@@ -159,7 +159,7 @@ async function run(messages, args) {
     });
 
     if (result.source === 'droid') {
-        await resolveDroidMvpAvatar(result);
+        await resolveDroidProfiles(result);
     }
 
     let currentDisplay = parsed.display;

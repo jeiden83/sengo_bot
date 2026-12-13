@@ -6,6 +6,12 @@ const { osuApiQueue } = require('../utils/OsuApiQueue.js');
 const OSU_API_V2_BASE = 'https://osu.ppy.sh/api/v2';
 const DROID_MATCH_API_BASE = 'https://osudroid.kansenindex.dev/api/tournament/getrooms_history';
 const DROID_MATCH_WEB_BASE = 'https://osudroid.kansenindex.dev/spectator/match_history';
+const DROID_PROFILE_WEB_BASE = 'https://osudroid.moe/profile.php?uid=';
+
+// Caché ligera en memoria (username lowercase -> { uid, avatarUrl, profileUrl } | null)
+// ponytail: Map acotado a 300 entradas para evitar consultas repetidas a osudroid.moe
+const droidProfileCache = new Map();
+const DROID_CACHE_LIMIT = 300;
 
 // Constantes exactas de la fórmula de matchcost de Bathbot (MaxOhn/Bathbot)
 const FLAT_BONUS = 0.5;
@@ -304,11 +310,64 @@ async function fetchDroidMatch(matchId) {
 }
 
 /**
- * Intenta resolver el avatar del MVP de una sala de osu!droid consultando su perfil en osudroid.moe.
+ * Resuelve en paralelo los perfiles reales de osudroid.moe (UID, enlace de perfil y avatar)
+ * para los jugadores de una sala de osu!droid y asigna el avatar del MVP.
  */
-async function resolveDroidMvpAvatar(result) {
+async function resolveDroidProfiles(result) {
     if (!result || result.source !== 'droid' || result.type === 'NoGames') return result;
 
+    const entries = result.type === 'TeamVS'
+        ? [...result.blue.players, ...result.red.players]
+        : result.players;
+
+    const uniqueUserIds = [...new Set(entries.map(e => e.userId))];
+
+    const lookupOne = async (userId) => {
+        const userObj = result.users?.get(userId);
+        const username = userObj?.username;
+        if (!username) return;
+
+        const cacheKey = username.toLowerCase();
+        if (droidProfileCache.has(cacheKey)) {
+            const cached = droidProfileCache.get(cacheKey);
+            if (cached) {
+                userObj.droid_uid = cached.uid;
+                userObj.profile_url = cached.profileUrl;
+                userObj.avatar_url = cached.avatarUrl;
+            }
+            return;
+        }
+
+        try {
+            const profile = await osuDroidModel.fetchProfileByUsername(username);
+            if (profile?.UserId) {
+                const resolved = {
+                    uid: profile.UserId,
+                    profileUrl: `${DROID_PROFILE_WEB_BASE}${profile.UserId}`,
+                    avatarUrl: osuDroidModel.getAvatarUrl(profile.UserId)
+                };
+                if (droidProfileCache.size >= DROID_CACHE_LIMIT) {
+                    droidProfileCache.delete(droidProfileCache.keys().next().value);
+                }
+                droidProfileCache.set(cacheKey, resolved);
+                userObj.droid_uid = resolved.uid;
+                userObj.profile_url = resolved.profileUrl;
+                userObj.avatar_url = resolved.avatarUrl;
+            } else {
+                droidProfileCache.set(cacheKey, null);
+            }
+        } catch {
+            // Fallback silencioso si falla la consulta individual
+        }
+    };
+
+    // Resolver en lotes de 6 para no saturar la API de osudroid.moe
+    const BATCH_SIZE = 6;
+    for (let i = 0; i < uniqueUserIds.length; i += BATCH_SIZE) {
+        await Promise.all(uniqueUserIds.slice(i, i + BATCH_SIZE).map(lookupOne));
+    }
+
+    // Asignar avatar del MVP ya resuelto
     let topPlayer = null;
     if (result.type === 'TeamVS') {
         const candidates = [result.red.players[0], result.blue.players[0]].filter(Boolean);
@@ -318,16 +377,11 @@ async function resolveDroidMvpAvatar(result) {
         topPlayer = result.players[0] || null;
     }
 
-    const username = topPlayer ? result.users?.get(topPlayer.userId)?.username : null;
-    if (!username) return result;
-
-    try {
-        const profile = await osuDroidModel.fetchProfileByUsername(username);
-        if (profile?.UserId) {
-            result.mvpAvatarUrl = osuDroidModel.getAvatarUrl(profile.UserId);
+    if (topPlayer) {
+        const mvpUser = result.users?.get(topPlayer.userId);
+        if (mvpUser?.avatar_url) {
+            result.mvpAvatarUrl = mvpUser.avatar_url;
         }
-    } catch {
-        // Fallback silencioso si no se encuentra el perfil en osudroid.moe
     }
 
     return result;
@@ -609,7 +663,7 @@ module.exports = {
     parseMatchId,
     fetchMatch,
     fetchDroidMatch,
-    resolveDroidMvpAvatar,
+    resolveDroidProfiles,
     calculateMatchCosts,
     CONSTANTS: {
         FLAT_BONUS,
