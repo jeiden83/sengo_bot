@@ -2,7 +2,7 @@
 
 ![](https://jeiden.s-ul.eu/9dtHHLhw)
 
-Bot de Discord para [**osu!**](https://osu.ppy.sh/) (Bancho, osu!droid y servidores privados). Inspirado en [**owo!**](https://github.com/AznStevy/owo-bot).
+Bot de Discord para [**osu!**](https://osu.ppy.sh/) (Bancho, osu!droid y servidores privados). Inspirado en [**owo!**](https://github.com/AznStevy/owo-bot) y [**Bathbot**](https://github.com/MaxOhn/Bathbot).
 
 🔗 **[Para invitar a Sengo a tu servidor](https://discord.com/oauth2/authorize?client_id=1064201701210468454)**
 
@@ -92,11 +92,26 @@ HUISMETBENEN_REFRESH_TOKEN=tu_token_de_refresh_huismetbenen_aqui
 # Webhook de errores críticos (Opcional)
 ERROR_WEBHOOK_URL=url_de_tu_webhook_de_errores_aqui
 
+# Notificaciones push de estado y caídas (ntfy.sh - Opcional)
+NTFY_TOPIC=tu_topico_privado_de_ntfy_aqui
+
+# ==========================================
+# Configuración de Hosting y URLs Públicas
+# ==========================================
+# URL pública del bot para OAuth de osu! (/oauth/callback), tarjetas y webhooks
+PUBLIC_URL=https://tu-dominio.com
+
 # ==========================================
 # IDs Maestras de Discord
 # ==========================================
 OWNER_ID=tu_discord_id_aqui
 SENGOBOT_GUILD_ID=tu_guild_id_aqui
+
+# ==========================================
+# Sesión Web de osu! (Opcional, para s.amigos)
+# ==========================================
+OSU_SESSION=tu_cookie_osu_session_aqui
+OSU_USER_AGENT=Sengo/1.0
 ```
 
 > [!IMPORTANT]
