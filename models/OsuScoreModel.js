@@ -1332,7 +1332,10 @@ async function _getUserTopScores(parsed_args) {
                         ar: bInfo?.ar,
                         accuracy: bInfo?.accuracy,
                         cs: bInfo?.cs,
-                        hit_length: bInfo?.hit_length
+                        drain: bInfo?.drain,
+                        hp: bInfo?.drain,
+                        hit_length: bInfo?.hit_length,
+                        total_length: bInfo?.total_length
                     },
                     beatmapset: {
                         id: bSetId,
@@ -3155,8 +3158,57 @@ function hasCustomSort(parsed_args = {}) {
     );
 }
 
+/**
+ * Hidrata en lote los metadatos de beatmaps (SR, BPM, AR, CS, OD, HP, duración)
+ * para puntuaciones de osu!droid que solo traen el hash MD5.
+ * @param {Array} scores
+ * @returns {Promise<Array>}
+ */
+async function hydrateDroidBeatmaps(scores) {
+    if (!Array.isArray(scores) || scores.length === 0) return scores;
+    const droidMissing = scores.filter(
+        s => s?.user?.server === 'droid' && s.beatmap?.checksum && (s.beatmap?.difficulty_rating == null || s.beatmap?.drain == null)
+    );
+    if (droidMissing.length === 0) return scores;
+
+    try {
+        const { lookupBeatmapsByMD5Batch } = require("./BeatmapModel.js");
+        const uniqueHashes = Array.from(new Set(droidMissing.map(s => String(s.beatmap.checksum).trim().toLowerCase())));
+        const mapByHash = await lookupBeatmapsByMD5Batch(uniqueHashes);
+        for (const s of droidMissing) {
+            const bm = mapByHash.get(String(s.beatmap.checksum).trim().toLowerCase());
+            if (!bm) continue;
+            s.beatmap.id = bm.id ?? s.beatmap.id;
+            s.beatmap.beatmapset_id = bm.beatmapset_id ?? s.beatmap.beatmapset_id;
+            if (bm.difficulty_rating != null) s.beatmap.difficulty_rating = Number(bm.difficulty_rating);
+            if (bm.bpm != null) s.beatmap.bpm = bm.bpm;
+            if (bm.ar != null) s.beatmap.ar = bm.ar;
+            if (bm.accuracy != null) s.beatmap.accuracy = bm.accuracy;
+            if (bm.cs != null) s.beatmap.cs = bm.cs;
+            if (bm.drain != null) {
+                s.beatmap.drain = bm.drain;
+                s.beatmap.hp = bm.drain;
+            }
+            if (bm.hit_length != null) s.beatmap.hit_length = bm.hit_length;
+            if (bm.total_length != null) s.beatmap.total_length = bm.total_length;
+            if (bm.max_combo != null) s.beatmap.max_combo = bm.max_combo;
+            if (bm.version) s.beatmap.version = bm.version;
+            if (bm.beatmapset && s.beatmapset) {
+                s.beatmapset.id = bm.beatmapset_id ?? s.beatmapset.id;
+                if (bm.beatmapset.title) s.beatmapset.title = bm.beatmapset.title;
+                if (bm.beatmapset.artist) s.beatmapset.artist = bm.beatmapset.artist;
+                if (bm.beatmapset.covers) s.beatmapset.covers = bm.beatmapset.covers;
+            }
+        }
+    } catch (e) {
+        console.warn("[OsuScoreModel] Error hidratando metadatos de osu!droid por MD5:", e.message);
+    }
+    return scores;
+}
+
 const OsuScoreModel = {
     normalizeScore,
+    hydrateDroidBeatmaps,
     normalizeStatistics,
     calculateScoreAccuracy,
     calculateScoreRank,

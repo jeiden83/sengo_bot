@@ -119,50 +119,64 @@ function calculateTop100Statistics(scores, mode = 'osu', limit = 200) {
             else if (isEZ) baseSR *= 0.90;
             sVal = baseSR;
         }
-        stars.push(sVal);
+        // Omitir mapas sin metadatos (ej. mapas no subidos/custom en osu!droid) para no sesgar Min/Avg con 0
+        if (sVal > 0) stars.push(sVal);
 
         // 2. BPM
         let bpm = Number(bm.bpm || 0);
-        if (isDT) bpm *= 1.5;
-        else if (isHT) bpm *= 0.75;
-        bpms.push(bpm);
+        if (bpm > 0) {
+            if (isDT) bpm *= 1.5;
+            else if (isHT) bpm *= 0.75;
+            bpms.push(bpm);
+        }
 
         // 3. HP
-        let hp = Number(bm.drain != null ? bm.drain : 5);
-        if (isHR) hp = Math.min(10, hp * 1.4);
-        else if (isEZ) hp *= 0.5;
-        hps.push(hp);
+        const rawHp = bm.drain != null ? bm.drain : bm.hp;
+        if (rawHp != null) {
+            let hp = Number(rawHp);
+            if (isHR) hp = Math.min(10, hp * 1.4);
+            else if (isEZ) hp *= 0.5;
+            hps.push(hp);
+        }
 
         // 4. CS
-        let cs = Number(bm.cs != null ? bm.cs : 4);
-        if (isHR) cs = Math.min(10, cs * 1.3);
-        else if (isEZ) cs *= 0.5;
-        css.push(cs);
+        if (bm.cs != null) {
+            let cs = Number(bm.cs);
+            if (isHR) cs = Math.min(10, cs * 1.3);
+            else if (isEZ) cs *= 0.5;
+            css.push(cs);
+        }
 
         // 5. AR (Ajuste por mods según ventana temporal de ms)
-        let baseAR = Number(bm.ar != null ? bm.ar : 9);
-        if (isHR) baseAR = Math.min(10, baseAR * 1.4);
-        else if (isEZ) baseAR *= 0.5;
-        let arMs = baseAR < 5 ? (1800 - 120 * baseAR) : (1200 - 150 * (baseAR - 5));
-        if (isDT) arMs /= 1.5;
-        else if (isHT) arMs /= 0.75;
-        let effAR = arMs > 1200 ? (1800 - arMs) / 120 : (5 + (1200 - arMs) / 150);
-        ars.push(effAR);
+        if (bm.ar != null) {
+            let baseAR = Number(bm.ar);
+            if (isHR) baseAR = Math.min(10, baseAR * 1.4);
+            else if (isEZ) baseAR *= 0.5;
+            let arMs = baseAR < 5 ? (1800 - 120 * baseAR) : (1200 - 150 * (baseAR - 5));
+            if (isDT) arMs /= 1.5;
+            else if (isHT) arMs /= 0.75;
+            let effAR = arMs > 1200 ? (1800 - arMs) / 120 : (5 + (1200 - arMs) / 150);
+            ars.push(effAR);
+        }
 
         // 6. OD (Ajuste por mods según HitWindow300 ms)
-        let baseOD = Number(bm.accuracy != null ? bm.accuracy : 8);
-        let effBaseOD = isHR ? Math.min(10, baseOD * 1.4) : (isEZ ? baseOD * 0.5 : baseOD);
-        let odMs = 80 - 6 * effBaseOD;
-        if (isDT) odMs /= 1.5;
-        else if (isHT) odMs /= 0.75;
-        let effOD = (80 - odMs) / 6;
-        ods.push(effOD);
+        if (bm.accuracy != null) {
+            let baseOD = Number(bm.accuracy);
+            let effBaseOD = isHR ? Math.min(10, baseOD * 1.4) : (isEZ ? baseOD * 0.5 : baseOD);
+            let odMs = 80 - 6 * effBaseOD;
+            if (isDT) odMs /= 1.5;
+            else if (isHT) odMs /= 0.75;
+            let effOD = (80 - odMs) / 6;
+            ods.push(effOD);
+        }
 
         // 7. Length (hit_length o total_length escalado por velocidad)
         let len = Number(bm.hit_length || bm.total_length || 0);
-        if (isDT) len /= 1.5;
-        else if (isHT) len /= 0.75;
-        lens.push(len);
+        if (len > 0) {
+            if (isDT) len /= 1.5;
+            else if (isHT) len /= 0.75;
+            lens.push(len);
+        }
     }
 
     const accSummary = summarize(accs);

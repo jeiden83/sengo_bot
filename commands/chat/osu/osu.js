@@ -76,6 +76,11 @@ async function run(messages, args) {
             return t(locale, 'topstats.no_scores', { username: osu_userdata.fn_response.username }) || `**${osu_userdata.fn_response.username}** no tiene puntuaciones registradas en su top.`;
         }
 
+        if (targetServer === 'droid') {
+            if (logger) logger.process("Hidratando metadatos de beatmaps de osu!droid...");
+            await OsuScoreModel.hydrateDroidBeatmaps(topScores);
+        }
+
         const stats = TopStatsModel.calculateTop100Statistics(topScores, targetMode);
         if (!stats) {
             return t(locale, 'topstats.no_scores', { username: osu_userdata.fn_response.username }) || `**${osu_userdata.fn_response.username}** no tiene puntuaciones registradas en su top.`;
