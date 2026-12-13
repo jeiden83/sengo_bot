@@ -326,7 +326,7 @@
     "matchcost": {
       "header": "Match Cost de salas multijugador (fórmula Bathbot)",
       "body": "Calcula el rendimiento (match cost) de cada jugador en una sala multijugador de osu!, con soporte para TeamVS, 1v1, HeadToHead, warmups, multiplicador EZ y vista detallada.",
-      "usage": "s.mc <url|id> : Calcula el matchcost de una sala multijugador (Bancho u osu!droid).\ns.mc <id> -droid : Calcula el matchcost de una sala de osu!droid usando su ID.\ns.mc <url|id> 2 : Ignora los primeros 2 mapas (warmups).\ns.mc <url|id> -skip 1 : Ignora el último mapa.\ns.mc <url|id> -ez 1.5 : Aplica un multiplicador de 1.5x a las jugadas con EZ.\ns.mc <url|id> -full : Muestra el desglose completo de la fórmula."
+      "usage": "s.mc <url|id> : Calcula el matchcost de una sala multijugador (Bancho, osu! Lazer u osu!droid).\ns.mc <id> -lazer : Calcula el matchcost de una sala de osu! Lazer usando su ID.\ns.mc <id> -droid : Calcula el matchcost de una sala de osu!droid usando su ID.\ns.mc <url|id> 2 : Ignora los primeros 2 mapas (warmups).\ns.mc <url|id> -skip 1 : Ignora el último mapa.\ns.mc <url|id> -ez 1.5 : Aplica un multiplicador de 1.5x a las jugadas con EZ.\ns.mc <url|id> -full : Muestra el desglose completo de la fórmula."
     },
     "top": {
       "header": "Obtén el top 200 de jugadas de PP",
@@ -2744,6 +2744,7 @@
     "blue_team": "Equipo Azul",
     "red_team": "Equipo Rojo",
     "author_bancho": "osu! Bancho • Match Cost",
+    "author_lazer": "osu! Lazer • Match Cost",
     "author_droid": "osu!droid • Match Cost",
     "maps_one": "1 mapa",
     "maps_many": "{count} mapas",

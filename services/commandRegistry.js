@@ -291,10 +291,13 @@ const FLAG_HANDLERS = {
         const raw = entities?.rawText || entities?.cleanText || '';
 
         const droidUrlMatch = raw.match(/(?:https?:\/\/)?osudroid\.kansenindex\.dev\/(?:spectator\/match_history|api\/tournament\/getrooms_history)\?[^\s]*\bid=(\d+)/i);
+        const lazerUrlMatch = raw.match(/(?:https?:\/\/)?(?:osu|lazer)\.ppy\.sh\/multiplayer\/rooms\/(\d+)(?:\/events)?/i);
         const banchoUrlMatch = raw.match(/(?:https?:\/\/)?(?:osu|old)\.ppy\.sh\/(?:community\/matches|mp)\/(\d+)/i);
 
         if (droidUrlMatch) {
             args.push(droidUrlMatch[0]);
+        } else if (lazerUrlMatch) {
+            args.push(lazerUrlMatch[0]);
         } else if (banchoUrlMatch) {
             args.push(banchoUrlMatch[1]);
         } else {
@@ -302,6 +305,8 @@ const FLAG_HANDLERS = {
             if (idMatch) args.push(idMatch[1]);
             if (/\b(?:droid|osudroid|osu!droid)\b/i.test(raw)) {
                 args.push('-droid');
+            } else if (/\blazer\b/i.test(raw)) {
+                args.push('-lazer');
             }
         }
 

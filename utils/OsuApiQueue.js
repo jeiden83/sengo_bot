@@ -326,7 +326,7 @@ class OsuApiQueue {
             this.inFlightRequests.set(dedupeKey, promise);
             promise.finally(() => {
                 this.inFlightRequests.delete(dedupeKey);
-            });
+            }).catch(() => {});
         }
 
         return promise;

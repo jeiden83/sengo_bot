@@ -1,6 +1,7 @@
 const {
     parseMatchTarget,
     fetchMatch,
+    fetchLazerRoom,
     fetchDroidMatch,
     resolveDroidProfiles,
     calculateMatchCosts
@@ -34,6 +35,10 @@ function parseMatchCostArgs(args) {
 
         if (lower === '-droid' || lower === '-od') {
             forceServer = 'droid';
+            continue;
+        }
+        if (lower === '-lazer') {
+            forceServer = 'lazer';
             continue;
         }
         if (lower === '-bancho') {
@@ -130,9 +135,23 @@ async function run(messages, args) {
 
     let matchData;
     try {
-        matchData = target.source === 'droid'
-            ? await fetchDroidMatch(target.id)
-            : await fetchMatch(target.id);
+        if (target.source === 'droid') {
+            matchData = await fetchDroidMatch(target.id);
+        } else if (target.source === 'lazer') {
+            matchData = await fetchLazerRoom(target.id);
+        } else {
+            try {
+                matchData = await fetchMatch(target.id);
+            } catch (banchoErr) {
+                // Fallback automático a sala de osu! Lazer si el usuario pasó un ID numérico sin forzar -bancho
+                const isBareId = /^\d+$/.test(String(parsed.matchInput || '').trim());
+                if (banchoErr.code === 'MATCH_NOT_FOUND' && !parsed.forceServer && isBareId) {
+                    matchData = await fetchLazerRoom(target.id);
+                } else {
+                    throw banchoErr;
+                }
+            }
+        }
     } catch (err) {
         let errorText;
         if (err.code === 'MATCH_NOT_FOUND') {
@@ -233,7 +252,7 @@ run.alias = {
     'matchcosts': { args: '' }
 };
 
-run.flags = ['-full', '-compact', '-w', '-warmups', '-skip', '-ez', '-droid'];
+run.flags = ['-full', '-compact', '-w', '-warmups', '-skip', '-ez', '-droid', '-lazer', '-bancho'];
 
 run.description = {
     header: t('es', 'commands.matchcost.header'),

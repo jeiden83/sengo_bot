@@ -188,7 +188,9 @@ function doMatchCostEmbed(result, { display = 'compact', page = 0, locale = 'es'
 
     const authorName = source === 'droid'
         ? t(locale, 'matchcost.author_droid')
-        : t(locale, 'matchcost.author_bancho');
+        : source === 'lazer'
+            ? t(locale, 'matchcost.author_lazer')
+            : t(locale, 'matchcost.author_bancho');
 
     const embed = new EmbedBuilder()
         .setColor(source === 'droid' ? DROID_COLOR : getEmbedColor('osu'))

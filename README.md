@@ -412,8 +412,8 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
     * `s.torneos -track <#canal>` *(o `-canal`)*: Configura el canal para recibir el feed automático de nuevos torneos (Admin).
     * `s.torneos -track -borrar` *(o `-canal -borrar`)*: Desactiva el feed de torneos en el servidor (Admin).
 * **`s.matchcost`** *(Alias: `s.mc`, `/matchcost`)*
-  Calcula el rendimiento (*match cost*) de cada jugador en una sala multijugador de **osu! Bancho** o **osu!droid** (`osudroid.kansenindex.dev`) utilizando la fórmula oficial de Bathbot (rendimiento relativo, participación, variedad de mods y bono de tiebreaker). Soporta TeamVS, 1v1 y HeadToHead paginado.
-  * *Flags:* `[warmups]` o `-w <n>` (ignora mapas iniciales), `-skip <n>` (ignora mapas finales), `-ez <mult>` (multiplicador para scores con EZ), `-droid` (fuerza búsqueda en osu!droid por ID), `-full` / `-compact` (alterna entre vista compacta con medallas y desglose completo).
+  Calcula el rendimiento (*match cost*) de cada jugador en una sala multijugador de **osu! Bancho**, **osu! Lazer** (`osu.ppy.sh/multiplayer/rooms/...`) u **osu!droid** (`osudroid.kansenindex.dev`) utilizando la fórmula oficial de Bathbot (rendimiento relativo, participación, variedad de mods y bono de tiebreaker). Soporta TeamVS, 1v1 y HeadToHead paginado.
+  * *Flags:* `[warmups]` o `-w <n>` (ignora mapas iniciales), `-skip <n>` (ignora mapas finales), `-ez <mult>` (multiplicador para scores con EZ), `-lazer` (fuerza búsqueda en osu! Lazer por ID), `-droid` (fuerza búsqueda en osu!droid por ID), `-full` / `-compact` (alterna entre vista compacta con medallas y desglose completo).
 * **`s.track`**
   Sistema de tracking de Top Plays en vivo para servidores de Discord con filtros jerárquicos de límite.
   * *Subcomandos (Requiere Administrador):*

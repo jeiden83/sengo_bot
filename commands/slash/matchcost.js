@@ -7,7 +7,7 @@ const data = new SlashCommandBuilder()
     .setDescription('Calcula el rendimiento (match cost) de cada jugador en una sala multijugador de osu!')
     .addStringOption(option =>
         option.setName('match')
-            .setDescription('URL o ID de la sala multijugador (Bancho u osu!droid)')
+            .setDescription('URL o ID de la sala multijugador (Bancho, osu! Lazer u osu!droid)')
             .setRequired(true)
     )
     .addStringOption(option =>
@@ -16,6 +16,7 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
             .addChoices(
                 { name: 'Bancho', value: 'bancho' },
+                { name: 'osu! Lazer', value: 'lazer' },
                 { name: 'osu!droid', value: 'droid' }
             )
     )
@@ -61,6 +62,7 @@ async function run(interaction, res) {
 
     if (matchInput) args.push(matchInput);
     if (server === 'droid') args.push('-droid');
+    else if (server === 'lazer') args.push('-lazer');
     else if (server === 'bancho') args.push('-bancho');
     if (warmups !== null && warmups !== undefined) {
         args.push('-w', String(warmups));

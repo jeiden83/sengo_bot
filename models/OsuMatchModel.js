@@ -4,6 +4,7 @@ const osuDroidModel = require('./osuDroidModel.js');
 const { osuApiQueue } = require('../utils/OsuApiQueue.js');
 
 const OSU_API_V2_BASE = 'https://osu.ppy.sh/api/v2';
+const OSU_LAZER_WEB_ROOMS_BASE = 'https://osu.ppy.sh/multiplayer/rooms';
 const DROID_MATCH_API_BASE = 'https://osudroid.kansenindex.dev/api/tournament/getrooms_history';
 const DROID_MATCH_WEB_BASE = 'https://osudroid.kansenindex.dev/spectator/match_history';
 const DROID_PROFILE_WEB_BASE = 'https://osudroid.moe/profile.php?uid=';
@@ -23,11 +24,11 @@ const MAX_TIEBREAKER_BONUS = 0.5;
 const MAX_PREVIOUS_PAGES = 5;
 
 /**
- * Extrae el ID numérico y origen ('bancho' | 'droid') de una sala multijugador
- * a partir de una URL de Bancho, una URL de osu!droid (kansenindex.dev) o un ID directo.
+ * Extrae el ID numérico y origen ('bancho' | 'lazer' | 'droid') de una sala multijugador
+ * a partir de una URL de Bancho, una URL de osu! Lazer, una URL de osu!droid o un ID directo.
  * @param {string} input
- * @param {'bancho'|'droid'|null} [forceServer=null]
- * @returns {{ id: number, source: 'bancho'|'droid' }|null}
+ * @param {'bancho'|'lazer'|'droid'|null} [forceServer=null]
+ * @returns {{ id: number, source: 'bancho'|'lazer'|'droid' }|null}
  */
 function parseMatchTarget(input, forceServer = null) {
     if (input === null || input === undefined) return null;
@@ -41,18 +42,30 @@ function parseMatchTarget(input, forceServer = null) {
         return Number.isSafeInteger(id) && id > 0 ? { id, source: 'droid' } : null;
     }
 
-    // 2. URL de osu! Bancho
+    // 2. URL de sala multijugador de osu! Lazer (multiplayer/rooms/{id} o multiplayer/rooms/{id}/events)
+    const lazerMatch = raw.match(/(?:https?:\/\/)?(?:osu|lazer)\.ppy\.sh\/multiplayer\/rooms\/(\d+)/i);
+    if (lazerMatch) {
+        const id = Number(lazerMatch[1]);
+        return Number.isSafeInteger(id) && id > 0 ? { id, source: 'lazer' } : null;
+    }
+
+    // 3. URL de osu! Bancho
     const banchoMatch = raw.match(/(?:https?:\/\/)?(?:osu|old)\.ppy\.sh\/(?:community\/matches|mp)\/(\d+)/i);
     if (banchoMatch) {
         const id = Number(banchoMatch[1]);
         return Number.isSafeInteger(id) && id > 0 ? { id, source: 'bancho' } : null;
     }
 
-    // 3. ID numérico directo
+    // 4. ID numérico directo
     if (/^\d+$/.test(raw)) {
         const id = Number(raw);
         if (Number.isSafeInteger(id) && id > 0) {
-            return { id, source: forceServer === 'droid' ? 'droid' : 'bancho' };
+            const source = forceServer === 'droid'
+                ? 'droid'
+                : forceServer === 'lazer'
+                    ? 'lazer'
+                    : 'bancho';
+            return { id, source };
         }
     }
 
@@ -208,6 +221,216 @@ async function fetchMatch(matchId) {
         users: usersMap,
         source: 'bancho',
         matchUrl: `https://osu.ppy.sh/community/matches/${data.match?.id ?? matchId}`
+    };
+}
+
+/**
+ * Realiza una petición GET a `/api/v2/rooms/{roomId}/events` o al endpoint web público
+ * `https://osu.ppy.sh/multiplayer/rooms/{roomId}/events` como respaldo (fallback).
+ */
+async function fetchLazerRoomPage(roomId, token, beforeEventId = null, useWebFallback = false) {
+    const params = beforeEventId ? { before: beforeEventId } : undefined;
+    const url = useWebFallback
+        ? `${OSU_LAZER_WEB_ROOMS_BASE}/${roomId}/events`
+        : `${OSU_API_V2_BASE}/rooms/${roomId}/events`;
+    const headers = useWebFallback
+        ? { Accept: 'application/json' }
+        : { Authorization: `Bearer ${token}`, Accept: 'application/json' };
+
+    const response = await osuApiQueue.add(async () => {
+        return axios.get(url, { params, headers, timeout: 15000 });
+    }, 10, `lazer_room:${roomId}${beforeEventId ? `:before:${beforeEventId}` : ''}`);
+
+    return response.data;
+}
+
+/**
+ * Normaliza el equipo de un jugador en una sala multijugador de osu! Lazer.
+ */
+function normalizeLazerTeam(value) {
+    const str = String(value ?? '').toLowerCase();
+    if (str === 'red' || str === '0') return 'red';
+    if (str === 'blue' || str === '1') return 'blue';
+    return 'none';
+}
+
+/**
+ * Obtiene el historial completo de una sala multijugador de osu! Lazer
+ * (`/api/v2/rooms/{roomId}/events` con respaldo al endpoint web público)
+ * y lo normaliza al formato estándar de `calculateMatchCosts`.
+ * @param {number} roomId
+ */
+async function fetchLazerRoom(roomId) {
+    let token = null;
+    try {
+        token = await OsuUserModel.getValidClientToken();
+    } catch {
+        token = null;
+    }
+
+    let useWebFallback = !token;
+    let data;
+
+    try {
+        data = await fetchLazerRoomPage(roomId, token, null, useWebFallback);
+    } catch (error) {
+        const status = error?.response?.status;
+        if (status === 404) {
+            const err = new Error(`No se encontró ninguna sala de Lazer con ID ${roomId}.`);
+            err.code = 'MATCH_NOT_FOUND';
+            throw err;
+        }
+
+        // Si falló con API v2 (token vencido o 401/403), intentar respaldo web público
+        if (!useWebFallback) {
+            if (status === 401 && error?.response?.data?.authentication === 'basic') {
+                token = await OsuUserModel.getValidClientToken(true);
+                if (token) {
+                    try {
+                        data = await fetchLazerRoomPage(roomId, token, null, false);
+                    } catch {
+                        // Continuar hacia el respaldo web público
+                    }
+                }
+            }
+
+            if (!data) {
+                try {
+                    useWebFallback = true;
+                    data = await fetchLazerRoomPage(roomId, null, null, true);
+                } catch (fallbackErr) {
+                    const fbStatus = fallbackErr?.response?.status;
+                    if (fbStatus === 404) {
+                        const err = new Error(`No se encontró ninguna sala de Lazer con ID ${roomId}.`);
+                        err.code = 'MATCH_NOT_FOUND';
+                        throw err;
+                    }
+                    if (fbStatus === 401 || fbStatus === 403) {
+                        const privErr = new Error('La sala es privada.');
+                        privErr.code = 'MATCH_PRIVATE';
+                        throw privErr;
+                    }
+                    fallbackErr.code = fallbackErr.code || 'OSU_API_ERROR';
+                    throw fallbackErr;
+                }
+            }
+        } else if (status === 401 || status === 403) {
+            const privErr = new Error('La sala es privada.');
+            privErr.code = 'MATCH_PRIVATE';
+            throw privErr;
+        } else {
+            error.code = error.code || 'OSU_API_ERROR';
+            throw error;
+        }
+    }
+
+    if (!data || !data.room) {
+        const err = new Error(`No se encontró ninguna sala de Lazer con ID ${roomId}.`);
+        err.code = 'MATCH_NOT_FOUND';
+        throw err;
+    }
+
+    const usersMap = new Map();
+    const itemsMap = new Map();
+    const absorbPage = (pageData) => {
+        for (const user of pageData.users || []) {
+            if (!usersMap.has(user.id)) usersMap.set(user.id, user);
+        }
+        for (const item of pageData.playlist_items || []) {
+            if (!itemsMap.has(item.id)) itemsMap.set(item.id, item);
+        }
+    };
+
+    absorbPage(data);
+    let rawEvents = Array.isArray(data.events) ? [...data.events] : [];
+    const firstEventId = data.first_event_id;
+
+    // Recuperar páginas anteriores de eventos (máximo 5 páginas, igual que Bancho)
+    for (let i = 0; i < MAX_PREVIOUS_PAGES; i++) {
+        if (rawEvents.length === 0 || !firstEventId || rawEvents[0].id <= firstEventId) {
+            break;
+        }
+
+        const prevData = await fetchLazerRoomPage(roomId, token, rawEvents[0].id, useWebFallback);
+        const prevEvents = Array.isArray(prevData?.events) ? prevData.events : [];
+        if (prevEvents.length === 0) break;
+
+        absorbPage(prevData);
+        rawEvents = prevEvents.concat(rawEvents);
+    }
+
+    // Ordenar las partidas completadas cronológicamente (más antiguas primero) para que warmups/skipLast/tiebreaker coincidan
+    const orderedItems = [];
+    const seenItemIds = new Set();
+
+    for (const ev of rawEvents) {
+        if (ev?.event_type === 'game_completed' && ev.playlist_item_id && !seenItemIds.has(ev.playlist_item_id)) {
+            const item = itemsMap.get(ev.playlist_item_id);
+            if (item) {
+                seenItemIds.add(item.id);
+                orderedItems.push({ item, completedAt: item.played_at || ev.created_at });
+            }
+        }
+    }
+
+    // Incluir también cualquier playlist_item jugado que no haya tenido evento game_completed en la ventana
+    const extraItems = Array.from(itemsMap.values())
+        .filter(item => !seenItemIds.has(item.id) && item.played_at && Array.isArray(item.scores) && item.scores.length > 0)
+        .sort((a, b) => new Date(a.played_at).getTime() - new Date(b.played_at).getTime());
+
+    for (const item of extraItems) {
+        orderedItems.push({ item, completedAt: item.played_at });
+    }
+
+    const normalizedEvents = orderedItems.map(({ item, completedAt }) => {
+        const teamsByUser = item.details?.teams && typeof item.details.teams === 'object'
+            ? item.details.teams
+            : null;
+        const roomType = item.details?.room_type || data.room.type;
+        const isTeamVs = roomType === 'team_versus' || Boolean(teamsByUser);
+
+        const scores = (item.scores || []).map(s => {
+            const uid = s.user_id;
+            if (!usersMap.has(uid) && s.user) {
+                usersMap.set(uid, s.user);
+            }
+            const rawTeam = teamsByUser ? teamsByUser[String(uid)] : null;
+            return {
+                user_id: uid,
+                score: Number(s.total_score ?? s.score ?? 0) || 0,
+                mods: Array.isArray(s.mods) ? s.mods : [],
+                match: {
+                    team: normalizeLazerTeam(rawTeam)
+                }
+            };
+        });
+
+        return {
+            game: {
+                id: item.id,
+                end_time: completedAt || null,
+                team_type: isTeamVs ? 'team-vs' : 'head-to-head',
+                scores
+            }
+        };
+    });
+
+    const resolvedRoomId = data.room.id ?? roomId;
+    const lastCompletedAt = orderedItems.length > 0
+        ? orderedItems[orderedItems.length - 1].completedAt
+        : null;
+    const isEnded = data.room.active === false;
+
+    return {
+        match: {
+            id: resolvedRoomId,
+            name: data.room.name || `Room #${resolvedRoomId}`,
+            end_time: isEnded ? (data.room.ends_at || lastCompletedAt || '1970-01-01T00:00:00Z') : null
+        },
+        events: normalizedEvents,
+        users: usersMap,
+        source: 'lazer',
+        matchUrl: `${OSU_LAZER_WEB_ROOMS_BASE}/${resolvedRoomId}`
     };
 }
 
@@ -662,6 +885,7 @@ module.exports = {
     parseMatchTarget,
     parseMatchId,
     fetchMatch,
+    fetchLazerRoom,
     fetchDroidMatch,
     resolveDroidProfiles,
     calculateMatchCosts,

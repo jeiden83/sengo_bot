@@ -326,7 +326,7 @@
     "matchcost": {
       "header": "Multiplayer Match Cost (Bathbot formula)",
       "body": "Calculates a performance rating (match cost) for each player in an osu! multiplayer match, supporting TeamVS, 1v1, HeadToHead, warmups, EZ multiplier, and full breakdown.",
-      "usage": "s.mc <url|id> : Calculates the match cost for a multiplayer lobby (Bancho or osu!droid).\ns.mc <id> -droid : Calculates the match cost for an osu!droid room by ID.\ns.mc <url|id> 2 : Ignores the first 2 maps as warmups.\ns.mc <url|id> -skip 1 : Ignores the last map.\ns.mc <url|id> -ez 1.5 : Applies a 1.5x multiplier to EZ scores.\ns.mc <url|id> -full : Shows the full formula breakdown."
+      "usage": "s.mc <url|id> : Calculates the match cost for a multiplayer lobby (Bancho, osu! Lazer, or osu!droid).\ns.mc <id> -lazer : Calculates the match cost for an osu! Lazer room by ID.\ns.mc <id> -droid : Calculates the match cost for an osu!droid room by ID.\ns.mc <url|id> 2 : Ignores the first 2 maps as warmups.\ns.mc <url|id> -skip 1 : Ignores the last map.\ns.mc <url|id> -ez 1.5 : Applies a 1.5x multiplier to EZ scores.\ns.mc <url|id> -full : Shows the full formula breakdown."
     },
     "top": {
       "header": "Get your top 200 PP plays",
@@ -2744,6 +2744,7 @@
     "blue_team": "Blue Team",
     "red_team": "Red Team",
     "author_bancho": "osu! Bancho • Match Cost",
+    "author_lazer": "osu! Lazer • Match Cost",
     "author_droid": "osu!droid • Match Cost",
     "maps_one": "1 map",
     "maps_many": "{count} maps",
