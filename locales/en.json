@@ -323,6 +323,11 @@
       "body": "Performs a >c across all linked users in the server, showing a paginated list sorted by score or pp.",
       "usage": "s.gap : Shows the server scores list on the last map.\ns.gap -p 2 : Shows page 2 of the scores list.\ns.gap -force : Forces a refresh of scores from the osu! API without using cache.\ns.gap -bypass : Bypasses the server restriction and shows scores from all users linked to the bot (OWNER only).\ns.gap -server <guild_id> : Shows scores from users in the specified server (OWNER only).\ns.gap $reply : Does s.gap on the map from the replied message."
     },
+    "matchcost": {
+      "header": "Multiplayer Match Cost (Bathbot formula)",
+      "body": "Calculates a performance rating (match cost) for each player in an osu! multiplayer match, supporting TeamVS, 1v1, HeadToHead, warmups, EZ multiplier, and full breakdown.",
+      "usage": "s.mc <url|id> : Calculates the match cost for a multiplayer lobby.\ns.mc <url|id> 2 : Ignores the first 2 maps as warmups.\ns.mc <url|id> -skip 1 : Ignores the last map.\ns.mc <url|id> -ez 1.5 : Applies a 1.5x multiplier to EZ scores.\ns.mc <url|id> -full : Shows the full formula breakdown."
+    },
     "top": {
       "header": "Get your top 200 PP plays",
       "body": "Shows a paginated list of a player's best plays (top) in osu! with advanced filtering.",
@@ -2707,5 +2712,28 @@
       "remove": "Remove an osu! user from tracking in this server",
       "list": "Show the list of tracked users in this server"
     }
+  },
+  "matchcost": {
+    "missing_match": "❌ The first argument must be either a match ID or a multiplayer link (e.g. `s.mc https://osu.ppy.sh/community/matches/122289295`).",
+    "invalid_match": "❌ Failed to parse match URL. Make sure it's a valid mp URL or match ID.",
+    "not_found": "❌ No match with ID `{matchId}` was found.",
+    "private_match": "❌ I can't access this match because it was set as private.",
+    "api_error": "❌ An error occurred while fetching the match from the osu! API. Please try again later.",
+    "no_games_one": "No games played yet beyond the 1 warmup.",
+    "no_games_many": "No games played yet beyond the {warmups} warmups.",
+    "ignoring_warmup_one": "Ignoring the first map as warmup",
+    "ignoring_warmup_many": "Ignoring the first {count} maps as warmups",
+    "ignoring_last_one": "Ignoring the last map",
+    "ignoring_last_many": "Ignoring the last {count} maps",
+    "ez_mult_info": "EZ multiplier: {mult}x",
+    "final_score": "Final score",
+    "current_score": "Current score",
+    "blue_team": "Blue Team",
+    "red_team": "Red Team",
+    "full_footer": "matchcost = (performance * participation * mods) + tiebreaker | average score",
+    "page_footer": "Page {current}/{total}",
+    "btn_full": "Full breakdown",
+    "btn_compact": "Compact view",
+    "too_many_players": "Too many players, cannot display values :("
   }
 }

@@ -285,6 +285,35 @@ const FLAG_HANDLERS = {
         return args.length > 0 ? args : null;
     },
 
+    // 19b. Opciones de Match Cost
+    matchcost_options: (answers, entities) => {
+        const args = [];
+        const raw = entities?.rawText || entities?.cleanText || '';
+
+        const urlMatch = raw.match(/(?:https?:\/\/)?(?:osu|old)\.ppy\.sh\/(?:community\/matches|mp)\/(\d+)/i);
+        if (urlMatch) {
+            args.push(urlMatch[1]);
+        } else {
+            const idMatch = raw.match(/\b(\d{6,12})\b/);
+            if (idMatch) args.push(idMatch[1]);
+        }
+
+        const warmupMatch = raw.match(/\b(?:warmup|warmups|calentamiento|ignora(?:ndo)?)\s*(?:de\s*)?(\d+)\b/i);
+        if (warmupMatch) args.push('-w', warmupMatch[1]);
+
+        const skipMatch = raw.match(/\b(?:skip|saltar|ultim[oa]s?)\s*(\d+)\b/i);
+        if (skipMatch) args.push('-skip', skipMatch[1]);
+
+        const ezMatch = raw.match(/\bez\s*(?:x|mult(?:iplier)?\s*)?(\d+(?:\.\d+)?)\b/i);
+        if (ezMatch) args.push('-ez', ezMatch[1]);
+
+        if (/\b(?:full|completo|detallado|desglose|breakdown)\b/i.test(raw)) {
+            args.push('-full');
+        }
+
+        return args.length > 0 ? args : null;
+    },
+
     // 20. Opciones de Mapper
     mapper_options: (answers, entities) => {
         const args = [];
@@ -641,6 +670,12 @@ const COMMAND_DEFINITIONS = {
         intent: "Consultar torneos de osu! activos, próximos o información de torneos (torneos, torneo, torneos activos, torneos de osu)",
         category: "osu",
         flags: ['torneo_options']
+    },
+    matchcost: {
+        intent: "Calcular el match cost o rendimiento de los jugadores en una sala multijugador de osu! (matchcost, mc, match cost, rendimiento de sala, mp link, costo de partida)",
+        category: "osu",
+        aliases: ['mc', 'matchcosts'],
+        flags: ['matchcost_options']
     },
     mapper: {
         intent: "Consultar creadores de mapas, estadísticas de mapper, perfil de mapper, o ranking/top/lista nacional o global de mappers de un país o servidor (mapper, mappers, creadores, lista de mappers, top mappers, mappers de un país, beatmap nominators, bn)",

@@ -323,6 +323,11 @@
       "body": "Hace un >c con respecto a los usuarios linkeados en el servidor, mostrando la lista paginada y ordenada por score o pp.",
       "usage": "s.gap : Muestra la lista de scores del server en el último mapa.\ns.gap -p 2 : Muestra la página 2 de la lista de scores.\ns.gap -force : Fuerza a actualizar las puntuaciones desde la API de osu! sin usar la caché.\ns.gap -bypass : Bypassea la restricción del servidor y muestra las puntuaciones de todos los usuarios vinculados al bot (solo OWNER).\ns.gap -server <guild_id> : Muestra las puntuaciones de los usuarios del servidor especificado (solo OWNER).\ns.gap $reply : Hace el s.gap del mapa al que se le hace el reply."
     },
+    "matchcost": {
+      "header": "Match Cost de salas multijugador (fórmula Bathbot)",
+      "body": "Calcula el rendimiento (match cost) de cada jugador en una sala multijugador de osu!, con soporte para TeamVS, 1v1, HeadToHead, warmups, multiplicador EZ y vista detallada.",
+      "usage": "s.mc <url|id> : Calcula el matchcost de una sala multijugador.\ns.mc <url|id> 2 : Ignora los primeros 2 mapas (warmups).\ns.mc <url|id> -skip 1 : Ignora el último mapa.\ns.mc <url|id> -ez 1.5 : Aplica un multiplicador de 1.5x a las jugadas con EZ.\ns.mc <url|id> -full : Muestra el desglose completo de la fórmula."
+    },
     "top": {
       "header": "Obtén el top 200 de jugadas de PP",
       "body": "Muestra una lista paginada de las mejores jugadas (top) de un jugador de osu! con filtrado avanzado.",
@@ -2712,5 +2717,28 @@
       "remove": "Quita un usuario de osu! del seguimiento en este servidor",
       "list": "Muestra la lista de usuarios seguidos en este servidor"
     }
+  },
+  "matchcost": {
+    "missing_match": "❌ Debes indicar una URL o un ID de sala multijugador de osu! (ej: `s.mc https://osu.ppy.sh/community/matches/122289295`).",
+    "invalid_match": "❌ No se pudo leer el ID de la sala. Asegúrate de usar un enlace válido de multiplayer o un ID numérico.",
+    "not_found": "❌ No se encontró ninguna sala multijugador con ID `{matchId}`.",
+    "private_match": "❌ No puedo acceder a esta sala porque está configurada como privada.",
+    "api_error": "❌ Ocurrió un error al consultar la API de osu! para esta sala. Inténtalo de nuevo más tarde.",
+    "no_games_one": "Aún no hay mapas jugados más allá del warmup ignorado.",
+    "no_games_many": "Aún no hay mapas jugados más allá de los {warmups} warmups ignorados.",
+    "ignoring_warmup_one": "Ignorando el primer mapa como warmup",
+    "ignoring_warmup_many": "Ignorando los primeros {count} mapas como warmups",
+    "ignoring_last_one": "Ignorando el último mapa",
+    "ignoring_last_many": "Ignorando los últimos {count} mapas",
+    "ez_mult_info": "Multiplicador EZ: {mult}x",
+    "final_score": "Marcador final",
+    "current_score": "Marcador actual",
+    "blue_team": "Equipo Azul",
+    "red_team": "Equipo Rojo",
+    "full_footer": "matchcost = (rendimiento * participación * mods) + tiebreaker | puntaje promedio",
+    "page_footer": "Página {current}/{total}",
+    "btn_full": "Ver desglose",
+    "btn_compact": "Vista compacta",
+    "too_many_players": "Demasiados jugadores, no se pueden mostrar los valores :("
   }
 }
