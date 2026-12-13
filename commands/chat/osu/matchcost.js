@@ -1,4 +1,10 @@
-const { parseMatchId, fetchMatch, calculateMatchCosts } = require('../../../models/OsuMatchModel.js');
+const {
+    parseMatchTarget,
+    fetchMatch,
+    fetchDroidMatch,
+    resolveDroidMvpAvatar,
+    calculateMatchCosts
+} = require('../../../models/OsuMatchModel.js');
 const {
     doMatchCostEmbed,
     buildMatchCostContent,
@@ -20,11 +26,20 @@ function parseMatchCostArgs(args) {
     let skipLast = 0;
     let ezMult = 1.0;
     let display = 'compact';
+    let forceServer = null;
 
     for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i];
         const lower = token.toLowerCase();
 
+        if (lower === '-droid' || lower === '-od') {
+            forceServer = 'droid';
+            continue;
+        }
+        if (lower === '-bancho') {
+            forceServer = 'bancho';
+            continue;
+        }
         if (lower === '-full' || lower === '-f' || lower === '-d') {
             display = 'full';
             continue;
@@ -62,26 +77,27 @@ function parseMatchCostArgs(args) {
         warmups: warmups ?? 0,
         skipLast,
         ezMult,
-        display
+        display,
+        forceServer
     };
 }
 
 /**
- * Intenta extraer un ID de sala del mensaje al que se respondió si no se pasó en argumentos.
+ * Intenta extraer el objetivo (ID y servidor) de una sala del mensaje respondido.
  */
-async function extractMatchIdFromReply(message) {
+async function extractMatchTargetFromReply(message, forceServer = null) {
     if (!message?.reference?.messageId || !message?.channel?.messages?.fetch) return null;
     try {
         const refMsg = await message.channel.messages.fetch(message.reference.messageId);
         if (!refMsg) return null;
 
-        const fromContent = parseMatchId(refMsg.content);
+        const fromContent = parseMatchTarget(refMsg.content, forceServer);
         if (fromContent) return fromContent;
 
         for (const embed of refMsg.embeds || []) {
-            const fromUrl = parseMatchId(embed.url);
+            const fromUrl = parseMatchTarget(embed.url, forceServer);
             if (fromUrl) return fromUrl;
-            const fromDesc = parseMatchId(embed.description);
+            const fromDesc = parseMatchTarget(embed.description, forceServer);
             if (fromDesc) return fromDesc;
         }
     } catch {
@@ -95,13 +111,13 @@ async function run(messages, args) {
     const locale = message.locale || 'es';
 
     const parsed = parseMatchCostArgs(args);
-    let matchId = parseMatchId(parsed.matchInput);
+    let target = parseMatchTarget(parsed.matchInput, parsed.forceServer);
 
-    if (!matchId && !parsed.matchInput) {
-        matchId = await extractMatchIdFromReply(message);
+    if (!target && !parsed.matchInput) {
+        target = await extractMatchTargetFromReply(message, parsed.forceServer);
     }
 
-    if (!matchId) {
+    if (!target) {
         const msgKey = parsed.matchInput ? 'matchcost.invalid_match' : 'matchcost.missing_match';
         const errorText = t(locale, msgKey);
         if (reply && typeof reply.reply === 'function') {
@@ -114,11 +130,13 @@ async function run(messages, args) {
 
     let matchData;
     try {
-        matchData = await fetchMatch(matchId);
+        matchData = target.source === 'droid'
+            ? await fetchDroidMatch(target.id)
+            : await fetchMatch(target.id);
     } catch (err) {
         let errorText;
         if (err.code === 'MATCH_NOT_FOUND') {
-            errorText = t(locale, 'matchcost.not_found', { matchId });
+            errorText = t(locale, 'matchcost.not_found', { matchId: target.id });
         } else if (err.code === 'MATCH_PRIVATE') {
             errorText = t(locale, 'matchcost.private_match');
         } else {
@@ -139,6 +157,10 @@ async function run(messages, args) {
         skipLast: parsed.skipLast,
         ezMult: parsed.ezMult
     });
+
+    if (result.source === 'droid') {
+        await resolveDroidMvpAvatar(result);
+    }
 
     let currentDisplay = parsed.display;
     let currentPage = 0;
@@ -211,7 +233,7 @@ run.alias = {
     'matchcosts': { args: '' }
 };
 
-run.flags = ['-full', '-compact', '-w', '-warmups', '-skip', '-ez'];
+run.flags = ['-full', '-compact', '-w', '-warmups', '-skip', '-ez', '-droid'];
 
 run.description = {
     header: t('es', 'commands.matchcost.header'),

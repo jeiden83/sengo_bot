@@ -1,8 +1,11 @@
 const axios = require('axios');
 const OsuUserModel = require('./OsuUserModel.js');
+const osuDroidModel = require('./osuDroidModel.js');
 const { osuApiQueue } = require('../utils/OsuApiQueue.js');
 
 const OSU_API_V2_BASE = 'https://osu.ppy.sh/api/v2';
+const DROID_MATCH_API_BASE = 'https://osudroid.kansenindex.dev/api/tournament/getrooms_history';
+const DROID_MATCH_WEB_BASE = 'https://osudroid.kansenindex.dev/spectator/match_history';
 
 // Constantes exactas de la fórmula de matchcost de Bathbot (MaxOhn/Bathbot)
 const FLAT_BONUS = 0.5;
@@ -14,31 +17,49 @@ const MAX_TIEBREAKER_BONUS = 0.5;
 const MAX_PREVIOUS_PAGES = 5;
 
 /**
- * Extrae el ID numérico de una sala multijugador a partir de una URL o ID directo.
- * Acepta:
- * - "122289295"
- * - "https://osu.ppy.sh/community/matches/122289295"
- * - "https://osu.ppy.sh/mp/122289295"
+ * Extrae el ID numérico y origen ('bancho' | 'droid') de una sala multijugador
+ * a partir de una URL de Bancho, una URL de osu!droid (kansenindex.dev) o un ID directo.
  * @param {string} input
- * @returns {number|null}
+ * @param {'bancho'|'droid'|null} [forceServer=null]
+ * @returns {{ id: number, source: 'bancho'|'droid' }|null}
  */
-function parseMatchId(input) {
+function parseMatchTarget(input, forceServer = null) {
     if (input === null || input === undefined) return null;
     const raw = String(input).trim();
     if (!raw) return null;
 
-    if (/^\d+$/.test(raw)) {
-        const id = Number(raw);
-        return Number.isSafeInteger(id) && id > 0 ? id : null;
+    // 1. URL de osu!droid (spectator/match_history?id=280 o api/tournament/getrooms_history?id=280)
+    const droidMatch = raw.match(/(?:https?:\/\/)?osudroid\.kansenindex\.dev\/(?:spectator\/match_history|api\/tournament\/getrooms_history)\?[^\s]*\bid=(\d+)/i);
+    if (droidMatch) {
+        const id = Number(droidMatch[1]);
+        return Number.isSafeInteger(id) && id > 0 ? { id, source: 'droid' } : null;
     }
 
-    const urlMatch = raw.match(/(?:https?:\/\/)?(?:osu|old)\.ppy\.sh\/(?:community\/matches|mp)\/(\d+)/i);
-    if (urlMatch) {
-        const id = Number(urlMatch[1]);
-        return Number.isSafeInteger(id) && id > 0 ? id : null;
+    // 2. URL de osu! Bancho
+    const banchoMatch = raw.match(/(?:https?:\/\/)?(?:osu|old)\.ppy\.sh\/(?:community\/matches|mp)\/(\d+)/i);
+    if (banchoMatch) {
+        const id = Number(banchoMatch[1]);
+        return Number.isSafeInteger(id) && id > 0 ? { id, source: 'bancho' } : null;
+    }
+
+    // 3. ID numérico directo
+    if (/^\d+$/.test(raw)) {
+        const id = Number(raw);
+        if (Number.isSafeInteger(id) && id > 0) {
+            return { id, source: forceServer === 'droid' ? 'droid' : 'bancho' };
+        }
     }
 
     return null;
+}
+
+/**
+ * Extrae únicamente el ID numérico de una sala multijugador (compatible con Bancho y osu!droid).
+ * @param {string} input
+ * @returns {number|null}
+ */
+function parseMatchId(input) {
+    return parseMatchTarget(input)?.id ?? null;
 }
 
 /**
@@ -178,8 +199,138 @@ async function fetchMatch(matchId) {
     return {
         match: data.match,
         events,
-        users: usersMap
+        users: usersMap,
+        source: 'bancho',
+        matchUrl: `https://osu.ppy.sh/community/matches/${data.match?.id ?? matchId}`
     };
+}
+
+/**
+ * Normaliza los enums de osu!droid (`TeamMode` y `Team`), soportando tanto strings
+ * como valores numéricos heredados de migraciones antiguas.
+ */
+function normalizeDroidTeamMode(value) {
+    const str = String(value ?? '').toLowerCase();
+    return (str === 'teamvs' || str === '1') ? 'team-vs' : 'head-to-head';
+}
+
+function normalizeDroidTeam(value) {
+    if (value === null || value === undefined) return 'none';
+    const str = String(value).toLowerCase();
+    if (str === 'red' || str === '0') return 'red';
+    if (str === 'blue' || str === '1') return 'blue';
+    return 'none';
+}
+
+/**
+ * Obtiene el historial de una sala multijugador de osu!droid (osudroid.kansenindex.dev)
+ * y lo normaliza al formato estándar de `calculateMatchCosts`.
+ * @param {number} matchId
+ */
+async function fetchDroidMatch(matchId) {
+    let data;
+    try {
+        const response = await axios.get(DROID_MATCH_API_BASE, {
+            params: { id: matchId },
+            headers: {
+                'User-Agent': 'SengoBot/2.9 (+https://github.com/jeiden83/sengo_bot)',
+                Accept: 'application/json'
+            },
+            timeout: 15000
+        });
+        data = response.data;
+    } catch (error) {
+        if (error?.response?.status === 404) {
+            const err = new Error(`No se encontró ninguna sala de osu!droid con ID ${matchId}.`);
+            err.code = 'MATCH_NOT_FOUND';
+            throw err;
+        }
+        error.code = error.code || 'OSU_API_ERROR';
+        throw error;
+    }
+
+    if (!data || Array.isArray(data) || !Array.isArray(data.sessions)) {
+        const err = new Error(`No se encontró ninguna sala de osu!droid con ID ${matchId}.`);
+        err.code = 'MATCH_NOT_FOUND';
+        throw err;
+    }
+
+    const usersMap = new Map();
+    const events = data.sessions.map(session => {
+        const scores = (session.scores || []).map(s => {
+            const uid = s.userId;
+            if (!usersMap.has(uid)) {
+                usersMap.set(uid, {
+                    id: uid,
+                    username: s.userName || `<user ${uid}>`,
+                    avatar_url: ''
+                });
+            }
+
+            return {
+                user_id: uid,
+                score: Number(s.score) || 0,
+                mods: Array.isArray(s.playMod) ? s.playMod : [],
+                match: {
+                    team: normalizeDroidTeam(s.team)
+                }
+            };
+        });
+
+        return {
+            game: {
+                id: session.id,
+                end_time: session.startTime || '1970-01-01T00:00:00Z',
+                team_type: normalizeDroidTeamMode(session.teamMode),
+                scores
+            }
+        };
+    });
+
+    const lastSession = data.sessions[data.sessions.length - 1];
+    const roomId = data.id ?? matchId;
+
+    return {
+        match: {
+            id: roomId,
+            name: data.name || `Room #${roomId}`,
+            end_time: lastSession?.startTime || null
+        },
+        events,
+        users: usersMap,
+        source: 'droid',
+        matchUrl: `${DROID_MATCH_WEB_BASE}?id=${roomId}`
+    };
+}
+
+/**
+ * Intenta resolver el avatar del MVP de una sala de osu!droid consultando su perfil en osudroid.moe.
+ */
+async function resolveDroidMvpAvatar(result) {
+    if (!result || result.source !== 'droid' || result.type === 'NoGames') return result;
+
+    let topPlayer = null;
+    if (result.type === 'TeamVS') {
+        const candidates = [result.red.players[0], result.blue.players[0]].filter(Boolean);
+        candidates.sort((a, b) => b.matchCost - a.matchCost);
+        topPlayer = candidates[0] || null;
+    } else if (result.type === 'HeadToHead') {
+        topPlayer = result.players[0] || null;
+    }
+
+    const username = topPlayer ? result.users?.get(topPlayer.userId)?.username : null;
+    if (!username) return result;
+
+    try {
+        const profile = await osuDroidModel.fetchProfileByUsername(username);
+        if (profile?.UserId) {
+            result.mvpAvatarUrl = osuDroidModel.getAvatarUrl(profile.UserId);
+        }
+    } catch {
+        // Fallback silencioso si no se encuentra el perfil en osudroid.moe
+    }
+
+    return result;
 }
 
 /**
@@ -231,9 +382,14 @@ function calculateMatchCosts(matchData, { warmups = 0, skipLast = 0, ezMult = 1.
     const validGames = games.filter(g => g.scores.length > 0);
     const finished = Boolean(matchData.match?.end_time);
 
+    const source = matchData.source || 'bancho';
+    const matchUrl = matchData.matchUrl || `https://osu.ppy.sh/community/matches/${matchData.match?.id}`;
+
     if (validGames.length === 0) {
         return {
             type: 'NoGames',
+            source,
+            matchUrl,
             warmups: safeWarmups,
             skipLast: safeSkipLast,
             ezMult: safeEzMult,
@@ -379,6 +535,8 @@ function calculateMatchCosts(matchData, { warmups = 0, skipLast = 0, ezMult = 1.
 
         return {
             type: 'TeamVS',
+            source,
+            matchUrl,
             red: { players: redPlayers, winCount: teamsWinCount.red },
             blue: { players: bluePlayers, winCount: teamsWinCount.blue },
             mvpAvatarUrl,
@@ -413,6 +571,8 @@ function calculateMatchCosts(matchData, { warmups = 0, skipLast = 0, ezMult = 1.
 
         return {
             type: 'TeamVS',
+            source,
+            matchUrl,
             red: { players: [redPlayer], winCount: redWins },
             blue: { players: [bluePlayer], winCount: blueWins },
             mvpAvatarUrl,
@@ -430,6 +590,8 @@ function calculateMatchCosts(matchData, { warmups = 0, skipLast = 0, ezMult = 1.
 
     return {
         type: 'HeadToHead',
+        source,
+        matchUrl,
         players,
         mvpAvatarUrl,
         warmups: safeWarmups,
@@ -443,8 +605,11 @@ function calculateMatchCosts(matchData, { warmups = 0, skipLast = 0, ezMult = 1.
 }
 
 module.exports = {
+    parseMatchTarget,
     parseMatchId,
     fetchMatch,
+    fetchDroidMatch,
+    resolveDroidMvpAvatar,
     calculateMatchCosts,
     CONSTANTS: {
         FLAT_BONUS,
