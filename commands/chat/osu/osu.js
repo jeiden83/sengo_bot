@@ -125,7 +125,10 @@ async function run(messages, args) {
 
                 let skills = null;
                 try {
-                    skills = SkillsModel.analyzeSkills(topScores, true, targetMode);
+                    skills = await SkillsModel.analyzeSkillsBreakdown(topScores, targetMode, {
+                        userId,
+                        server: targetServer
+                    });
                     loadingDetails.skills = `✅ Evaluado (${skills.skillKeys?.length || 4} skills)`;
                 } catch {
                     loadingDetails.skills = '⚠️ No disponible';
