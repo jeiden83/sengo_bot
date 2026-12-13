@@ -109,7 +109,7 @@ async function run(messages, args) {
         } else {
             await message.channel.send({ content: errorText });
         }
-        return true;
+        return;
     }
 
     let matchData;
@@ -131,7 +131,7 @@ async function run(messages, args) {
         } else {
             await message.channel.send({ content: errorText });
         }
-        return true;
+        return;
     }
 
     const result = calculateMatchCosts(matchData, {
@@ -158,7 +158,7 @@ async function run(messages, args) {
         : await message.channel.send(payload);
 
     if (!sentMessage || components.length === 0 || typeof sentMessage.createMessageComponentCollector !== 'function') {
-        return true;
+        return;
     }
 
     const totalPages = result.type === 'HeadToHead'
@@ -203,7 +203,7 @@ async function run(messages, args) {
         }
     });
 
-    return true;
+    return;
 }
 
 run.alias = {
