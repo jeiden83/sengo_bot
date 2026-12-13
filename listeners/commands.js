@@ -113,7 +113,7 @@ function injectLatencyToEmbeds(options, timeOrText, isDirectText = false) {
 
     const getCleanFooterText = (originalText) => {
         if (!originalText) return latencyText;
-        const cleanText = originalText.replace(/\s*•?\s*Latencia:\s*\d+ms/gi, '').trim();
+        const cleanText = originalText.replace(/\s*•?\s*(?:Latencia|Latency):\s*\d+ms/gi, '').trim();
         return cleanText ? `${cleanText} • ${latencyText}` : latencyText;
     };
 
@@ -310,10 +310,13 @@ async function chat_command_listener(chat_commands, client, config, res) {
         // Crear proxy basado en prototipo para message.channel para evitar mutar el canal global compartido
         const originalChannel = message.channel;
         const customChannel = Object.create(originalChannel);
+        const formatMsgLatency = () => {
+            const duration = Date.now() - startTime;
+            return message.locale === 'en' ? `Latency: ${duration}ms` : `Latencia: ${duration}ms`;
+        };
         customChannel.send = async (options) => {
             if (!cachedLatencyText) {
-                const duration = Date.now() - startTime;
-                cachedLatencyText = `Latencia: ${duration}ms`;
+                cachedLatencyText = formatMsgLatency();
             }
             const result = await originalSend.call(originalChannel, injectLatencyToEmbeds(options, cachedLatencyText, true));
             if (result && result.id) {
@@ -330,8 +333,7 @@ async function chat_command_listener(chat_commands, client, config, res) {
         // Envolver message.reply (es seguro mutarlo directamente porque message es una instancia única por comando)
         message.reply = async (options) => {
             if (!cachedLatencyText) {
-                const duration = Date.now() - startTime;
-                cachedLatencyText = `Latencia: ${duration}ms`;
+                cachedLatencyText = formatMsgLatency();
             }
             const result = await originalReply.call(message, injectLatencyToEmbeds(options, cachedLatencyText, true));
             if (result && result.id) {
@@ -349,8 +351,7 @@ async function chat_command_listener(chat_commands, client, config, res) {
                     message_reply = Object.create(fetchedReply);
                     message_reply.reply = async (options) => {
                         if (!cachedLatencyText) {
-                            const duration = Date.now() - startTime;
-                            cachedLatencyText = `Latencia: ${duration}ms`;
+                            cachedLatencyText = formatMsgLatency();
                         }
                         const result = await fetchedReply.reply(injectLatencyToEmbeds(options, cachedLatencyText, true));
                         if (result && result.id) {
@@ -502,13 +503,16 @@ async function slash_command_listener(chat_commands, slash_commands, client, res
 
         let commandSentResponse = false;
 
+        const formatInteractionLatency = () => {
+            const duration = Date.now() - startTime;
+            return resolvedLocale === 'en' ? `Latency: ${duration}ms` : `Latencia: ${duration}ms`;
+        };
         // Wrap interaction.reply
         const originalIReply = interaction.reply.bind(interaction);
         interaction.reply = async (options) => {
             commandSentResponse = true;
             if (!cachedLatencyText) {
-                const duration = Date.now() - startTime;
-                cachedLatencyText = `Latencia: ${duration}ms`;
+                cachedLatencyText = formatInteractionLatency();
             }
             const result = await originalIReply(injectLatencyToEmbeds(options, cachedLatencyText, true));
             try {
@@ -525,8 +529,7 @@ async function slash_command_listener(chat_commands, slash_commands, client, res
         interaction.editReply = async (options) => {
             commandSentResponse = true;
             if (!cachedLatencyText) {
-                const duration = Date.now() - startTime;
-                cachedLatencyText = `Latencia: ${duration}ms`;
+                cachedLatencyText = formatInteractionLatency();
             }
             const result = await originalIEditReply(injectLatencyToEmbeds(options, cachedLatencyText, true));
             if (result && result.id) {
@@ -540,8 +543,7 @@ async function slash_command_listener(chat_commands, slash_commands, client, res
         interaction.followUp = async (options) => {
             commandSentResponse = true;
             if (!cachedLatencyText) {
-                const duration = Date.now() - startTime;
-                cachedLatencyText = `Latencia: ${duration}ms`;
+                cachedLatencyText = formatInteractionLatency();
             }
             const result = await originalIFollowUp(injectLatencyToEmbeds(options, cachedLatencyText, true));
             if (result && result.id) {

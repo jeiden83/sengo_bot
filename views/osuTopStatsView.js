@@ -294,20 +294,35 @@ function doOsuSengoInsightsEmbed(message, osuUser, insights, mode = 'osu', local
 
     const summaryLines = [];
     const snipes = insights.snipes;
+    const country = insights.national?.country || 'VE';
     if (snipes && snipes.count > 0) {
-        summaryLines.push(`🏆 **Snipes:** ${snipes.count} #1s (${insights.national?.country || 'VE'}) • Mod: ${snipes.dominantMod || 'NM'}`);
+        summaryLines.push(t(locale, 'topstats.summary_snipes', {
+            count: snipes.count,
+            country,
+            mod: snipes.dominantMod || 'NM'
+        }) || `🏆 **Snipes:** ${snipes.count} #1s (${country}) • Mod: ${snipes.dominantMod || 'NM'}`);
     } else {
-        summaryLines.push(`🏆 **Snipes:** 0 #1s registrados (${insights.national?.country || 'VE'})`);
+        summaryLines.push(t(locale, 'topstats.summary_snipes_empty', {
+            country
+        }) || `🏆 **Snipes:** 0 #1s (${country})`);
     }
 
     const aff = insights.affinity || {};
     const mods = aff.mods || {};
-    summaryLines.push(`👥 **Afinidad:** NM ${mods.NM || 0}% • DT ${mods.DT || 0}% • HD ${mods.HD || 0}% • HR ${mods.HR || 0}%`);
+    summaryLines.push(t(locale, 'topstats.summary_affinity', {
+        nm: mods.NM || 0,
+        dt: mods.DT || 0,
+        hd: mods.HD || 0,
+        hr: mods.HR || 0
+    }) || `👥 **Mods:** NM ${mods.NM || 0}% • DT ${mods.DT || 0}% • HD ${mods.HD || 0}% • HR ${mods.HR || 0}%`);
 
     if (aff.topTwin) {
-        summaryLines.push(`🧬 **Gemelo:** **${aff.topTwin.username}** (${aff.topTwin.similarity}% afinidad)`);
+        summaryLines.push(t(locale, 'topstats.summary_twin', {
+            username: aff.topTwin.username,
+            similarity: aff.topTwin.similarity
+        }) || `🧬 **Gemelo:** **${aff.topTwin.username}** (${aff.topTwin.similarity}%)`);
     } else {
-        summaryLines.push(`🧬 **Gemelo:** Sin gemelo registrado aún`);
+        summaryLines.push(t(locale, 'topstats.summary_twin_empty') || `🧬 **Gemelo:** Ninguno`);
     }
 
     const description = `${descriptionTitle}\n\`\`\`text\n${asciiTable}\n\`\`\`\n${summaryLines.join('\n')}`;

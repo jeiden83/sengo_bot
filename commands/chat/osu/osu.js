@@ -129,19 +129,19 @@ async function run(messages, args) {
                         userId,
                         server: targetServer
                     });
-                    loadingDetails.skills = `✅ Evaluado (${skills.skillKeys?.length || 4} skills)`;
+                    loadingDetails.skills = t(locale, 'topstats.status_done') || '✅ Listo';
                 } catch {
-                    loadingDetails.skills = '⚠️ No disponible';
+                    loadingDetails.skills = t(locale, 'topstats.status_unavailable') || '⚠️ No disponible';
                 }
 
                 const [nationalTops, twins] = await Promise.all([
                     OsuScoreModel.getUserNationalTops(userId, modeInt, countryCode, false, count => {
-                        loadingDetails.snipes = `🔄 (${count} cargados...)`;
+                        loadingDetails.snipes = `🔄 (${count}...)`;
                     }).then(res => {
                         loadingDetails.snipes = `✅ (${res ? res.length : 0} #1s)`;
                         return res || [];
                     }).catch(() => {
-                        loadingDetails.snipes = '⚠️ Sin conexión a DB';
+                        loadingDetails.snipes = t(locale, 'topstats.status_no_db') || '⚠️ Sin conexión';
                         return [];
                     }),
                     (async () => {
@@ -153,10 +153,10 @@ async function run(messages, args) {
                                 limit: 1,
                                 targetSkills: skills
                             });
-                            loadingDetails.twins = found && found.length > 0 ? `✅ @${found[0].username}` : '✅ Completado';
+                            loadingDetails.twins = found && found.length > 0 ? `✅ @${found[0].username}` : (t(locale, 'topstats.status_done') || '✅ Listo');
                             return found || [];
                         } catch {
-                            loadingDetails.twins = '⚠️ No disponible';
+                            loadingDetails.twins = t(locale, 'topstats.status_unavailable') || '⚠️ No disponible';
                             return [];
                         }
                     })()

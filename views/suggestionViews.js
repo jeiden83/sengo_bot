@@ -18,7 +18,7 @@ function doSuggestionReportEmbed(reporter, guild, channel, timestamp, title, bod
          .setColor(0x2ECC71) // Verde para sugerencias
          .setTimestamp(timestamp)
          .setFooter({
-             text: "Sengo Suggestion Box",
+             text: "Buzón de Sugerencias de Sengo",
              iconURL: "https://jeiden.s-ul.eu/3ssHl9Gd"
          });
 
