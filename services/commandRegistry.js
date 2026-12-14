@@ -645,7 +645,7 @@ const COMMAND_DEFINITIONS = {
         intent: "Recomendar beatmaps para jugar o farmear pp (recommend, rec, recomiéndame mapas, mapas para farmear, qué juego, farm maps, sugerir mapas, mapas para ganar pp, sugerencias de beatmaps)",
         category: "osu",
         aliases: ['rec'],
-        flags: ['gamemode', 'recommend_style', 'mods', 'target_user', 'target_mention']
+        flags: ['gamemode', 'server', 'recommend_style', 'mods', 'target_user', 'target_mention']
     },
     snipes: {
         intent: "Ver snipes, primer lugar (#1s), némesis o historial de snipes robados/perdidos (snipes, #1, primeros lugares, números uno, top 1s, mis #1s, tops robados, némesis, rivales, quién me robó tops)",
