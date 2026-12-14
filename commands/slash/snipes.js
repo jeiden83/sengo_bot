@@ -1,13 +1,12 @@
 const { SlashCommandBuilder } = require("discord.js");
 const snipesChatCommand = require("../chat/osu/snipes.js");
-const { addUsuarioOption, addModoOption, addServidorOption, parseOsuSlashArgs } = require("../utils/slashUtils.js");
+const { addUsuarioOption, addModoOption, parseOsuSlashArgs } = require("../utils/slashUtils.js");
 
 const data = new SlashCommandBuilder()
     .setName("snipes")
     .setDescription("Muestra estadísticas de tops nacionales (#1) en osu!std de un usuario")
     .addStringOption(addUsuarioOption)
     .addStringOption(addModoOption)
-    .addStringOption(addServidorOption)
     .addStringOption(option =>
         option.setName("view")
             .setDescription("Vista a mostrar (detallado, némesis, top jugadas o ranking nacional)")
@@ -29,6 +28,13 @@ const data = new SlashCommandBuilder()
             .setDescription("Código de país de 2 letras (ej: MX, VE, CL)")
             .setRequired(false)
     );
+
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
 
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);

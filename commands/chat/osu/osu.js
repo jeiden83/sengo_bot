@@ -134,32 +134,43 @@ async function run(messages, args) {
                     loadingDetails.skills = t(locale, 'topstats.status_unavailable') || '⚠️ No disponible';
                 }
 
+                const isDroidServer = targetServer === 'droid';
                 const [nationalTops, twins] = await Promise.all([
-                    OsuScoreModel.getUserNationalTops(userId, modeInt, countryCode, false, count => {
-                        loadingDetails.snipes = `🔄 (${count}...)`;
-                    }).then(res => {
-                        loadingDetails.snipes = `✅ (${res ? res.length : 0} #1s)`;
-                        return res || [];
-                    }).catch(() => {
-                        loadingDetails.snipes = t(locale, 'topstats.status_no_db') || '⚠️ Sin conexión';
-                        return [];
-                    }),
-                    (async () => {
-                        try {
-                            const modStats = TwinModel.calculatePpWeightedModStats(topScores);
-                            const found = await TwinModel.findTwins(osu_userdata.fn_response, modStats, {
-                                gamemode: targetMode,
-                                country: countryCode,
-                                limit: 1,
-                                targetSkills: skills
-                            });
-                            loadingDetails.twins = found && found.length > 0 ? `✅ @${found[0].username}` : (t(locale, 'topstats.status_done') || '✅ Listo');
-                            return found || [];
-                        } catch {
-                            loadingDetails.twins = t(locale, 'topstats.status_unavailable') || '⚠️ No disponible';
+                    isDroidServer
+                        ? Promise.resolve([]).then(() => {
+                            loadingDetails.snipes = t(locale, 'topstats.status_unavailable') || '⚠️ No disponible en osu!droid';
                             return [];
-                        }
-                    })()
+                        })
+                        : OsuScoreModel.getUserNationalTops(userId, modeInt, countryCode, false, count => {
+                            loadingDetails.snipes = `🔄 (${count}...)`;
+                        }).then(res => {
+                            loadingDetails.snipes = `✅ (${res ? res.length : 0} #1s)`;
+                            return res || [];
+                        }).catch(() => {
+                            loadingDetails.snipes = t(locale, 'topstats.status_no_db') || '⚠️ Sin conexión';
+                            return [];
+                        }),
+                    isDroidServer
+                        ? Promise.resolve([]).then(() => {
+                            loadingDetails.twins = t(locale, 'topstats.status_unavailable') || '⚠️ No disponible en osu!droid';
+                            return [];
+                        })
+                        : (async () => {
+                            try {
+                                const modStats = TwinModel.calculatePpWeightedModStats(topScores);
+                                const found = await TwinModel.findTwins(osu_userdata.fn_response, modStats, {
+                                    gamemode: targetMode,
+                                    country: countryCode,
+                                    limit: 1,
+                                    targetSkills: skills
+                                });
+                                loadingDetails.twins = found && found.length > 0 ? `✅ @${found[0].username}` : (t(locale, 'topstats.status_done') || '✅ Listo');
+                                return found || [];
+                            } catch {
+                                loadingDetails.twins = t(locale, 'topstats.status_unavailable') || '⚠️ No disponible';
+                                return [];
+                            }
+                        })()
                 ]);
 
                 sengoInsights = TopStatsModel.calculateSengoInsights({

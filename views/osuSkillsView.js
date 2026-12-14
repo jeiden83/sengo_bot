@@ -156,6 +156,7 @@ function doOsuSkillsRankingEmbed({
     serverName = null,
     serverIcon = null,
     gamemode = "osu",
+    server = "bancho",
     skill = "aim",
     message,
     locale = "es"
@@ -167,7 +168,7 @@ function doOsuSkillsRankingEmbed({
         fruits: "osu!catch",
         mania: "osu!mania"
     };
-    const modeDisplayName = MODE_NAMES[gamemode] || "osu!";
+    const modeDisplayName = server === "droid" ? "osu!droid" : (MODE_NAMES[gamemode] || "osu!");
     const skillUpper = (skill || "aim").toUpperCase();
 
     let title;
@@ -213,7 +214,12 @@ function doOsuSkillsRankingEmbed({
 
     const lines = players.map((p, index) => {
         const rankNum = startIndex + index + 1;
-        const userUrl = `https://osu.ppy.sh/users/${p.osu_id}`;
+        const rawOsuId = String(p.osu_id || "");
+        const isDroidPlayer = server === "droid" || rawOsuId.startsWith("droid_");
+        const cleanId = rawOsuId.replace(/^droid_/, "");
+        const userUrl = isDroidPlayer
+            ? `https://osudroid.moe/profile.php?uid=${cleanId}`
+            : `https://osu.ppy.sh/users/${cleanId}`;
         const skillVal = formatDecimal(p[skill] ?? 0, locale, 2);
         const ppFormatted = formatNumber(Math.round(p.pp || 0), locale);
 

@@ -137,6 +137,18 @@ async function run(messages, args) {
         isNational = true;
     }
 
+    // Detectar servidor explícito antes de los flujos de ranking (-droid, -gatari, etc.)
+    let explicitServer = null;
+    for (const arg of safeArgs) {
+        if (typeof arg !== "string") continue;
+        const lower = arg.toLowerCase();
+        if (["-droid", "--droid", "droid", "-osudroid", "--osudroid", "osudroid", "-od", "-odroid"].includes(lower)) explicitServer = "droid";
+        else if (["-gatari", "--gatari", "gatari"].includes(lower)) explicitServer = "gatari";
+        else if (["-mameosu", "--mameosu", "mameosu", "-mamesosu", "--mamesosu", "mamesosu", "-mosu", "mosu"].includes(lower)) explicitServer = "mameosu";
+        else if (["-bancho", "--bancho", "bancho"].includes(lower)) explicitServer = "bancho";
+    }
+    const isDroidRanking = explicitServer === "droid";
+
     // 🏠 Flujo de Ranking de Servidor de Habilidades (jugadores vinculados en el Discord actual o especificado)
     if (isServer) {
         let targetGuild = null;
@@ -192,13 +204,15 @@ async function run(messages, args) {
         }
 
         let targetMode = "osu";
-        for (const arg of safeArgs) {
-            if (typeof arg !== "string") continue;
-            const lower = arg.toLowerCase();
-            if (["-t", "-taiko", "--taiko", "taiko"].includes(lower)) targetMode = "taiko";
-            else if (["-c", "-catch", "--catch", "catch", "-ctb", "--ctb", "ctb", "-fruits", "--fruits", "fruits"].includes(lower)) targetMode = "fruits";
-            else if (["-mania", "--mania", "mania"].includes(lower) || lower === "-m") targetMode = "mania";
-            else if (["-std", "--std", "std", "-osu", "--osu", "osu"].includes(lower)) targetMode = "osu";
+        if (!isDroidRanking) {
+            for (const arg of safeArgs) {
+                if (typeof arg !== "string") continue;
+                const lower = arg.toLowerCase();
+                if (["-t", "-taiko", "--taiko", "taiko"].includes(lower)) targetMode = "taiko";
+                else if (["-c", "-catch", "--catch", "catch", "-ctb", "--ctb", "ctb", "-fruits", "--fruits", "fruits"].includes(lower)) targetMode = "fruits";
+                else if (["-mania", "--mania", "mania"].includes(lower) || lower === "-m") targetMode = "mania";
+                else if (["-std", "--std", "std", "-osu", "--osu", "osu"].includes(lower)) targetMode = "osu";
+            }
         }
 
         if (logger) logger.process(`Consultando miembros vinculados en ${serverName}...`);
@@ -213,40 +227,67 @@ async function run(messages, args) {
             return message.channel?.send ? await message.channel.send(err) : err;
         }
 
-        const linkedUsers = await OsuUserModel.getLinkedUsers({ guildId: effectiveGuildId, guild: targetGuild });
-        let osuIds = (linkedUsers || []).map(u => String(u.osu_id)).filter(Boolean);
+        let osuIds = [];
+        if (isDroidRanking) {
+            const osuDroidModel = require("../../../models/osuDroidModel.js");
+            const linkedDroid = await osuDroidModel.getLinkedDroidUsers(effectiveGuildId);
+            osuIds = linkedDroid.map(u => `droid_${u.droid_uid}`);
 
-        // Si el bot está en el servidor, enriquecer con miembros en caché de Discord
-        if (targetGuild) {
-            let membersCache = targetGuild.members?.cache;
-            if (typeof targetGuild.members?.fetch === "function") {
-                try {
-                    membersCache = await targetGuild.members.fetch();
-                } catch {
-                    membersCache = targetGuild.members?.cache;
+            if (targetGuild) {
+                let membersCache = targetGuild.members?.cache;
+                if (typeof targetGuild.members?.fetch === "function") {
+                    try {
+                        membersCache = await targetGuild.members.fetch();
+                    } catch {
+                        membersCache = targetGuild.members?.cache;
+                    }
                 }
-            }
-
-            if (membersCache) {
-                const linkedMap = await OsuUserModel.getLinkedUsersMap();
-                for (const [osuId, info] of linkedMap.entries()) {
-                    if (info.discord_id && membersCache.has(info.discord_id)) {
-                        if (!osuIds.includes(osuId)) {
-                            osuIds.push(osuId);
+                if (membersCache) {
+                    const allDroid = await osuDroidModel.getLinkedDroidUsers(null);
+                    for (const u of allDroid) {
+                        if (u.discord_id && membersCache.has(u.discord_id)) {
+                            const prefixed = `droid_${u.droid_uid}`;
+                            if (!osuIds.includes(prefixed)) osuIds.push(prefixed);
                         }
                     }
                 }
             }
+        } else {
+            const linkedUsers = await OsuUserModel.getLinkedUsers({ guildId: effectiveGuildId, guild: targetGuild });
+            osuIds = (linkedUsers || []).map(u => String(u.osu_id)).filter(Boolean);
 
-            // Si el autor del comando está en este servidor y vinculado, asegurarse de que esté incluido
-            try {
-                if (membersCache && message.author?.id && membersCache.has(message.author.id)) {
-                    const authorToken = await OsuUserModel.getOAuthTokenRecord(message.author.id);
-                    if (authorToken && authorToken.osu_id && !osuIds.includes(String(authorToken.osu_id))) {
-                        osuIds.push(String(authorToken.osu_id));
+            // Si el bot está en el servidor, enriquecer con miembros en caché de Discord
+            if (targetGuild) {
+                let membersCache = targetGuild.members?.cache;
+                if (typeof targetGuild.members?.fetch === "function") {
+                    try {
+                        membersCache = await targetGuild.members.fetch();
+                    } catch {
+                        membersCache = targetGuild.members?.cache;
                     }
                 }
-            } catch {}
+
+                if (membersCache) {
+                    const linkedMap = await OsuUserModel.getLinkedUsersMap();
+                    for (const [osuId, info] of linkedMap.entries()) {
+                        if (info.discord_id && membersCache.has(info.discord_id)) {
+                            if (!osuIds.includes(osuId)) {
+                                osuIds.push(osuId);
+                            }
+                        }
+                    }
+                }
+
+                // Si el autor del comando está en este servidor y vinculado, asegurarse de que esté incluido
+                try {
+                    if (membersCache && message.author?.id && membersCache.has(message.author.id)) {
+                        const authorToken = await OsuUserModel.getOAuthTokenRecord(message.author.id);
+                        if (authorToken && authorToken.osu_id && !osuIds.includes(String(authorToken.osu_id))) {
+                            osuIds.push(String(authorToken.osu_id));
+                        }
+                    }
+                } catch {}
+            }
         }
 
         // Si no se encontraron usuarios vinculados en el servidor
@@ -277,6 +318,7 @@ async function run(messages, args) {
             serverName: serverName,
             serverIcon: serverIconUrl,
             gamemode: targetMode,
+            server: explicitServer || "bancho",
             skill: skillToQuery,
             message,
             locale
@@ -340,6 +382,7 @@ async function run(messages, args) {
                     serverName: serverName,
                     serverIcon: serverIconUrl,
                     gamemode: targetMode,
+                    server: explicitServer || "bancho",
                     skill: skillToQuery,
                     message,
                     locale
@@ -373,13 +416,15 @@ async function run(messages, args) {
     // 🏆 Flujo de Ranking Nacional de Habilidades (cero llamadas on-the-fly, consulta 100% DB)
     if (isNational) {
         let targetMode = "osu";
-        for (const arg of safeArgs) {
-            if (typeof arg !== "string") continue;
-            const lower = arg.toLowerCase();
-            if (["-t", "-taiko", "--taiko", "taiko"].includes(lower)) targetMode = "taiko";
-            else if (["-c", "-catch", "--catch", "catch", "-ctb", "--ctb", "ctb", "-fruits", "--fruits", "fruits"].includes(lower)) targetMode = "fruits";
-            else if (["-mania", "--mania", "mania"].includes(lower) || lower === "-m") targetMode = "mania";
-            else if (["-std", "--std", "std", "-osu", "--osu", "osu"].includes(lower)) targetMode = "osu";
+        if (!isDroidRanking) {
+            for (const arg of safeArgs) {
+                if (typeof arg !== "string") continue;
+                const lower = arg.toLowerCase();
+                if (["-t", "-taiko", "--taiko", "taiko"].includes(lower)) targetMode = "taiko";
+                else if (["-c", "-catch", "--catch", "catch", "-ctb", "--ctb", "ctb", "-fruits", "--fruits", "fruits"].includes(lower)) targetMode = "fruits";
+                else if (["-mania", "--mania", "mania"].includes(lower) || lower === "-m") targetMode = "mania";
+                else if (["-std", "--std", "std", "-osu", "--osu", "osu"].includes(lower)) targetMode = "osu";
+            }
         }
 
         let countryCode = countryArg;
@@ -404,6 +449,7 @@ async function run(messages, args) {
         const initialData = await getCountrySkillsLeaderboard({
             countryCode,
             gamemode: targetMode,
+            server: explicitServer || "bancho",
             skill: skillToQuery,
             limit: pageSize,
             offset: startIndex
@@ -415,6 +461,7 @@ async function run(messages, args) {
             startIndex,
             countryCode: initialData.countryCode,
             gamemode: targetMode,
+            server: explicitServer || "bancho",
             skill: skillToQuery,
             message,
             locale
@@ -466,6 +513,7 @@ async function run(messages, args) {
                 const pageData = await getCountrySkillsLeaderboard({
                     countryCode,
                     gamemode: targetMode,
+                    server: explicitServer || "bancho",
                     skill: skillToQuery,
                     limit: pageSize,
                     offset: startIndex
@@ -477,6 +525,7 @@ async function run(messages, args) {
                     startIndex,
                     countryCode: pageData.countryCode,
                     gamemode: targetMode,
+                    server: explicitServer || "bancho",
                     skill: skillToQuery,
                     message,
                     locale
@@ -543,17 +592,6 @@ async function run(messages, args) {
         else if (["-c", "-catch", "--catch", "catch", "-ctb", "--ctb", "ctb", "-fruits", "--fruits", "fruits"].includes(lower)) explicitMode = "fruits";
         else if (["-mania", "--mania", "mania"].includes(lower) || lower === "-m") explicitMode = "mania";
         else if (["-std", "--std", "std", "-osu", "--osu", "osu"].includes(lower)) explicitMode = "osu";
-    }
-
-    // Detectar servidor explícito si fue pasado en los argumentos (-droid, droid, -gatari, etc.)
-    let explicitServer = null;
-    for (const arg of safeArgs) {
-        if (typeof arg !== "string") continue;
-        const lower = arg.toLowerCase();
-        if (["-droid", "--droid", "droid", "-osudroid", "--osudroid", "osudroid", "-od", "-odroid"].includes(lower)) explicitServer = "droid";
-        else if (["-gatari", "--gatari", "gatari"].includes(lower)) explicitServer = "gatari";
-        else if (["-mameosu", "--mameosu", "mameosu", "-mamesosu", "--mamesosu", "mamesosu", "-mosu", "mosu"].includes(lower)) explicitServer = "mameosu";
-        else if (["-bancho", "--bancho", "bancho"].includes(lower)) explicitServer = "bancho";
     }
 
     let osuUser = null;

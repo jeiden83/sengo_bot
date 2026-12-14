@@ -98,11 +98,13 @@ async function run(interaction, res, chat_commands) {
         if (guildId) args.push(guildId);
         if (skill) args.push(`-${skill}`);
         if (modo) args.push(`-${modo}`);
+        if (osuServer) args.push(`-${osuServer}`);
     } else if (view === "country" || country) {
         args.push("-nacional");
         if (country) args.push("-pais", country);
         if (skill) args.push(`-${skill}`);
         if (modo) args.push(`-${modo}`);
+        if (osuServer) args.push(`-${osuServer}`);
     } else {
         if (targetUser) args.push(targetUser);
         if (modo) args.push(`-${modo}`);

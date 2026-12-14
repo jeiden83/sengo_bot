@@ -157,7 +157,7 @@ function doOsuLbEmbed(message, scores_chunk, beatmap_metadata, startIndex = 0, t
 
         const isFirst = globalIndex === 1;
         const rank_pos = isFirst ? `**#${globalIndex}**` : `#${globalIndex}`;
-        const global_rank = isFiltered ? ` (🌐 #${score.leaderboardRank})` : "";
+        const global_rank = (isFiltered && score.leaderboardRank) ? ` (🌐 #${score.leaderboardRank})` : "";
 
         const formatted_score = isFirst ? `**${legacy_score}**` : `${legacy_score}`;
         const formatted_accuracy = isFirst ? `**${accuracy}%**` : `${accuracy}%`;

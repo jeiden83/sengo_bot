@@ -59,13 +59,11 @@ async function run(messages, args) {
         }
 
         const osuDroidModel = require("../../../models/osuDroidModel.js");
-        const lbData = await osuDroidModel.fetchLeaderboardByHash(beatmapChecksum, 1);
+        const isDroidServerLb = (parsed_args.friendsFilter === "SELF" && message.guild !== null && message.guild !== undefined);
+        const lbData = await osuDroidModel.fetchLeaderboardByHash(beatmapChecksum, 1).catch(() => null);
         const plays = lbData?.Top50Plays || [];
-        if (plays.length === 0) {
-            return t(locale, 'droid.lb_empty') || '❌ No se encontraron jugadas en osu!droid para este mapa.';
-        }
 
-        const normalizedScores = plays.map((p, idx) => {
+        let normalizedScores = plays.map((p, idx) => {
             const mods = Array.isArray(p.Mods) ? p.Mods.map(m => m.acronym).filter(Boolean) : [];
             const avatarUidMatch = typeof p.AvatarUrl === 'string' ? p.AvatarUrl.match(/\/userid\/(\d+)/i) : null;
             const resolvedUid = p.UserId || p.Uid || (avatarUidMatch ? Number(avatarUidMatch[1]) : null);
@@ -98,6 +96,94 @@ async function run(messages, args) {
                 }
             };
         });
+
+        let droidServerTitle = 'osu!droid';
+        if (isDroidServerLb) {
+            const guildId = message.guild.id;
+            const guildUidSet = new Set();
+            const byGuild = await osuDroidModel.getLinkedDroidUsers(guildId);
+            for (const u of byGuild) guildUidSet.add(String(u.droid_uid));
+
+            try {
+                let membersCache = message.guild.members?.cache;
+                if (typeof message.guild.members?.fetch === 'function') {
+                    membersCache = await message.guild.members.fetch().catch(() => message.guild.members?.cache);
+                }
+                if (membersCache && membersCache.size > 0) {
+                    const allDroid = await osuDroidModel.getLinkedDroidUsers(null);
+                    for (const u of allDroid) {
+                        if (membersCache.has(u.discord_id)) {
+                            guildUidSet.add(String(u.droid_uid));
+                        }
+                    }
+                }
+            } catch {}
+
+            if (guildUidSet.size === 0) {
+                return `❌ No se encontraron miembros con cuenta de \`osu!droid\` vinculada en **${message.guild.name}**.`;
+            }
+
+            const top50ByUid = new Map();
+            for (const s of normalizedScores) {
+                if (s.user?.id) top50ByUid.set(String(s.user.id), s);
+            }
+
+            const serverScores = [];
+            const missingUids = [];
+            for (const uid of guildUidSet) {
+                if (top50ByUid.has(uid)) {
+                    serverScores.push(top50ByUid.get(uid));
+                } else {
+                    missingUids.push(uid);
+                }
+            }
+
+            // ponytail: tope de 12 consultas a /score-search para no saturar el rate limit de osu!droid (20 req/min); upgrade: cola dedicada con caché distribuida
+            const uidsToQuery = missingUids.slice(0, 12);
+            const queriedResults = await Promise.all(
+                uidsToQuery.map(uid => osuDroidModel.searchScore(uid, beatmapChecksum).catch(() => []))
+            );
+            for (const arr of queriedResults) {
+                if (!Array.isArray(arr) || arr.length === 0) continue;
+                const best = arr.reduce((a, b) => ((b.score || 0) > (a.score || 0) ? b : a), arr[0]);
+                const mods = Array.isArray(best.mods) ? best.mods.map(m => (typeof m === 'string' ? m : m?.acronym)).filter(Boolean) : [];
+                serverScores.push({
+                    id: best.id,
+                    total_score: best.score || 0,
+                    legacy_total_score: best.score || 0,
+                    accuracy: best.accuracy || 0,
+                    max_combo: best.combo || 0,
+                    rank: best.mark || 'A',
+                    passed: best.mark !== 'F',
+                    pp: best.pp || 0,
+                    mods: mods,
+                    droid_mods: best.mods,
+                    statistics: {
+                        count_300: best.perfect || 0,
+                        count_100: best.good || 0,
+                        count_50: best.bad || 0,
+                        count_miss: best.miss || 0
+                    },
+                    ended_at: best.date ? new Date(best.date * 1000).toISOString() : null,
+                    leaderboardRank: null,
+                    user: {
+                        id: best.uid,
+                        username: best.username || `UID ${best.uid}`,
+                        country_code: "",
+                        avatar_url: best.uid ? osuDroidModel.getAvatarUrl(best.uid) : null,
+                        server: 'droid'
+                    }
+                });
+            }
+
+            serverScores.sort((a, b) => (b.total_score || 0) - (a.total_score || 0));
+            normalizedScores = serverScores;
+            droidServerTitle = `${message.guild.name} (osu!droid)`;
+        }
+
+        if (normalizedScores.length === 0) {
+            return t(locale, 'droid.lb_empty') || '❌ No se encontraron jugadas en osu!droid para este mapa.';
+        }
 
         let filteredScores = normalizedScores;
         if (parsed_args.modFilter !== null) {
@@ -133,7 +219,7 @@ async function run(messages, args) {
         let startIndex = (page - 1) * 5;
         const chunk = filteredScores.slice(startIndex, startIndex + 5);
 
-        const content = doOsuLbContent(beatmap_metadata, 'osu', null, null, false, locale, 'osu!droid');
+        const content = doOsuLbContent(beatmap_metadata, 'osu', null, null, false, locale, droidServerTitle);
         const embed = doOsuLbEmbed(message, chunk, beatmap_metadata, startIndex, total_plays, page, max_pages, parsed_args, null, locale);
 
         const getLbButtonsRow = (start, total) => {

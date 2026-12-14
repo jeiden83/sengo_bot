@@ -1366,7 +1366,7 @@ async function saveUserSkills({ osuUser, skillsBreakdown, gamemode, discordId = 
  * @param {object} params Filtros de país, modo, habilidad y paginación
  * @returns {Promise<object>} Lista de jugadores y conteo total
  */
-async function getCountrySkillsLeaderboard({ countryCode = "VE", gamemode = "osu", skill = "aim", limit = 10, offset = 0 } = {}) {
+async function getCountrySkillsLeaderboard({ countryCode = "VE", gamemode = "osu", skill = "aim", server = "bancho", limit = 10, offset = 0 } = {}) {
     try {
         const { getSupabaseClient } = require("../db/database.js");
         const supabase = getSupabaseClient();
@@ -1377,15 +1377,22 @@ async function getCountrySkillsLeaderboard({ countryCode = "VE", gamemode = "osu
         const validSkills = ["aim", "speed", "acc", "reading", "stamina", "pp"];
         const normalizedSkill = validSkills.includes(skill?.toLowerCase()) ? skill.toLowerCase() : "aim";
         const normalizedCountry = String(countryCode || "VE").trim().toUpperCase();
-        const normalizedMode = String(gamemode || "osu").trim().toLowerCase();
+        const normalizedMode = server === "droid" ? "osu" : String(gamemode || "osu").trim().toLowerCase();
 
-        const { data, count, error } = await supabase
+        let query = supabase
             .from("user_skills")
             .select("*", { count: "exact" })
             .eq("country_code", normalizedCountry)
             .eq("gamemode", normalizedMode)
-            .gt("pp", 0)
-            .gt("country_rank", 0)
+            .gt("pp", 0);
+
+        if (server === "droid") {
+            query = query.like("osu_id", "droid_%");
+        } else {
+            query = query.not("osu_id", "like", "droid_%").gt("country_rank", 0);
+        }
+
+        const { data, count, error } = await query
             .order(normalizedSkill, { ascending: false })
             .range(offset, offset + limit - 1);
 

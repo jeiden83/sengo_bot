@@ -388,6 +388,34 @@ async function unlinkDroidUser(discordId) {
     }
 }
 
+/**
+ * Obtiene usuarios con cuenta de osu!droid vinculada (opcionalmente filtrados por guildId)
+ * @param {string|null} guildId
+ * @returns {Promise<Array<{discord_id: string, droid_uid: string}>>}
+ */
+async function getLinkedDroidUsers(guildId = null) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return [];
+
+    try {
+        let query = supabase
+            .from('users')
+            .select('discord_id, droid_uid')
+            .not('droid_uid', 'is', null);
+
+        if (guildId) {
+            query = query.contains('guilds', [guildId]);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+        return (data || []).filter(u => u.droid_uid);
+    } catch (err) {
+        console.error('[osuDroidModel] Error al obtener usuarios droid vinculados:', err.message);
+        return [];
+    }
+}
+
 module.exports = {
     fetchProfileByUsername,
     fetchProfileByUid,
@@ -401,6 +429,7 @@ module.exports = {
     getAvatarUrl,
     getBannerUrl,
     getLinkedDroidUid,
+    getLinkedDroidUsers,
     linkDroidUser,
     unlinkDroidUser
 };
