@@ -584,6 +584,6 @@ async function run(messages, args) {
 
 run.description = "Simula una jugada en un mapa para calcular su PP.";
 run.alias = { "simulate": {} };
-run.flags = ["-acc", "-combo", "-misses", "-modo", "-server", "-droid", "-fc", "+mods", "-mods"];
+run.flags = ['gamemode', 'server', 'beatmap', 'mods'];
 
 module.exports = { run, parseSimArgs, solveHits, description: run.description, alias: run.alias };

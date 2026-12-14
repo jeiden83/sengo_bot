@@ -988,6 +988,6 @@ run.alias = {
     "canifc": {},
     "puedopasar": {}
 };
-run.flags = ["+mods", "-mods", "-modo", "-server"];
+run.flags = ['gamemode', 'server', 'beatmap', 'mods', 'target_user', 'target_mention'];
 
 module.exports = { run, parsePuedoArgs, calculateProbabilities, evaluateScoreCompatibility, extractModAcronyms, description: run.description, alias: run.alias, flags: run.flags };

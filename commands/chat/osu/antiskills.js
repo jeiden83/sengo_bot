@@ -208,6 +208,6 @@ run.description = {
 };
 
 run.alias = ["antiskill", "antihabilidades", "debilidades", "weaknesses", "blindspots"];
-run.flags = ["-modo", "-server", "-force"];
+run.flags = ['gamemode', 'server', 'force', 'target_user', 'target_mention'];
 
 module.exports = { run, description: run.description };
