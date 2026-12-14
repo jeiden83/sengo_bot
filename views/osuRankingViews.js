@@ -62,8 +62,10 @@ function doOsuRankingEmbed({ chunk, total, startIndex, countryFilter, gamemodeNa
                 secondLine = `  ↳ ${rankLabel}: **#${formatNumber(item.global_rank, locale)}** ${t(locale, 'nacional.global_rank_label')}`;
             } else if (isAccSort) {
                 secondLine = `  ↳ ${rankLabel}: **#${formatNumber(item.country_rank, locale)}** ${t(locale, 'nacional.national_rank_label')} • **#${formatNumber(item.global_rank, locale)}** ${t(locale, 'nacional.global_rank_label')}`;
-            } else {
+            } else if (item.global_rank && item.global_rank > 0) {
                 secondLine = `  ↳ ${rankLabel}: **#${formatNumber(item.global_rank, locale)}** ${t(locale, 'nacional.global_rank_label')}`;
+            } else if (item.play_count != null && item.play_count > 0) {
+                secondLine = `  ↳ Playcount: **${formatNumber(item.play_count, locale)}**`;
             }
         }
 

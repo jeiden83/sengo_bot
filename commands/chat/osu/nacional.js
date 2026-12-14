@@ -162,15 +162,19 @@ async function run(messages, args) {
             const totalItems = totalPagesApi > 1 ? totalPagesApi * 50 : results.length;
             const offsetInApi = ((ePage - 1) % 5) * 10;
             const slice = results.slice(offsetInApi, offsetInApi + 10);
-            const chunk = slice.map(r => ({
-                user_id: r.UserId,
-                username: r.Username,
-                pp: Number(r.OverallPP || 0),
-                hit_accuracy: r.Accuracy != null ? (r.Accuracy <= 1 ? r.Accuracy * 100 : r.Accuracy) : null,
-                global_rank: r.GlobalRank || r.Rank || 0,
-                country_rank: r.CountryRank || r.Rank || 0,
-                user: { id: r.UserId, username: r.Username, country_code: (r.Region || countryFilter).toUpperCase() }
-            }));
+            const chunk = slice.map(r => {
+                const rawAcc = r.OverallAccuracy ?? r.Accuracy;
+                return {
+                    user_id: r.UserId,
+                    username: r.Username,
+                    pp: Number(r.OverallPP || 0),
+                    hit_accuracy: rawAcc != null ? (rawAcc <= 1 ? rawAcc * 100 : rawAcc) : null,
+                    play_count: Number(r.OverallPlaycount || 0),
+                    global_rank: r.GlobalRank || null,
+                    country_rank: r.CountryRank || null,
+                    user: { id: r.UserId, username: r.Username, country_code: (r.Region || countryFilter).toUpperCase() }
+                };
+            });
             return { chunk, total: totalItems };
         };
 
