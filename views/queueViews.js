@@ -128,7 +128,7 @@ function doServerQueuesEmbed(titleName, items, page, totalPages, totalCount, loc
         if (item.queue.updatedAt) {
             const unixSec = Math.floor(new Date(item.queue.updatedAt).getTime() / 1000);
             if (!isNaN(unixSec) && unixSec > 0) {
-                timestampPart = `\n   ↳ 🕒 *Actualizado <t:${unixSec}:R>*`;
+                timestampPart = `\n   ↳ 🕒 *${locale === 'en' ? 'Updated' : 'Actualizado'} <t:${unixSec}:R>*`;
             }
         }
 
@@ -137,7 +137,7 @@ function doServerQueuesEmbed(titleName, items, page, totalPages, totalCount, loc
 
     embed.setDescription(lines.join('\n\n'));
     embed.setFooter({
-        text: `Página ${page}/${totalPages} • Total: ${totalCount} Mappers • Sengo Bot`
+        text: `${locale === 'en' ? 'Page' : 'Página'} ${page}/${totalPages} • Total: ${totalCount} Mappers • Sengo Bot`
     });
 
     return embed;

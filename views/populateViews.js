@@ -117,6 +117,7 @@ function buildPopulateStatusEmbed(list, locale = 'es') {
         return str.length > 1024 ? str.substring(0, 1020) + '...' : str;
     };
 
+    const isEn = locale === 'en';
     return new EmbedBuilder()
         .setTitle(t(locale, 'populate.status_title'))
         .setColor(CONFIG.colors?.primary || 0x3498db)
@@ -128,11 +129,17 @@ function buildPopulateStatusEmbed(list, locale = 'es') {
             },
             {
                 name: t(locale, 'populate.cat_processing'),
-                value: safeVal(processing.length > 0 ? processing.map(c => `• **${c.code || c.countryCode}** — Progreso: **${c.progressPercent}%** (${formatNumber(c.scrapedCount, locale)}/${formatNumber(c.totalRanked, locale)}) | Puestos: **${c.occupiedSlots}/${c.totalSlots}** (${c.freeSlots} libres)`).join('\n') : t(locale, 'populate.none_processing'))
+                value: safeVal(processing.length > 0 ? processing.map(c => isEn
+                    ? `• **${c.code || c.countryCode}** — Progress: **${c.progressPercent}%** (${formatNumber(c.scrapedCount, locale)}/${formatNumber(c.totalRanked, locale)}) | Slots: **${c.occupiedSlots}/${c.totalSlots}** (${c.freeSlots} free)`
+                    : `• **${c.code || c.countryCode}** — Progreso: **${c.progressPercent}%** (${formatNumber(c.scrapedCount, locale)}/${formatNumber(c.totalRanked, locale)}) | Puestos: **${c.occupiedSlots}/${c.totalSlots}** (${c.freeSlots} libres)`
+                ).join('\n') : t(locale, 'populate.none_processing'))
             },
             {
                 name: t(locale, 'populate.cat_available'),
-                value: safeVal(available.length > 0 ? available.map(c => `• **${c.code || c.countryCode}** — Progreso: **${c.progressPercent}%** (${formatNumber(c.scrapedCount, locale)}/${formatNumber(c.totalRanked, locale)}) | Puestos libres: **${c.freeSlots}/${c.totalSlots}**`).join('\n') : t(locale, 'populate.none_available'))
+                value: safeVal(available.length > 0 ? available.map(c => isEn
+                    ? `• **${c.code || c.countryCode}** — Progress: **${c.progressPercent}%** (${formatNumber(c.scrapedCount, locale)}/${formatNumber(c.totalRanked, locale)}) | Free slots: **${c.freeSlots}/${c.totalSlots}**`
+                    : `• **${c.code || c.countryCode}** — Progreso: **${c.progressPercent}%** (${formatNumber(c.scrapedCount, locale)}/${formatNumber(c.totalRanked, locale)}) | Puestos libres: **${c.freeSlots}/${c.totalSlots}**`
+                ).join('\n') : t(locale, 'populate.none_available'))
             },
             {
                 name: t(locale, 'populate.cat_locked'),
@@ -143,7 +150,7 @@ function buildPopulateStatusEmbed(list, locale = 'es') {
                 value: safeVal(noSupporter.length > 0 ? noSupporter.map(c => `**${c.code || c.countryCode}**`).join(', ') : t(locale, 'populate.all_have_supporter'))
             }
         )
-        .setFooter({ text: 'SengoBot • Poblamiento Distribuido' })
+        .setFooter({ text: isEn ? 'SengoBot • Distributed Population' : 'SengoBot • Poblamiento Distribuido' })
         .setTimestamp();
 }
 
@@ -231,11 +238,12 @@ function buildPopulateTopEmbed(topList, locale = 'es', page = 0, pageSize = 10) 
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
     const currentPage = Math.min(Math.max(0, page), totalPages - 1);
 
+    const isEn = locale === 'en';
     const embed = new EmbedBuilder()
         .setTitle(t(locale, 'populate.top_embed_title'))
         .setColor(CONFIG.colors?.gold || 0xf1c40f)
         .setDescription(t(locale, 'populate.top_embed_desc'))
-        .setFooter({ text: `Sengo • Historial de Colaboradores • Página ${currentPage + 1}/${totalPages}` })
+        .setFooter({ text: isEn ? `Sengo • Contributors History • Page ${currentPage + 1}/${totalPages}` : `Sengo • Historial de Colaboradores • Página ${currentPage + 1}/${totalPages}` })
         .setTimestamp();
 
     if (!topList || topList.length === 0) {
@@ -254,7 +262,9 @@ function buildPopulateTopEmbed(topList, locale = 'es', page = 0, pageSize = 10) 
         const userMention = item.discord_id && !isNaN(item.discord_id) ? `<@${item.discord_id}>` : `**${item.username}**`;
         const scores = formatNumber(item.scores_submitted || 0, locale);
         const batches = formatNumber(item.batches_requested || 0, locale);
-        return `${rankIcon} ${userMention} — **${scores}** récords guardados (\`${batches}\` lotes)`;
+        return isEn
+            ? `${rankIcon} ${userMention} — **${scores}** records saved (\`${batches}\` batches)`
+            : `${rankIcon} ${userMention} — **${scores}** récords guardados (\`${batches}\` lotes)`;
     });
 
     embed.addFields({
@@ -300,11 +310,12 @@ function buildPopulateTopNavigationRow(page = 0, totalPages = 1) {
  * Genera el embed con la lista de Worker Keys registradas (Owner Only)
  */
 function buildPopulateKeysEmbed(workersList, locale = 'es') {
+    const isEn = locale === 'en';
     const embed = new EmbedBuilder()
         .setTitle(t(locale, 'populate.keys_embed_title'))
         .setColor(CONFIG.colors?.primary || 0x3498db)
         .setDescription(t(locale, 'populate.keys_embed_desc', { count: workersList ? workersList.length : 0 }))
-        .setFooter({ text: 'Sengo • Gestión de Keys de Poblamiento' })
+        .setFooter({ text: isEn ? 'Sengo • Population Keys Management' : 'Sengo • Gestión de Keys de Poblamiento' })
         .setTimestamp();
 
     if (!workersList || workersList.length === 0) {
@@ -327,8 +338,12 @@ function buildPopulateKeysEmbed(workersList, locale = 'es') {
         const infoLines = [
             `🔑 \`${w.key}\``,
             `👤 ${userMention}`,
-            `💾 **${formatNumber(w.scoresSubmitted || 0, locale)}** récords (\`${formatNumber(w.batchesRequested || 0, locale)}\` lotes)`,
-            `⏱️ Última actividad: <t:${activeUnix}:R> (${inactiveMin} min inactivo)`
+            isEn
+                ? `💾 **${formatNumber(w.scoresSubmitted || 0, locale)}** records (\`${formatNumber(w.batchesRequested || 0, locale)}\` batches)`
+                : `💾 **${formatNumber(w.scoresSubmitted || 0, locale)}** récords (\`${formatNumber(w.batchesRequested || 0, locale)}\` lotes)`,
+            isEn
+                ? `⏱️ Last activity: <t:${activeUnix}:R> (${inactiveMin} min inactive)`
+                : `⏱️ Última actividad: <t:${activeUnix}:R> (${inactiveMin} min inactivo)`
         ];
 
         embed.addFields({

@@ -831,8 +831,13 @@ async function loadSlashCommands(chat_commands, config) {
 		}
 	}
 
-	// Listar los slashs
-	const commands = Array.from(chat_main_commands_set).map(command_name => {
+	// Listar los slashs (excluyendo comandos de categoría meme excepto yuri)
+	const commands = Array.from(chat_main_commands_set)
+		.filter(command_name => {
+			const chatCmd = chat_commands_map.get(command_name);
+			return !(chatCmd?.type === 'meme' && command_name !== 'yuri');
+		})
+		.map(command_name => {
 		const descLocalizations = getDescriptionLocalizations(command_name);
 
 		if (slash_commands_map.has(command_name)) {

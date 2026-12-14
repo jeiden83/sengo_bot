@@ -731,7 +731,7 @@ function doOsuBnListEmbed(message, bnUsers, page, totalPages, playmodeFilter, on
         .setTitle(title)
         .setDescription(desc)
         .setColor(embedColor)
-        .setFooter({ text: `Sengo • bn.mappersguild.com • Página ${page}/${totalPages}`, iconURL: "https://jeiden.s-ul.eu/3ssHl9Gd" })
+        .setFooter({ text: `Sengo • bn.mappersguild.com • ${locale === 'en' ? 'Page' : 'Página'} ${page}/${totalPages}`, iconURL: "https://jeiden.s-ul.eu/3ssHl9Gd" })
         .setTimestamp();
         
     return embed;

@@ -25,12 +25,12 @@ function buildAffinityBar(pct, totalBlocks = 10) {
 /**
  * Genera el bloque ANSI con la comparativa de mods lado a lado
  */
-function buildModComparisonAnsi(userA, twinCandidate, statsA = {}, statsB = {}) {
-    const nameA = (userA.username || 'Tú').padEnd(10).slice(0, 10);
-    const nameB = (twinCandidate.username || 'Gemelo').padEnd(10).slice(0, 10);
+function buildModComparisonAnsi(userA, twinCandidate, statsA = {}, statsB = {}, locale = 'es') {
+    const nameA = (userA.username || (locale === 'en' ? 'You' : 'Tú')).padEnd(10).slice(0, 10);
+    const nameB = (twinCandidate.username || (locale === 'en' ? 'Twin' : 'Gemelo')).padEnd(10).slice(0, 10);
 
     let lines = [];
-    lines.push(`MOD   ${nameA}   ${nameB}   DIF`);
+    lines.push(`MOD   ${nameA}   ${nameB}   ${locale === 'en' ? 'DIFF' : 'DIF'}`);
     lines.push(`---------------------------------`);
 
     for (const m of MOD_KEYS) {
@@ -66,12 +66,12 @@ function buildModComparisonAnsi(userA, twinCandidate, statsA = {}, statsB = {}) 
 /**
  * Genera el bloque ANSI con la comparativa de habilidades (Skills) lado a lado
  */
-function buildSkillComparisonAnsi(userA, twinCandidate, skillsA = {}, skillsB = {}) {
-    const nameA = (userA.username || 'Tú').padEnd(10).slice(0, 10);
-    const nameB = (twinCandidate.username || 'Gemelo').padEnd(10).slice(0, 10);
+function buildSkillComparisonAnsi(userA, twinCandidate, skillsA = {}, skillsB = {}, locale = 'es') {
+    const nameA = (userA.username || (locale === 'en' ? 'You' : 'Tú')).padEnd(10).slice(0, 10);
+    const nameB = (twinCandidate.username || (locale === 'en' ? 'Twin' : 'Gemelo')).padEnd(10).slice(0, 10);
 
     let lines = [];
-    lines.push(`SKILL      ${nameA}   ${nameB}   DIF`);
+    lines.push(`SKILL      ${nameA}   ${nameB}   ${locale === 'en' ? 'DIFF' : 'DIF'}`);
     lines.push(`---------------------------------`);
 
     const skills = [
@@ -136,10 +136,10 @@ function doTwinMainEmbed(message, userA, twinCandidate, statsA, statsB, options 
     let comparisonSection = '';
     if (options.skillFilter) {
         const skillsA = options.userSkills || {};
-        const ansiTable = buildSkillComparisonAnsi(userA, twinCandidate, skillsA, twinCandidate);
+        const ansiTable = buildSkillComparisonAnsi(userA, twinCandidate, skillsA, twinCandidate, locale);
         comparisonSection = `⚡ **${t(locale, 'twins.skills_breakdown')}:**\n${ansiTable}`;
     } else {
-        const ansiTable = buildModComparisonAnsi(userA, twinCandidate, statsA, statsB);
+        const ansiTable = buildModComparisonAnsi(userA, twinCandidate, statsA, statsB, locale);
         comparisonSection = `📊 **${t(locale, 'twins.mod_breakdown')}:**\n${ansiTable}`;
     }
 
@@ -309,22 +309,23 @@ function doTwinListEmbed(message, userA, candidates = [], page = 1, totalPages =
         const pp = `${formatNumber(Math.round(c.pp), locale)}pp`;
         const diffStr = c.ppDiffSigned != null ? ` (${c.ppDiffSigned >= 0 ? '+' : ''}${Math.round(c.ppDiffSigned)}pp)` : '';
 
+        const youLabel = locale === 'en' ? 'You' : 'Tú';
         let detailLine = '';
         if (options.skillFilter) {
             const sf = options.skillFilter.toUpperCase();
             if (sf === 'ACC' || sf === 'ACCURACY') {
-                detailLine = `Acc: **${c.acc || 0}** (Tú: ${options.userSkills?.acc || 0})`;
+                detailLine = `Acc: **${c.acc || 0}** (${youLabel}: ${options.userSkills?.acc || 0})`;
             } else if (sf === 'AIM') {
-                detailLine = `Aim: **${c.aim || 0}** (Tú: ${options.userSkills?.aim || 0})`;
+                detailLine = `Aim: **${c.aim || 0}** (${youLabel}: ${options.userSkills?.aim || 0})`;
             } else if (sf === 'SPEED') {
-                detailLine = `Speed: **${c.speed || 0}** (Tú: ${options.userSkills?.speed || 0})`;
+                detailLine = `Speed: **${c.speed || 0}** (${youLabel}: ${options.userSkills?.speed || 0})`;
             } else if (sf === 'READING') {
-                detailLine = `Reading: **${c.reading || 0}** (Tú: ${options.userSkills?.reading || 0})`;
+                detailLine = `Reading: **${c.reading || 0}** (${youLabel}: ${options.userSkills?.reading || 0})`;
             } else {
                 detailLine = `Aim: **${c.aim || 0}** • Speed: **${c.speed || 0}** • Acc: **${c.acc || 0}**`;
             }
         } else if (options.requestedMods && options.requestedMods.length > 0) {
-            const mParts = options.requestedMods.map(m => `${m}: **${c.modStats[m] || 0}%** (Tú: ${options.userModStats?.[m] || 0}%)`);
+            const mParts = options.requestedMods.map(m => `${m}: **${c.modStats[m] || 0}%** (${youLabel}: ${options.userModStats?.[m] || 0}%)`);
             detailLine = mParts.join(' • ');
         } else {
             const sortedMods = Object.entries(c.modStats || {})

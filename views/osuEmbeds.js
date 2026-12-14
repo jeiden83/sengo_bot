@@ -1508,7 +1508,7 @@ function mixColors(color1, color2, weight) {
 /**
  * Dibuja un gráfico de barras moderno para la distribución de estrellas.
  */
-function drawStarDistributionChart(sr, totalScores, roleColor) {
+function drawStarDistributionChart(sr, totalScores, roleColor, locale = 'es') {
     const width = 600;
     const height = 180;
     const canvas = createCanvas(width * 2, height * 2);
@@ -1618,7 +1618,7 @@ function drawStarDistributionChart(sr, totalScores, roleColor) {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 11px sans-serif';
-    ctx.fillText('Distribución de Estrellas (Star Rating)', padding.left, padding.top - 18);
+    ctx.fillText(locale === 'en' ? 'Star Rating Distribution' : 'Distribución de Estrellas (Star Rating)', padding.left, padding.top - 18);
 
     return canvas.toBuffer('image/png');
 }
@@ -1669,7 +1669,7 @@ function doOsuSnipesEmbed(message, sniped_userdata, osu_userdata, locale = 'es')
         const totalScores = sniped_userdata.count_total || 1;
         
         try {
-            const canvasBuffer = drawStarDistributionChart(sr, totalScores, embedColor);
+            const canvasBuffer = drawStarDistributionChart(sr, totalScores, embedColor, locale);
             const attachment = new AttachmentBuilder(canvasBuffer, { name: 'star_distribution.png' });
             files.push(attachment);
             embed.setImage('attachment://star_distribution.png');
@@ -1904,16 +1904,16 @@ function doOsuSnipesNemesisEmbed(message, made, received, osu_userdata, locale =
             { name: t(locale, 'snipes.nemesis_recent_made'), value: recentMadeText, inline: false },
             { name: t(locale, 'snipes.nemesis_recent_received'), value: recentReceivedText, inline: false }
         )
-        .setFooter({ text: 'Sengo • Sistema de Némesis' })
+        .setFooter({ text: locale === 'en' ? 'Sengo • Nemesis System' : 'Sengo • Sistema de Némesis' })
         .setTimestamp();
 
     return { embeds: [embed] };
 }
 
-function checkOsuData(osu_userdata) {
+function checkOsuData(osu_userdata, locale = 'es') {
     const global_ranking = osu_userdata.statistics.global_rank || 0;
     const peak_ranking = osu_userdata.rank_highest ? osu_userdata.rank_highest.rank : 0;
-    const discord_last_peak = osu_userdata.rank_highest ? `<t:${Math.floor((new Date(osu_userdata.rank_highest.updated_at)).getTime() / 1000)}:R>` : `\`nunca jugado\``;
+    const discord_last_peak = osu_userdata.rank_highest ? `<t:${Math.floor((new Date(osu_userdata.rank_highest.updated_at)).getTime() / 1000)}:R>` : `\`${locale === 'en' ? 'never played' : 'nunca jugado'}\``;
     const country_rank = osu_userdata.statistics.rank.country || 0;
 
     return {
@@ -1925,7 +1925,7 @@ function checkOsuData(osu_userdata) {
  * Renderiza el embed para el perfil de osu! (s.osu)
  */
 function doOsuProfileEmbed(message, osu_userdata, osu_mode, is_detailed = false, osuworld_data = null, locale = 'es') {
-    const { global_ranking, discord_last_peak, peak_ranking, country_rank } = checkOsuData(osu_userdata);
+    const { global_ranking, discord_last_peak, peak_ranking, country_rank } = checkOsuData(osu_userdata, locale);
 
     const locTag = locale === 'es' ? 'es-ES' : 'en-US';
     const roleColor = message.member?.roles?.highest?.color || '#ffffff';
