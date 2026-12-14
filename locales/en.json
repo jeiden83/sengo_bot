@@ -2460,69 +2460,89 @@
     "nemesis": {
       "density_hell": {
         "name": "Visual Density Storm",
-        "desc": "Map with low approach rate, massive object density, and overlapping patterns where peripheral reading collapses."
+        "desc": "Map with low approach rate, massive object density, and overlapping patterns where peripheral reading collapses.",
+        "zone": "Low AR (< 8.0) / Dense Overlap"
       },
       "high_ar_bullet": {
         "name": "Supersonic Burst (High AR)",
-        "desc": "Map with extreme approach rate (AR 10.3+) that demands instantaneous visual reaction time (<330ms)."
+        "desc": "Map with extreme approach rate (AR 10.3+) that demands instantaneous visual reaction time (<330ms).",
+        "zone": "AR 10.3+ / Instant Reading (<330ms)"
       },
       "speed_wall": {
         "name": "Mashing & Deathstream Wall",
-        "desc": "High tempo map with sustained high-BPM stream walls that deplete finger stamina and tapping coordination."
+        "desc": "High tempo map with sustained high-BPM stream walls that deplete finger stamina and tapping coordination.",
+        "zone": "High BPM (> {maxBpm} BPM) / Accelerated Bursts"
       },
       "deathstream_endurance": {
         "name": "Deathstream Marathon",
-        "desc": "Lengthy map with continuous multi-hundred note stream sequences that exhaust muscular stamina reserves."
+        "desc": "Lengthy map with continuous multi-hundred note stream sequences that exhaust muscular stamina reserves.",
+        "zone": "Long Streams / Sustained Deathstreams"
       },
       "polyrhythm_maze": {
         "name": "Finger Control Labyrinth",
-        "desc": "Irregular rhythm patterns, technical sliders, and syncopated notes that require total finger independence."
+        "desc": "Irregular rhythm patterns, technical sliders, and syncopated notes that require total finger independence.",
+        "zone": "Finger Control / Technical Sliders & Polyrhythms"
       },
       "strict_metronome": {
         "name": "Surgical Metronome",
-        "desc": "Map with ruthless Overall Difficulty (OD) and tricky rhythm that severely punishes any timing deviation with 100s and 50s."
+        "desc": "Map with ruthless Overall Difficulty (OD) and tricky rhythm that severely punishes any timing deviation with 100s and 50s.",
+        "zone": "OD 9.8+ / Surgical Timing & Small CS"
       },
       "cross_screen_hell": {
         "name": "Extreme Cross-Screen Jumps",
-        "desc": "Giant jump patterns with sharp angles and sudden accelerations where cursor snap stability breaks down."
+        "desc": "Giant jump patterns with sharp angles and sudden accelerations where cursor snap stability breaks down.",
+        "zone": "Cross-screen Jumps / Sharp Angles"
       },
       "marathon_endurance": {
         "name": "Choker's Marathon",
-        "desc": "5+ minute endurance track with moderate difficulty and a brutal difficulty spike at 90% engineered to induce nerve chokes."
+        "desc": "5+ minute endurance track with moderate difficulty and a brutal difficulty spike at 90% engineered to induce nerve chokes.",
+        "zone": "5+ min Marathon / Late Difficulty Spike"
       },
       "taiko_stream_wall": {
         "name": "Drumroll Wall",
-        "desc": "Monochrome high-speed continuous streams running above 260 BPM."
+        "desc": "Monochrome high-speed continuous streams running above 260 BPM.",
+        "zone": "Continuous Streams > 260 BPM"
       },
       "taiko_complex_patterns": {
         "name": "Pattern Labyrinth",
-        "desc": "Complex ddkkddkk hand alternations that overload tapping coordination."
+        "desc": "Complex ddkkddkk hand alternations that overload tapping coordination.",
+        "zone": "Complex DdKkDdKk Patterns"
       },
       "taiko_strict_od": {
         "name": "Strict Timing Judgement",
-        "desc": "High OD in Taiko where hit window timing forgives zero desynchronization."
+        "desc": "High OD in Taiko where hit window timing forgives zero desynchronization.",
+        "zone": "OD 9.0+ / Strict Timing"
       },
       "catch_droplets": {
         "name": "Micro-Droplet Shower",
-        "desc": "Tight droplet trails and technical sliding that heavily punish catcher over-acceleration."
+        "desc": "Tight droplet trails and technical sliding that heavily punish catcher over-acceleration.",
+        "zone": "Fine Droplets & Small CS"
       },
       "catch_hyperdash": {
         "name": "Continuous Hyper-Speed",
-        "desc": "Consecutive cross-screen hyperdashes at high tempo."
+        "desc": "Consecutive cross-screen hyperdashes at high tempo.",
+        "zone": "High-Speed Cross-Screen Hyperjumps"
       },
       "mania_dense_chordjack": {
         "name": "Chordjack Nightmare",
-        "desc": "Dense double and triple minijack columns that rapidly exhaust finger explosiveness."
+        "desc": "Dense double and triple minijack columns that rapidly exhaust finger explosiveness.",
+        "zone": "Dense High-BPM Chordjacks"
       },
       "mania_speed_stream": {
         "name": "Unstoppable Stream",
-        "desc": "Continuous dense streams demanding sustained high-speed tapping."
+        "desc": "Continuous dense streams demanding sustained high-speed tapping.",
+        "zone": "Dense Speed Streams"
       },
       "mania_ln_release": {
         "name": "Long Note Release Hell",
-        "desc": "Entangled long notes with high-precision release timings and technical complexity."
+        "desc": "Entangled long notes with high-precision release timings and technical complexity.",
+        "zone": "Complex Long Notes & Inverse Sliders"
       }
     },
+    "gap_summary": "▸ Gap: **-{deficit} pts** (*{ratio}%* of your peak in {peak})",
+    "with_mods": "with",
+    "secondary_mods": "secondary mods",
+    "field_vision_nemesis_title": "👁️ Visual Nemesis & Conflict Zone",
     "err_no_scores": "❌ User **{username}** does not have enough Top scores for a kinematic diagnosis.",
     "err_user_not_found": "❌ No player was found with that name or ID.",
     "err_no_user": "❌ Your linked account was not found. Use `s.link` to link your account or specify a user with `s.antiskills <user>`.",

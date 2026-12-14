@@ -124,9 +124,9 @@ function doOsuAntiSkillsEmbed({ message, osuUser, antiSkillsData, locale = "es" 
     const ppFormatted = formatDecimal(rawPP, locale, 2);
     const globalRank = stats.global_rank ? `#${formatNumber(stats.global_rank, locale)}` : "#-";
     const countryCode = (osuUser.country_code || "").toUpperCase();
-    const countryRank = stats.country_rank ? `${countryCode}${formatNumber(stats.country_rank, locale)}` : `${countryCode}-`;
+    const countryRankPart = stats.country_rank ? ` ${countryCode}#${formatNumber(stats.country_rank, locale)}` : "";
 
-    const authorName = `${flag} ${username}: ${ppFormatted}pp (${globalRank} ${countryRank})`;
+    const authorName = `${flag} ${username}: ${ppFormatted}pp (${globalRank}${countryRankPart})`;
 
     const mode = antiSkillsData.mode || "osu";
     const MODE_NAMES = {
@@ -165,9 +165,14 @@ function doOsuAntiSkillsEmbed({ message, osuUser, antiSkillsData, locale = "es" 
         : "";
     const cleanKrypDesc = krypDesc ? krypDesc.replace(/^•\s*\*\*[^*]+\*\*:\s*/, "") : "";
 
+    const nemesisZoneKey = `antiskills.nemesis.${nemesis.id}.zone`;
+    const nemesisZoneTranslated = t(locale, nemesisZoneKey, { maxBpm: antiSkillsData.bpmLimits?.maxBpmWall || 240 });
+    const nemesisZone = nemesisZoneTranslated !== nemesisZoneKey ? nemesisZoneTranslated : nemesis.arZone;
+    const withWord = t(locale, "antiskills.with_mods");
+
     const nemesisSection = [
-        `▸ **${t(locale, "antiskills.label_nemesis_map") || "Mapa Némesis"}:** ${nemesisName} (**~${formatDecimal(nemesis.estimatedDangerSR, locale, 2)}★** con \`${nemesis.triggerMods}\`)`,
-        `  ↳ *${t(locale, "antiskills.label_zone") || "Zona"}:* \`${nemesis.arZone}\``,
+        `▸ **${t(locale, "antiskills.label_nemesis_map") || "Mapa Némesis"}:** ${nemesisName} (**~${formatDecimal(nemesis.estimatedDangerSR, locale, 2)}★** ${withWord} \`${nemesis.triggerMods}\`)`,
+        `  ↳ *${t(locale, "antiskills.label_zone") || "Zona"}:* \`${nemesisZone}\``,
         `▸ **${t(locale, "antiskills.label_kryptonite") || "Kryptonita"}:** ☣️ ${krypMod}${cleanKrypDesc ? ` • *${cleanKrypDesc}*` : ""}`,
         `▸ **${t(locale, "antiskills.label_dominant_mods") || "Mods Dominantes"}:** ${domMod}`
     ].filter(Boolean).join("\n");
@@ -177,11 +182,16 @@ function doOsuAntiSkillsEmbed({ message, osuUser, antiSkillsData, locale = "es" 
         return t(locale, `antiskills.${rKey}`, {
             targetBpm: antiSkillsData.bpmLimits.comfortBpm + 15,
             fcStars: formatDecimal(antiSkillsData.consistency.fcStars, locale, 1),
-            kryptonite: modAnalysis.kryptoniteMods[0] ? `+${modAnalysis.kryptoniteMods[0]}` : "mods secundarios"
+            kryptonite: modAnalysis.kryptoniteMods[0] ? `+${modAnalysis.kryptoniteMods[0]}` : t(locale, "antiskills.secondary_mods")
         });
     }).filter(line => Boolean(line) && !line.startsWith("antiskills."));
 
-    const description = `${t(locale, "antiskills.primary_deficit_label")} **${primaryName}** (\`${formatDecimal(primary.score, locale, 1)} pts\`) ▸ Brecha: **-${formatDecimal(primary.deficit, locale, 1)} pts** (*${formatDecimal(primary.ratio, locale, 1)}%* de tu pico en ${peakName})\n${ansiBars}\n${nativeMetrics}`;
+    const gapSummary = t(locale, "antiskills.gap_summary", {
+        deficit: formatDecimal(primary.deficit, locale, 1),
+        ratio: formatDecimal(primary.ratio, locale, 1),
+        peak: peakName
+    });
+    const description = `${t(locale, "antiskills.primary_deficit_label")} **${primaryName}** (\`${formatDecimal(primary.score, locale, 1)} pts\`) ${gapSummary}\n${ansiBars}\n${nativeMetrics}`;
 
     const embed = new EmbedBuilder()
         .setColor(embedColor)
@@ -245,9 +255,9 @@ function doOsuAntiSkillsVisionEmbed({ message, osuUser, antiSkillsData, locale =
     const ppFormatted = formatDecimal(rawPP, locale, 2);
     const globalRank = stats.global_rank ? `#${formatNumber(stats.global_rank, locale)}` : "#-";
     const countryCode = (osuUser.country_code || "").toUpperCase();
-    const countryRank = stats.country_rank ? `${countryCode}${formatNumber(stats.country_rank, locale)}` : `${countryCode}-`;
+    const countryRankPart = stats.country_rank ? ` ${countryCode}#${formatNumber(stats.country_rank, locale)}` : "";
 
-    const authorName = `${flag} ${username}: ${ppFormatted}pp (${globalRank} ${countryRank})`;
+    const authorName = `${flag} ${username}: ${ppFormatted}pp (${globalRank}${countryRankPart})`;
     const vision = antiSkillsData.visionProfile || {
         skills: { highAR: 50, lowAR: 5, hdReading: 0, flReading: 0 },
         deficits: [],
@@ -265,15 +275,24 @@ function doOsuAntiSkillsVisionEmbed({ message, osuUser, antiSkillsData, locale =
     const ansiBars = buildAntiSkillsAnsiTable(vision.deficits, peak.key, peak.score, locale);
 
     const biasText = t(locale, `antiskills.vision_bias_${vision.readingBias}`) || vision.readingBias;
-    const descHeader = `${t(locale, "antiskills.vision_primary_deficit_label") || "👁️ **Punto Ciego de Lectura:**"} **${primaryName}** (\`${formatDecimal(primary.score, locale, 1)} pts\`) ▸ Brecha: **-${formatDecimal(primary.deficit, locale, 1)} pts** (*${formatDecimal(primary.ratio, locale, 1)}%* de tu pico en ${peakName})`;
+    const visionGapSummary = t(locale, "antiskills.gap_summary", {
+        deficit: formatDecimal(primary.deficit, locale, 1),
+        ratio: formatDecimal(primary.ratio, locale, 1),
+        peak: peakName
+    });
+    const descHeader = `${t(locale, "antiskills.vision_primary_deficit_label") || "👁️ **Punto Ciego de Lectura:**"} **${primaryName}** (\`${formatDecimal(primary.score, locale, 1)} pts\`) ${visionGapSummary}`;
     const biasLine = `> 🔭 **${t(locale, "antiskills.vision_bias_label") || "Perfil Visual"}:** \`${biasText}\``;
 
     const description = `${descHeader}\n${ansiBars}\n${biasLine}`;
 
     const vNemesis = vision.nemesis;
+    const vNemesisNameKey = vNemesis.id ? `antiskills.nemesis.${vNemesis.id}.name` : null;
+    const vNemesisZoneKey = vNemesis.id ? `antiskills.nemesis.${vNemesis.id}.zone` : null;
+    const vNemesisName = (vNemesisNameKey && t(locale, vNemesisNameKey) !== vNemesisNameKey) ? t(locale, vNemesisNameKey) : vNemesis.name;
+    const vNemesisZone = (vNemesisZoneKey && t(locale, vNemesisZoneKey) !== vNemesisZoneKey) ? t(locale, vNemesisZoneKey) : vNemesis.zone;
     const vNemesisSection = [
-        `▸ **${t(locale, "antiskills.label_nemesis_map") || "Mapa Némesis Visual"}:** ${vNemesis.name} (\`${vNemesis.triggerMods}\`)`,
-        `  ↳ *${t(locale, "antiskills.label_zone") || "Zona"}:* \`${vNemesis.zone}\``
+        `▸ **${t(locale, "antiskills.label_nemesis_map") || "Mapa Némesis Visual"}:** ${vNemesisName} (\`${vNemesis.triggerMods}\`)`,
+        `  ↳ *${t(locale, "antiskills.label_zone") || "Zona"}:* \`${vNemesisZone}\``
     ].join("\n");
 
     const embed = new EmbedBuilder()
@@ -283,7 +302,7 @@ function doOsuAntiSkillsVisionEmbed({ message, osuUser, antiSkillsData, locale =
         .setDescription(description)
         .setThumbnail(avatarUrl)
         .addFields({
-            name: "👁️ Némesis Visual & Zona de Conflicto",
+            name: t(locale, "antiskills.field_vision_nemesis_title"),
             value: vNemesisSection,
             inline: false
         })

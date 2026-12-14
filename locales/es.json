@@ -2461,69 +2461,89 @@
     "nemesis": {
       "density_hell": {
         "name": "Tormenta de Densidad Visual",
-        "desc": "Mapa con baja velocidad de aproximación, alta densidad de objetos y patrones superpuestos donde la lectura periférica colapsa."
+        "desc": "Mapa con baja velocidad de aproximación, alta densidad de objetos y patrones superpuestos donde la lectura periférica colapsa.",
+        "zone": "Low AR (< 8.0) / Overlap Denso"
       },
       "high_ar_bullet": {
         "name": "Ráfaga Supersónica (High AR)",
-        "desc": "Mapa con velocidad de aproximación extrema (AR 10.3+) que exige tiempo de reacción visual instantáneo (<330ms)."
+        "desc": "Mapa con velocidad de aproximación extrema (AR 10.3+) que exige tiempo de reacción visual instantáneo (<330ms).",
+        "zone": "AR 10.3+ / Lectura Instantánea (<330ms)"
       },
       "speed_wall": {
         "name": "Muro de Mashing & Deathstreams",
-        "desc": "Mapa de alta velocidad con ráfagas continuas de streams que sobrepasan tu reserva de estamina y coordinación dactilar."
+        "desc": "Mapa de alta velocidad con ráfagas continuas de streams que sobrepasan tu reserva de estamina y coordinación dactilar.",
+        "zone": "High BPM (> {maxBpm} BPM) / Bursts acelerados"
       },
       "deathstream_endurance": {
         "name": "Maratón de Deathstreams",
-        "desc": "Mapa extenso con secuencias de streams de cientos de notas que agotan las reservas de estamina muscular."
+        "desc": "Mapa extenso con secuencias de streams de cientos de notas que agotan las reservas de estamina muscular.",
+        "zone": "Streams extensos / Deathstreams sostenidos"
       },
       "polyrhythm_maze": {
         "name": "Laberinto de Finger Control",
-        "desc": "Patrones rítmicos irregulares, sliders complejos y notas sincopadas que exigen total independencia entre dedos."
+        "desc": "Patrones rítmicos irregulares, sliders complejos y notas sincopadas que exigen total independencia entre dedos.",
+        "zone": "Finger Control / Sliders complejos y polirritmias"
       },
       "strict_metronome": {
         "name": "Metrónomo Quirúrgico",
-        "desc": "Mapa con Overall Difficulty (OD) implacable y ritmo complejo que castiga cualquier milisegundo de imprecisión con 100s y 50s."
+        "desc": "Mapa con Overall Difficulty (OD) implacable y ritmo complejo que castiga cualquier milisegundo de imprecisión con 100s y 50s.",
+        "zone": "OD 9.8+ / Timing quirúrgico y CS pequeño"
       },
       "cross_screen_hell": {
         "name": "Saltos Extremos de Pantalla Cruzada",
-        "desc": "Patrones de saltos gigantescos con ángulos incómodos y aceleraciones bruscas donde el snap del cursor pierde estabilidad."
+        "desc": "Patrones de saltos gigantescos con ángulos incómodos y aceleraciones bruscas donde el snap del cursor pierde estabilidad.",
+        "zone": "Cross-screen jumps / Ángulos agudos"
       },
       "marathon_endurance": {
         "name": "Maratón del Choker",
-        "desc": "Canción de 5+ minutos de tensión continua con una dificultad moderada y un pico brutal al 90% diseñado para inducir fallos por nervios."
+        "desc": "Canción de 5+ minutos de tensión continua con una dificultad moderada y un pico brutal al 90% diseñado para inducir fallos por nervios.",
+        "zone": "Maratón 5+ min / Difficulty Spike al final"
       },
       "taiko_stream_wall": {
         "name": "Muro de Redoblantes",
-        "desc": "Streams monocromáticos de alta velocidad continua a más de 260 BPM."
+        "desc": "Streams monocromáticos de alta velocidad continua a más de 260 BPM.",
+        "zone": "Streams continuos > 260 BPM"
       },
       "taiko_complex_patterns": {
         "name": "Laberinto de Patrones",
-        "desc": "Alternancias complejas ddkkddkk que sobrecargan la coordinación de manos."
+        "desc": "Alternancias complejas ddkkddkk que sobrecargan la coordinación de manos.",
+        "zone": "Patrones complejos DdKkDdKk"
       },
       "taiko_strict_od": {
         "name": "Juicio de Timing Estricto",
-        "desc": "OD alto en Taiko donde el timing de impacto no perdona desincronizaciones."
+        "desc": "OD alto en Taiko donde el timing de impacto no perdona desincronizaciones.",
+        "zone": "OD 9.0+ / Timing estricto"
       },
       "catch_droplets": {
         "name": "Lluvia de Micro-Gotas",
-        "desc": "Mapas con gotas milimétricas y deslizamiento técnico que castigan el exceso de velocidad del plato."
+        "desc": "Mapas con gotas milimétricas y deslizamiento técnico que castigan el exceso de velocidad del plato.",
+        "zone": "Droplets finos y CS pequeño"
       },
       "catch_hyperdash": {
         "name": "Hiper-Velocidad Continua",
-        "desc": "Hyperdashes consecutivos con rebotes cruzados a alta velocidad."
+        "desc": "Hyperdashes consecutivos con rebotes cruzados a alta velocidad.",
+        "zone": "Hyperjumps cruzados de alta velocidad"
       },
       "mania_dense_chordjack": {
         "name": "Pesadilla de Chordjacks",
-        "desc": "Columnas de minijacks dobles y triples que agotan la fuerza explosiva de los dedos."
+        "desc": "Columnas de minijacks dobles y triples que agotan la fuerza explosiva de los dedos.",
+        "zone": "Chordjacks densos a alto BPM"
       },
       "mania_speed_stream": {
         "name": "Corriente Imparable",
-        "desc": "Streams continuos densos que exigen velocidad sostenida."
+        "desc": "Streams continuos densos que exigen velocidad sostenida.",
+        "zone": "Speed streams densos"
       },
       "mania_ln_release": {
         "name": "Liberación de Long Notes",
-        "desc": "Notas largas entrelazadas con liberaciones de alta precisión y dificultad técnica."
+        "desc": "Notas largas entrelazadas con liberaciones de alta precisión y dificultad técnica.",
+        "zone": "Long notes complejas e inverse sliders"
       }
     },
+    "gap_summary": "▸ Brecha: **-{deficit} pts** (*{ratio}%* de tu pico en {peak})",
+    "with_mods": "con",
+    "secondary_mods": "mods secundarios",
+    "field_vision_nemesis_title": "👁️ Némesis Visual & Zona de Conflicto",
     "err_no_scores": "❌ **{username}** no tiene suficientes puntuaciones en su Top para calcular sus debilidades.",
     "err_user_not_found": "❌ No se encontró ningún jugador con ese nombre o ID.",
     "err_no_user": "❌ No se encontró tu cuenta vinculada. Usa `s.link` para vincularte o especifica un usuario con `s.antiskills <usuario>`."
