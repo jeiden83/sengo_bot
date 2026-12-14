@@ -13,6 +13,13 @@ const data = new SlashCommandBuilder()
     .addStringOption(addModoOption)
     .addStringOption(addServidorOption);
 
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
+
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
     messages.isSlash = true;

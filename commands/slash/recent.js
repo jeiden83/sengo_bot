@@ -29,6 +29,27 @@ const data = new SlashCommandBuilder()
         option.setName("rework")
             .setDescription("¿Evaluar la jugada reciente bajo el sistema de Rework (PP por estilo)?")
             .setRequired(false)
+    )
+    .addBooleanOption(option =>
+        option.setName("pass")
+            .setDescription("¿Mostrar únicamente jugadas aprobadas (sin fails)?")
+            .setRequired(false)
+    )
+    .addStringOption(option =>
+        option.setName("scoring")
+            .setDescription("Forzar estilo de puntuación (classic/stable o lazer)")
+            .setRequired(false)
+            .addChoices(
+                { name: "Stable / Classic", value: "stable" },
+                { name: "Lazer", value: "lazer" }
+            )
     );
+
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
 
 module.exports = { data, run: rsSlash.run, description: rsSlash.description };

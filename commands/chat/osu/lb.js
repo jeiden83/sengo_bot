@@ -67,6 +67,9 @@ async function run(messages, args) {
 
         const normalizedScores = plays.map((p, idx) => {
             const mods = Array.isArray(p.Mods) ? p.Mods.map(m => m.acronym).filter(Boolean) : [];
+            const avatarUidMatch = typeof p.AvatarUrl === 'string' ? p.AvatarUrl.match(/\/userid\/(\d+)/i) : null;
+            const resolvedUid = p.UserId || p.Uid || (avatarUidMatch ? Number(avatarUidMatch[1]) : null);
+            const hasHitStats = p.MapPerfect != null || p.MapGood != null || p.MapBad != null || p.MapMiss != null;
             return {
                 id: p.ScoreId,
                 total_score: p.MapTotalScore || 0,
@@ -78,32 +81,57 @@ async function run(messages, args) {
                 pp: p.MapPP || 0,
                 mods: mods,
                 droid_mods: p.Mods,
-                statistics: {
+                statistics: hasHitStats ? {
                     count_300: p.MapPerfect || 0,
                     count_100: p.MapGood || 0,
                     count_50: p.MapBad || 0,
                     count_miss: p.MapMiss || 0
-                },
-                ended_at: p.PlayedDate || new Date().toISOString(),
+                } : null,
+                ended_at: p.PlayedDate || null,
                 leaderboardRank: p.Rank || idx + 1,
                 user: {
-                    id: p.UserId,
+                    id: resolvedUid,
                     username: p.Username,
-                    country_code: (p.Region || "XX").toUpperCase(),
-                    avatar_url: osuDroidModel.getAvatarUrl(p.UserId),
+                    country_code: p.Region ? String(p.Region).toUpperCase() : "",
+                    avatar_url: resolvedUid ? osuDroidModel.getAvatarUrl(resolvedUid) : null,
                     server: 'droid'
                 }
             };
         });
 
-        const total_plays = normalizedScores.length;
+        let filteredScores = normalizedScores;
+        if (parsed_args.modFilter !== null) {
+            const filterStr = parsed_args.modFilter.toUpperCase();
+            filteredScores = filteredScores.filter(score => {
+                const scoreAcronyms = (score.mods || []).map(m => String(m).toUpperCase()).filter(m => m !== 'CL');
+                if (filterStr === 'NM' || filterStr === 'NONE') return scoreAcronyms.length === 0;
+                const chunks = [];
+                for (let j = 0; j < filterStr.length; j += 2) chunks.push(filterStr.slice(j, j + 2));
+                return scoreAcronyms.sort().join('') === chunks.sort().join('');
+            });
+        }
+        if (parsed_args.modContainFilter !== null) {
+            const filterStr = parsed_args.modContainFilter.toUpperCase();
+            const chunks = [];
+            for (let j = 0; j < filterStr.length; j += 2) chunks.push(filterStr.slice(j, j + 2));
+            filteredScores = filteredScores.filter(score => {
+                const scoreAcronyms = (score.mods || []).map(m => String(m).toUpperCase()).filter(m => m !== 'CL');
+                if (filterStr === 'NM' || filterStr === 'NONE') return scoreAcronyms.length === 0;
+                return chunks.every(mod => scoreAcronyms.includes(mod));
+            });
+        }
+        if (filteredScores.length === 0) {
+            return t(locale, 'droid.lb_empty') || '❌ No se encontraron jugadas en osu!droid que coincidan con esos filtros.';
+        }
+
+        const total_plays = filteredScores.length;
         let page = parsed_args.page || 1;
         const max_pages = Math.max(1, Math.ceil(total_plays / 5));
         if (page > max_pages) page = max_pages;
         if (page < 1) page = 1;
 
         let startIndex = (page - 1) * 5;
-        const chunk = normalizedScores.slice(startIndex, startIndex + 5);
+        const chunk = filteredScores.slice(startIndex, startIndex + 5);
 
         const content = doOsuLbContent(beatmap_metadata, 'osu', null, null, false, locale, 'osu!droid');
         const embed = doOsuLbEmbed(message, chunk, beatmap_metadata, startIndex, total_plays, page, max_pages, parsed_args, null, locale);
@@ -142,7 +170,7 @@ async function run(messages, args) {
                 else if (i.customId === 'lb_last') startIndex = (max_pages - 1) * 5;
 
                 const currPage = Math.floor(startIndex / 5) + 1;
-                const newChunk = normalizedScores.slice(startIndex, startIndex + 5);
+                const newChunk = filteredScores.slice(startIndex, startIndex + 5);
                 const newEmbed = doOsuLbEmbed(message, newChunk, beatmap_metadata, startIndex, total_plays, currPage, max_pages, parsed_args, null, locale);
                 await sent_message.edit({
                     content: content,

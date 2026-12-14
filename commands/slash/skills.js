@@ -65,6 +65,10 @@ const data = new SlashCommandBuilder()
     .addStringOption(option =>
         option.setName("guild_id")
             .setDescription("ID de Discord de un servidor específico para ranking de servidor")
+    )
+    .addBooleanOption(option =>
+        option.setName("force")
+            .setDescription("Forzar recálculo ignorando la caché (-force)")
     );
 
 // Permitir instalación de usuario y servidores externos
@@ -86,6 +90,7 @@ async function run(interaction, res, chat_commands) {
     const index = interaction.options.getInteger("index");
     const country = interaction.options.getString("country");
     const guildId = interaction.options.getString("guild_id");
+    const isForce = interaction.options.getBoolean("force");
 
     const args = [];
     if (view === "guild" || guildId) {
@@ -107,6 +112,7 @@ async function run(interaction, res, chat_commands) {
         if (mods) args.push("-m", mods);
         if (page) args.push("-p", String(page));
         if (index) args.push("-i", String(index));
+        if (isForce) args.push("-force");
     }
 
     const messages = createSlashMessagesContext(interaction, res);

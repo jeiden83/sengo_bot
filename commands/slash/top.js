@@ -13,7 +13,13 @@ const data = new SlashCommandBuilder()
             .setDescription("Índice de la jugada específica a mostrar (ej: 1 para la mejor)")
             .setRequired(false)
             .setMinValue(1)
-            .setMaxValue(100)
+            .setMaxValue(200)
+    )
+    .addIntegerOption(option =>
+        option.setName("page")
+            .setDescription("Página de la lista de mejores jugadas a mostrar")
+            .setRequired(false)
+            .setMinValue(1)
     )
     .addStringOption(option =>
         option.setName("search")
@@ -66,12 +72,47 @@ const data = new SlashCommandBuilder()
         option.setName("sr")
             .setDescription("Filtra por Star Rating (ej: >5, >=5.5, <7, =5)")
             .setRequired(false)
+    )
+    .addStringOption(option =>
+        option.setName("skill")
+            .setDescription("Ordenar y mostrar las mejores jugadas por habilidad específica")
+            .setRequired(false)
+            .addChoices(
+                { name: "Aim (osu!)", value: "aim" },
+                { name: "Speed (osu! / catch)", value: "speed" },
+                { name: "Accuracy (todos)", value: "acc" },
+                { name: "Reading (osu! / catch)", value: "reading" },
+                { name: "Stamina (taiko)", value: "stamina" },
+                { name: "Color (taiko)", value: "color" },
+                { name: "Rhythm (taiko)", value: "rhythm" },
+                { name: "Movement (catch)", value: "movement" },
+                { name: "Stream (mania)", value: "stream" },
+                { name: "Jack (mania)", value: "jack" },
+                { name: "LN / Tech (mania)", value: "tech" }
+            )
+    )
+    .addStringOption(option =>
+        option.setName("scoring")
+            .setDescription("Forzar estilo de puntuación (classic/stable o lazer)")
+            .setRequired(false)
+            .addChoices(
+                { name: "Stable / Classic", value: "stable" },
+                { name: "Lazer", value: "lazer" }
+            )
     );
+
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
 
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
 
     const index = interaction.options.getInteger("index");
+    const page = interaction.options.getInteger("page");
     const search = interaction.options.getString("search");
     const mods = interaction.options.getString("mods");
     const modsInclude = interaction.options.getString("mods_include");
@@ -80,9 +121,14 @@ async function run(interaction, res) {
     const nochoke = interaction.options.getBoolean("nochoke");
     const reverse = interaction.options.getBoolean("reverse");
     const sr = interaction.options.getString("sr");
+    const skill = interaction.options.getString("skill");
+    const scoring = interaction.options.getString("scoring");
 
     if (index) {
         args.push(`-i${index}`);
+    }
+    if (page) {
+        args.push(`-p${page}`);
     }
     if (search) {
         args.push("-?", search);
@@ -123,6 +169,14 @@ async function run(interaction, res) {
     }
     if (sr) {
         args.push("-sr", sr);
+    }
+    if (skill) {
+        args.push(`-${skill}`);
+    }
+    if (scoring === "stable") {
+        args.push("-stable");
+    } else if (scoring === "lazer") {
+        args.push("-lazer");
     }
 
     messages.interaction = interaction;

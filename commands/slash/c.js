@@ -40,7 +40,28 @@ const data = new SlashCommandBuilder()
             .setDescription("Mostrar solo jugadas con esta cantidad o más de PP")
             .setRequired(false)
             .setMinValue(0)
+    )
+    .addBooleanOption(option =>
+        option.setName("pass")
+            .setDescription("¿Mostrar únicamente jugadas aprobadas (sin fails)?")
+            .setRequired(false)
+    )
+    .addStringOption(option =>
+        option.setName("scoring")
+            .setDescription("Forzar estilo de puntuación (classic/stable o lazer)")
+            .setRequired(false)
+            .addChoices(
+                { name: "Stable / Classic", value: "stable" },
+                { name: "Lazer", value: "lazer" }
+            )
     );
+
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
 
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
@@ -51,6 +72,8 @@ async function run(interaction, res) {
     const modsExactos = interaction.options.getString("mods");
     const modsContiene = interaction.options.getString("mods_include");
     const umbralPp = interaction.options.getInteger("min_pp");
+    const passOnly = interaction.options.getBoolean("pass");
+    const scoring = interaction.options.getString("scoring");
 
     if (mapa) {
         args.push(mapa);
@@ -69,6 +92,14 @@ async function run(interaction, res) {
     }
     if (umbralPp !== null && umbralPp !== undefined) {
         args.push("-g", umbralPp.toString());
+    }
+    if (passOnly) {
+        args.push("-pass");
+    }
+    if (scoring === "stable") {
+        args.push("-stable");
+    } else if (scoring === "lazer") {
+        args.push("-lazer");
     }
 
     messages.interaction = interaction;

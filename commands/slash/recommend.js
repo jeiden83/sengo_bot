@@ -39,6 +39,13 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     );
 
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
+
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
 
@@ -88,4 +95,4 @@ async function run(interaction, res) {
     return true; // Auto-gestionado
 }
 
-module.exports = { data, run };
+module.exports = { data, run, description: "Recomienda mapas de farm (PP) personalizados" };

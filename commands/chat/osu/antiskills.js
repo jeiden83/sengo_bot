@@ -80,7 +80,7 @@ async function run(messages, args) {
                 if (linked && linked.droid_uid) {
                     osuUser = await getOsuUser({ username: [String(linked.droid_uid)], gamemode: "osu", server: "droid" });
                 } else {
-                    return `⚠️ No tienes una cuenta de \`osu!droid\` vinculada. Usa \`s.droid link <nombre_o_uid>\` o especifica un usuario con \`s.antiskills -droid <usuario>\`.`;
+                    return `⚠️ No tienes una cuenta de \`osu!droid\` vinculada. Usa \`s.link -droid <nombre_o_uid>\` o especifica un usuario con \`s.antiskills -droid <usuario>\`.`;
                 }
             } else if (linked && (linked.osu_id || linked.username)) {
                 const queryUser = String(linked.osu_id || linked.username);

@@ -229,7 +229,7 @@ async function run(messages, args) {
                     fetchedMode = "osu";
                 } else {
                     await progressPromise;
-                    const noDroidErr = `⚠️ No tienes una cuenta de \`osu!droid\` vinculada. Usa \`s.droid link <nombre_o_uid>\` o especifica un usuario con \`s.card -droid <usuario>\`.`;
+                    const noDroidErr = `⚠️ No tienes una cuenta de \`osu!droid\` vinculada. Usa \`s.link -droid <nombre_o_uid>\` o especifica un usuario con \`s.card -droid <usuario>\`.`;
                     await cleanupProgress();
                     return isSlash ? { content: noDroidErr, embeds: [] } : noDroidErr;
                 }

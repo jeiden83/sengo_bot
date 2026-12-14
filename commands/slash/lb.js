@@ -1,11 +1,12 @@
 const { SlashCommandBuilder } = require("discord.js");
 const lbChatCommand = require("../chat/osu/lb.js");
-const { addModoOption, parseOsuSlashArgs, wrapSlashMessage } = require("../utils/slashUtils.js");
+const { addModoOption, addServidorOption, parseOsuSlashArgs, wrapSlashMessage } = require("../utils/slashUtils.js");
 
 const data = new SlashCommandBuilder()
     .setName("lb")
     .setDescription("Muestra la tabla de clasificación (leaderboard) de osu! en el último mapa enviado")
     .addStringOption(addModoOption)
+    .addStringOption(addServidorOption)
     .addStringOption(option =>
         option.setName("map")
             .setDescription("ID o URL del beatmap de osu!")
@@ -14,6 +15,11 @@ const data = new SlashCommandBuilder()
     .addStringOption(option =>
         option.setName("country")
             .setDescription("Filtrar por código de país (ej: CL, VE). Escribe SELF para autodetectar tu país.")
+            .setRequired(false)
+    )
+    .addStringOption(option =>
+        option.setName("friends")
+            .setDescription("Ranking de amigos o del servidor (escribe SELF para el servidor actual, o un usuario)")
             .setRequired(false)
     )
     .addIntegerOption(option =>
@@ -42,11 +48,19 @@ const data = new SlashCommandBuilder()
             )
     );
 
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
+
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
 
     const map = interaction.options.getString("map");
     const country = interaction.options.getString("country");
+    const friends = interaction.options.getString("friends");
     const page = interaction.options.getInteger("page");
     const mods = interaction.options.getString("mods");
     const modsInclude = interaction.options.getString("mods_include");
@@ -57,6 +71,13 @@ async function run(interaction, res) {
     }
     if (country !== null && country !== undefined) {
         args.push("-pais", country);
+    }
+    if (friends !== null && friends !== undefined) {
+        if (friends.trim().toUpperCase() === "SELF") {
+            args.push("-friends");
+        } else {
+            args.push("-friends", friends);
+        }
     }
     if (page) {
         args.push(`-p${page}`);

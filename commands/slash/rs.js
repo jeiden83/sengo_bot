@@ -29,7 +29,28 @@ const data = new SlashCommandBuilder()
         option.setName("rework")
             .setDescription("¿Evaluar la jugada reciente bajo el sistema de Rework (PP por estilo)?")
             .setRequired(false)
+    )
+    .addBooleanOption(option =>
+        option.setName("pass")
+            .setDescription("¿Mostrar únicamente jugadas aprobadas (sin fails)?")
+            .setRequired(false)
+    )
+    .addStringOption(option =>
+        option.setName("scoring")
+            .setDescription("Forzar estilo de puntuación (classic/stable o lazer)")
+            .setRequired(false)
+            .addChoices(
+                { name: "Stable / Classic", value: "stable" },
+                { name: "Lazer", value: "lazer" }
+            )
     );
+
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
 
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
@@ -38,6 +59,8 @@ async function run(interaction, res) {
     const lista = interaction.options.getBoolean("list");
     const mejor = interaction.options.getBoolean("best");
     const rework = interaction.options.getBoolean("rework");
+    const passOnly = interaction.options.getBoolean("pass");
+    const scoring = interaction.options.getString("scoring");
 
     if (index) {
         args.push(`-i${index}`);
@@ -50,6 +73,14 @@ async function run(interaction, res) {
     }
     if (rework) {
         args.push("-rework");
+    }
+    if (passOnly) {
+        args.push("-pass");
+    }
+    if (scoring === "stable") {
+        args.push("-stable");
+    } else if (scoring === "lazer") {
+        args.push("-lazer");
     }
 
     messages.interaction = interaction;

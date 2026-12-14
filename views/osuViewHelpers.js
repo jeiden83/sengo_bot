@@ -320,7 +320,8 @@ function getDifficultyEmoji(stars, mode = 'osu') {
 function buildRecentButtonsRow(current, total, score, renderDisabled = false, scoreMode = 'classic') {
     const row1 = buildPaginationRow({ prefix: 'rs', current, total, oneIndexed: true });
 
-    const canRender = score &&
+    const isDroid = Boolean(score && (score.user?.server === 'droid' || score.server === 'droid' || score.droid_mods !== undefined));
+    const canRender = !isDroid && score &&
         (score.mode === 'osu' || score.ruleset_id === 0) &&
         (score.id !== undefined && score.id !== null) &&
         score.replay === true;
@@ -336,16 +337,18 @@ function buildRecentButtonsRow(current, total, score, renderDisabled = false, sc
         );
     }
 
-    const toggleLabel = scoreMode === 'lazer' ? 'Classic 🎮' : 'Lazer 🌐';
-    const toggleId = `rs_toggle_score_${scoreMode}`;
-    row2.addComponents(
-        new ButtonBuilder()
-            .setCustomId(toggleId)
-            .setLabel(toggleLabel)
-            .setStyle(ButtonStyle.Secondary)
-    );
+    if (!isDroid) {
+        const toggleLabel = scoreMode === 'lazer' ? 'Classic 🎮' : 'Lazer 🌐';
+        const toggleId = `rs_toggle_score_${scoreMode}`;
+        row2.addComponents(
+            new ButtonBuilder()
+                .setCustomId(toggleId)
+                .setLabel(toggleLabel)
+                .setStyle(ButtonStyle.Secondary)
+        );
+    }
 
-    return [row1, row2];
+    return row2.components.length > 0 ? [row1, row2] : [row1];
 }
 
 /**
@@ -360,7 +363,8 @@ function buildCompareSingleButtonsRow(current, total, score, renderDisabled = fa
         customSuffixes: { first: 'first', prev: 'prev', next: 'next', last: 'last' }
     });
 
-    const canRender = score &&
+    const isDroid = Boolean(score && (score.user?.server === 'droid' || score.server === 'droid' || score.droid_mods !== undefined));
+    const canRender = !isDroid && score &&
         (score.mode === 'osu' || score.ruleset_id === 0) &&
         (score.id !== undefined && score.id !== null) &&
         score.replay === true;
@@ -376,16 +380,18 @@ function buildCompareSingleButtonsRow(current, total, score, renderDisabled = fa
         );
     }
 
-    const toggleLabel = scoreMode === 'lazer' ? 'Classic 🎮' : 'Lazer 🌐';
-    const toggleId = `c_single_toggle_score_${scoreMode}`;
-    row2.addComponents(
-        new ButtonBuilder()
-            .setCustomId(toggleId)
-            .setLabel(toggleLabel)
-            .setStyle(ButtonStyle.Secondary)
-    );
+    if (!isDroid) {
+        const toggleLabel = scoreMode === 'lazer' ? 'Classic 🎮' : 'Lazer 🌐';
+        const toggleId = `c_single_toggle_score_${scoreMode}`;
+        row2.addComponents(
+            new ButtonBuilder()
+                .setCustomId(toggleId)
+                .setLabel(toggleLabel)
+                .setStyle(ButtonStyle.Secondary)
+        );
+    }
 
-    return [row1, row2];
+    return row2.components.length > 0 ? [row1, row2] : [row1];
 }
 
 /**
@@ -400,7 +406,8 @@ function buildTopSingleButtonsRow(current, total, score, renderDisabled = false,
         customSuffixes: { first: 'first', prev: 'prev', next: 'next', last: 'last' }
     });
 
-    const canRender = score &&
+    const isDroid = Boolean(score && (score.user?.server === 'droid' || score.server === 'droid' || score.droid_mods !== undefined));
+    const canRender = !isDroid && score &&
         (score.mode === 'osu' || score.ruleset_id === 0) &&
         (score.id !== undefined && score.id !== null) &&
         score.replay === true;
@@ -416,16 +423,18 @@ function buildTopSingleButtonsRow(current, total, score, renderDisabled = false,
         );
     }
 
-    const toggleLabel = scoreMode === 'lazer' ? 'Classic 🎮' : 'Lazer 🌐';
-    const toggleId = `top_toggle_score_${scoreMode}`;
-    row2.addComponents(
-        new ButtonBuilder()
-            .setCustomId(toggleId)
-            .setLabel(toggleLabel)
-            .setStyle(ButtonStyle.Secondary)
-    );
+    if (!isDroid) {
+        const toggleLabel = scoreMode === 'lazer' ? 'Classic 🎮' : 'Lazer 🌐';
+        const toggleId = `top_toggle_score_${scoreMode}`;
+        row2.addComponents(
+            new ButtonBuilder()
+                .setCustomId(toggleId)
+                .setLabel(toggleLabel)
+                .setStyle(ButtonStyle.Secondary)
+        );
+    }
 
-    return [row1, row2];
+    return row2.components.length > 0 ? [row1, row2] : [row1];
 }
 
 const GAMEMODE_DISPLAY_NAMES = {

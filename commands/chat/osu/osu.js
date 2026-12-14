@@ -237,7 +237,7 @@ async function run(messages, args) {
     const is_detailed = osu_userdata.parsed_args.detailed || false;
 
     let osuworld_data = null;
-    if (osu_userdata.fn_response && osu_userdata.fn_response.id) {
+    if (osu_userdata.fn_response && osu_userdata.fn_response.id && osu_userdata.fn_response.server !== 'droid') {
         osuworld_data = await getOsuWorldUser(osu_userdata.fn_response.id, osu_userdata.parsed_args.gamemode);
     }
 

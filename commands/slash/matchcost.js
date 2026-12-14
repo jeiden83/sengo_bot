@@ -49,6 +49,13 @@ const data = new SlashCommandBuilder()
             )
     );
 
+if (typeof data.setIntegrationTypes === 'function') {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === 'function') {
+    data.setContexts([0, 1, 2]);
+}
+
 async function run(interaction, res) {
     const messages = createSlashMessagesContext(interaction, res);
     const args = [];

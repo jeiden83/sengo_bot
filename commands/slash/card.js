@@ -83,7 +83,7 @@ async function run(interaction, res, chat_commands) {
     if (targetUser) args.push(targetUser);
     if (modo) args.push(`-${modo}`);
     if (servidor) args.push(`-${servidor}`);
-    if (preset) args.push(`-${preset}`);
+    if (preset) args.push(preset === "droid" ? "-preset_droid" : `-${preset}`);
     if (cardType === "mapper") args.push("-mapper");
     else if (cardType === "player") args.push("-jugador");
     if (isEmbed) args.push("-embed");

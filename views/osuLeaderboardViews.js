@@ -120,13 +120,13 @@ function doOsuLbEmbed(message, scores_chunk, beatmap_metadata, startIndex = 0, t
     scores_chunk.forEach((score, i) => {
         const globalIndex = startIndex + i + 1;
         const countryCode = score.user?.country_code || score.country_code || "";
-        const flag = getFlagEmoji(countryCode);
+        const flag = (countryCode && countryCode !== "XX") ? `${getFlagEmoji(countryCode)} ` : "";
         const username = score.user?.username || score.username || 'Usuario';
         const userId = score.user?.id || score.user_id;
         const userUrl = score.user?.server === 'droid'
             ? `https://osudroid.moe/profile.php?uid=${userId}`
             : (score.user?.server === 'gatari' ? `https://osu.gatari.pw/u/${userId}` : `https://osu.ppy.sh/users/${userId}`);
-        const userLink = `[${username}](${userUrl})`;
+        const userLink = userId ? `[${username}](${userUrl})` : `**${username}**`;
 
         const isDroid = score.user?.server === 'droid' || score.server === 'droid' || score.droid_mods !== undefined || parsed_args?.server === 'droid';
         const isLazer = isLazerScore(score);
@@ -139,9 +139,9 @@ function doOsuLbEmbed(message, scores_chunk, beatmap_metadata, startIndex = 0, t
         const beatmap_max_combo = beatmap_metadata.max_combo;
 
         const activeGamemode = parsed_args.gamemode || beatmap_metadata.mode || 'osu';
-        const stats_str = getPlainStatsString(score.statistics, activeGamemode);
+        const stats_str = score.statistics ? getPlainStatsString(score.statistics, activeGamemode) : null;
         let ratio_str = "";
-        if (activeGamemode === 'mania') {
+        if (activeGamemode === 'mania' && score.statistics) {
             const stats = score.statistics || {};
             const perfect = stats.perfect !== undefined ? stats.perfect : (stats.count_geki || 0);
             const great = stats.great !== undefined ? stats.great : (stats.count_300 || 0);
@@ -150,7 +150,8 @@ function doOsuLbEmbed(message, scores_chunk, beatmap_metadata, startIndex = 0, t
         }
 
         const pp = score.pp ? formatDecimal(score.pp, locale, 2) : formatDecimal(0, locale, 2);
-        const time_set = `<t:${Math.floor((new Date(score.ended_at || score.created_at)).getTime() / 1000)}:R>`;
+        const rawDate = score.ended_at || score.created_at;
+        const time_set = rawDate ? `<t:${Math.floor((new Date(rawDate)).getTime() / 1000)}:R>` : null;
 
         let grade_emoji = getGradeEmoji(score.rank, score.passed);
 
@@ -163,7 +164,9 @@ function doOsuLbEmbed(message, scores_chunk, beatmap_metadata, startIndex = 0, t
         const formatted_pp = isFirst ? `__**${pp}pp**__` : `__${pp}pp__`;
         const formatted_combo = isFirst ? `**x${max_combo}**` : `x${max_combo}`;
 
-        const score_line = `${rank_pos}${global_rank} ▸ ${flag} ${userLink} ▸ ${formatted_score} ▸ ${formatted_accuracy}${ratio_str} ▸ ${formatted_pp} ▸ ${formatted_combo}/${beatmap_max_combo} ▸ +${mods_used}\n ▸ ${time_set} ▸ ${stats_str}\n\n`;
+        const sublineParts = [time_set, stats_str].filter(Boolean);
+        const subline = sublineParts.length > 0 ? `\n ▸ ${sublineParts.join(' ▸ ')}` : "";
+        const score_line = `${rank_pos}${global_rank} ▸ ${flag}${userLink} ▸ ${formatted_score} ▸ ${formatted_accuracy}${ratio_str} ▸ ${formatted_pp} ▸ ${formatted_combo}/${beatmap_max_combo} ▸ +${mods_used}${subline}\n\n`;
 
         embed_description = embed_description.concat(score_line);
     });
@@ -208,7 +211,7 @@ function doOsuLbContent(beatmap_metadata, targetGamemode, countryCode = null, fr
     const { difficulty_rating, version, url } = beatmap_metadata;
     const serverKey = serverName && serverName.toLowerCase().includes('droid') ? 'droid' : null;
     const displayMode = getDisplayGamemode(targetGamemode, serverKey);
-    const suffix = isLazerMode ? " (lazer)" : " (stable)";
+    const suffix = serverKey === 'droid' ? "" : (isLazerMode ? " (lazer)" : " (stable)");
 
     const starsFormatted = formatDecimal(difficulty_rating || 0, locale, 2);
     const mapa = `[${title} [${version}] - ${starsFormatted + '★'} ](${url})`;

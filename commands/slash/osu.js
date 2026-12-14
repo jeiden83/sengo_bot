@@ -11,6 +11,10 @@ const data = new SlashCommandBuilder()
     .addBooleanOption(option =>
         option.setName("average")
             .setDescription("Muestra las estadísticas y promedios de las 200 mejores jugadas")
+    )
+    .addBooleanOption(option =>
+        option.setName("detailed")
+            .setDescription("Muestra el perfil detallado incluyendo estadísticas extendidas e insignias (-d)")
     );
 
 if (typeof data.setIntegrationTypes === "function") {
@@ -22,6 +26,9 @@ if (typeof data.setContexts === "function") {
 
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
+    if (interaction.options.getBoolean("detailed")) {
+        args.push("-d");
+    }
     const result = await osuChatCommand.run(messages, args);
     return result || true;
 }
