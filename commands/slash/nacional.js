@@ -1,11 +1,12 @@
 const { SlashCommandBuilder } = require("discord.js");
 const nacionalChatCommand = require("../chat/osu/nacional.js");
-const { addModoOption, parseOsuSlashArgs, createSlashMessagesContext } = require("../utils/slashUtils.js");
+const { addModoOption, addServidorOption, parseOsuSlashArgs, createSlashMessagesContext } = require("../utils/slashUtils.js");
 
 const data = new SlashCommandBuilder()
     .setName("nacional")
     .setDescription("Muestra la tabla de clasificación por Performance Points (pp) de un país")
     .addStringOption(addModoOption)
+    .addStringOption(addServidorOption)
     .addStringOption(option =>
         option.setName("country")
             .setDescription("Código de país de 2 letras (ej: MX, CL, VE). Escribe SELF para autodetectar.")
@@ -72,6 +73,13 @@ const data = new SlashCommandBuilder()
                 { name: "Stamina", value: "stamina" }
             )
     );
+
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
 
 async function run(interaction, res) {
     const { args } = parseOsuSlashArgs(interaction, res);

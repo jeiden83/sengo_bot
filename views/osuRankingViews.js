@@ -6,7 +6,7 @@ const { t } = require("../utils/i18n.js");
 /**
  * Genera el embed con la tabla del ranking nacional o regional comprimido.
  */
-function doOsuRankingEmbed({ chunk, total, startIndex, countryFilter, gamemodeName, targetGamemode, isAccSort, isScoreSort, isTotalScoreSort, isRegional, regionName, message, isTopsSort }) {
+function doOsuRankingEmbed({ chunk, total, startIndex, countryFilter, gamemodeName, targetGamemode, server = 'bancho', isAccSort, isScoreSort, isTotalScoreSort, isRegional, regionName, message, isTopsSort }) {
     const locale = message.locale || 'es';
     const countryInfo = country_codes[countryFilter];
     const countryName = countryInfo ? countryInfo.country : (chunk[0]?.user?.country?.name || countryFilter);
@@ -67,8 +67,11 @@ function doOsuRankingEmbed({ chunk, total, startIndex, countryFilter, gamemodeNa
             }
         }
 
-        const firstLine = `${localRank} ${flag} [**${username}**](https://osu.ppy.sh/users/${userId}) - ${mainValueStr}`;
-        return `${firstLine}\n${secondLine}`;
+        const userUrl = server === 'droid'
+            ? `https://osudroid.moe/profile.php?uid=${userId}`
+            : `https://osu.ppy.sh/users/${userId}`;
+        const firstLine = `${localRank} ${flag} [**${username}**](${userUrl}) - ${mainValueStr}`;
+        return secondLine ? `${firstLine}\n${secondLine}` : firstLine;
     });
 
     const currentPage = Math.floor(startIndex / 10) + 1;

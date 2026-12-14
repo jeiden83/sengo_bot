@@ -18,6 +18,13 @@ const data = new SlashCommandBuilder()
     .addStringOption(addModoOption)
     .addStringOption(addServidorOption);
 
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
+
 async function run(interaction, res) {
     const jugador1 = interaction.options.getString("player1");
     const jugador2 = interaction.options.getString("player2");

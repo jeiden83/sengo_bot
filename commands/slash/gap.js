@@ -1,11 +1,12 @@
 const { SlashCommandBuilder } = require("discord.js");
 const gapChatCommand = require("../chat/osu/gap.js");
-const { addModoOption, parseOsuSlashArgs } = require("../utils/slashUtils.js");
+const { addModoOption, addServidorOption, parseOsuSlashArgs } = require("../utils/slashUtils.js");
 
 const data = new SlashCommandBuilder()
     .setName("gap")
     .setDescription("Muestra el top de puntuaciones del servidor en el último mapa enviado")
     .addStringOption(addModoOption)
+    .addStringOption(addServidorOption)
     .addStringOption(option =>
         option.setName("map")
             .setDescription("ID o URL del beatmap de osu!")
@@ -21,6 +22,13 @@ const data = new SlashCommandBuilder()
             .setDescription("ID del servidor para hacer el gap (solo Owner)")
             .setRequired(false)
     );
+
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
 
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);

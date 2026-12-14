@@ -118,13 +118,14 @@ async function run(messages, args) {
     const countryB = (userB.country_code || 'VE').toUpperCase();
 
     // Fetch top scores, national tops count and snipes history in parallel
+    const isDroidServer = server === 'droid';
     const [scoresA, scoresB, nationalTopsA, nationalTopsB, snipesHistoryA, snipesHistoryB] = await Promise.all([
         getUserTopScores({ username: [userA.id], gamemode, server }).catch(() => null),
         getUserTopScores({ username: [userB.id], gamemode, server }).catch(() => null),
-        OsuScoreModel.getUserNationalTopsCount(userA.id, modeInt, countryA).catch(() => 0),
-        OsuScoreModel.getUserNationalTopsCount(userB.id, modeInt, countryB).catch(() => 0),
-        OsuScoreModel.getUserSnipesHistory(userA.id).catch(() => ({ made: [], received: [] })),
-        OsuScoreModel.getUserSnipesHistory(userB.id).catch(() => ({ made: [], received: [] }))
+        isDroidServer ? Promise.resolve(0) : OsuScoreModel.getUserNationalTopsCount(userA.id, modeInt, countryA).catch(() => 0),
+        isDroidServer ? Promise.resolve(0) : OsuScoreModel.getUserNationalTopsCount(userB.id, modeInt, countryB).catch(() => 0),
+        isDroidServer ? Promise.resolve({ made: [], received: [] }) : OsuScoreModel.getUserSnipesHistory(userA.id).catch(() => ({ made: [], received: [] })),
+        isDroidServer ? Promise.resolve({ made: [], received: [] }) : OsuScoreModel.getUserSnipesHistory(userB.id).catch(() => ({ made: [], received: [] }))
     ]);
 
     // --- Extra Stats & Skills Calculations ---

@@ -145,6 +145,82 @@ async function run(messages, args) {
     let embedPage = parsed_args.page || 1;
     if (embedPage < 1) embedPage = 1;
 
+    // Flujo dedicado para ranking nacional de osu!droid (-droid)
+    if (parsed_args.server === 'droid') {
+        const osuDroidModel = require("../../../models/osuDroidModel.js");
+        const pageCache = new Map();
+
+        const fetchDroidPage = async (ePage) => {
+            const apiPage = Math.floor((ePage - 1) / 5) + 1;
+            let apiData = pageCache.get(apiPage);
+            if (!apiData) {
+                apiData = await osuDroidModel.fetchPlayerLeaderboard(countryFilter, apiPage, 50).catch(() => null);
+                if (apiData) pageCache.set(apiPage, apiData);
+            }
+            const results = apiData?.Results || [];
+            const totalPagesApi = Math.min(Number(apiData?.TotalPages) || 1, 200);
+            const totalItems = totalPagesApi > 1 ? totalPagesApi * 50 : results.length;
+            const offsetInApi = ((ePage - 1) % 5) * 10;
+            const slice = results.slice(offsetInApi, offsetInApi + 10);
+            const chunk = slice.map(r => ({
+                user_id: r.UserId,
+                username: r.Username,
+                pp: Number(r.OverallPP || 0),
+                hit_accuracy: r.Accuracy != null ? (r.Accuracy <= 1 ? r.Accuracy * 100 : r.Accuracy) : null,
+                global_rank: r.GlobalRank || r.Rank || 0,
+                country_rank: r.CountryRank || r.Rank || 0,
+                user: { id: r.UserId, username: r.Username, country_code: (r.Region || countryFilter).toUpperCase() }
+            }));
+            return { chunk, total: totalItems };
+        };
+
+        const initial = await fetchDroidPage(embedPage);
+        if (initial.chunk.length === 0) {
+            return t(locale, 'nacional.no_players') || `❌ No se encontraron jugadores de \`osu!droid\` para **${countryFilter}**.`;
+        }
+
+        const total = initial.total;
+        let currentStart = (embedPage - 1) * 10;
+        const maxPages = Math.max(1, Math.ceil(total / 10));
+
+        const buildDroidEmbed = (chunk, startIdx) => doOsuRankingEmbed({
+            chunk,
+            total,
+            startIndex: startIdx,
+            countryFilter,
+            gamemodeName: 'osu!droid',
+            targetGamemode: 'osu',
+            server: 'droid',
+            message
+        });
+
+        const payload = {
+            embeds: [buildDroidEmbed(initial.chunk, currentStart)],
+            components: total > 10 ? [buildPaginationRow({ prefix: 'nac_droid', current: currentStart, total, pageSize: 10 })] : []
+        };
+        const sent = await message.channel.send(payload);
+        if (total > 10 && sent && typeof sent.createMessageComponentCollector === 'function') {
+            const collector = sent.createMessageComponentCollector({ filter: i => i.user.id === message.author.id, idle: 60000 });
+            collector.on('collect', async i => {
+                try {
+                    await i.deferUpdate();
+                    if (i.customId === 'nac_droid_first') currentStart = 0;
+                    else if (i.customId === 'nac_droid_prev') currentStart = Math.max(0, currentStart - 10);
+                    else if (i.customId === 'nac_droid_next') currentStart = Math.min((maxPages - 1) * 10, currentStart + 10);
+                    else if (i.customId === 'nac_droid_last') currentStart = (maxPages - 1) * 10;
+                    const nextPage = Math.floor(currentStart / 10) + 1;
+                    const nextData = await fetchDroidPage(nextPage);
+                    await sent.edit({
+                        embeds: [buildDroidEmbed(nextData.chunk, currentStart)],
+                        components: [buildPaginationRow({ prefix: 'nac_droid', current: currentStart, total, pageSize: 10 })]
+                    });
+                } catch {}
+            });
+            collector.on('end', async () => { try { await sent.edit({ components: [] }); } catch {} });
+        }
+        return sent;
+    }
+
     // Modo de mejores jugadas por PP a nivel nacional (-pp / -plays)
     const isPPSort = Boolean(parsed_args.ppSort || (Array.isArray(args) && args.some(a => typeof a === 'string' && (a.toLowerCase() === '-pp' || a.toLowerCase() === '-plays'))));
     if (isPPSort) {

@@ -26,9 +26,12 @@ async function doOsuGapEmbed(message, user_scores, beatmap_metadata, startIndex 
         const username = score.user?.username || score.username || `User ${score.user_id}`;
 
         const userId = score.user?.id || score.user_id;
-        const username_link = userId ? `[${username}](https://osu.ppy.sh/users/${userId})` : `*${username}*`;
-
         const isDroid = score.user?.server === 'droid' || score.server === 'droid' || score.droid_mods !== undefined;
+        const userUrl = isDroid
+            ? `https://osudroid.moe/profile.php?uid=${userId}`
+            : `https://osu.ppy.sh/users/${userId}`;
+        const username_link = userId ? `[${username}](${userUrl})` : `*${username}*`;
+
         const isLazer = isLazerScore(score);
         const mods_used = formatMods(score.mods, isLazer, isDroid);
 

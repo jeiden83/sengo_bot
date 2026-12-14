@@ -64,11 +64,155 @@ async function run(messages, args){
     const locale = message.locale || 'es';
 
     const parsed_args = argsParserNoCommand(args);
-    const {beatmap_url, bad_response} = reply ? await findBeatmapInChannel(reply, true, parsed_args.index) : await findBeatmapInChannel(message, false, parsed_args.index);
-    if(!beatmap_url) return bad_response;
+    let beatmap_url = parsed_args.beatmap_url;
+    let bad_response = null;
+    if (!beatmap_url) {
+        const channelRes = reply ? await findBeatmapInChannel(reply, true, parsed_args.index) : await findBeatmapInChannel(message, false, parsed_args.index);
+        beatmap_url = channelRes?.beatmap_url;
+        bad_response = channelRes?.bad_response;
+    }
+    if (!beatmap_url) return bad_response;
 
     // Para revisar el modo de juego y estado del beatmap
     const beatmap_metadata = await getBeatmap(beatmap_url);
+
+    // Flujo dedicado para osu!droid (-droid)
+    if (parsed_args.server === 'droid') {
+        const targetGuildId = parsed_args.targetGuildId;
+        if (targetGuildId && message.author.id !== process.env.OWNER_ID) {
+            return t(locale, 'gap.err_creator_only_server');
+        }
+        const hasBypassFlag = args && args.some(arg => typeof arg === 'string' && arg.toLowerCase().trim() === '-bypass');
+        if (hasBypassFlag && message.author.id !== process.env.OWNER_ID) {
+            return t(locale, 'gap.err_creator_only_bypass');
+        }
+        const isSengoGuild = message.guild && message.guild.id === process.env.SENGOBOT_GUILD_ID;
+        const bypass = hasBypassFlag || isSengoGuild;
+        if (!message.guild && !bypass && !targetGuildId) {
+            return { content: t(locale, 'gap.err_server_only') };
+        }
+
+        const BeatmapModel = require("../../../models/BeatmapModel.js");
+        const osuDroidModel = require("../../../models/osuDroidModel.js");
+        const checksum = beatmap_metadata?.checksum || await BeatmapModel.ensureBeatmapChecksum(beatmap_metadata).catch(() => null);
+        if (!checksum) {
+            return '❌ No se pudo obtener el hash del beatmap.';
+        }
+
+        const effectiveGuildId = targetGuildId || (!bypass && message.guild ? message.guild.id : null);
+        const uidSet = new Set();
+        const linkedDroid = await osuDroidModel.getLinkedDroidUsers(effectiveGuildId);
+        for (const u of linkedDroid) uidSet.add(String(u.droid_uid));
+
+        if (!bypass && message.guild && !targetGuildId) {
+            try {
+                let membersCache = message.guild.members?.cache;
+                if (typeof message.guild.members?.fetch === 'function') {
+                    membersCache = await message.guild.members.fetch().catch(() => message.guild.members?.cache);
+                }
+                if (membersCache && membersCache.size > 0) {
+                    const allDroid = await osuDroidModel.getLinkedDroidUsers(null);
+                    for (const u of allDroid) {
+                        if (membersCache.has(u.discord_id)) uidSet.add(String(u.droid_uid));
+                    }
+                }
+            } catch {}
+        }
+
+        if (uidSet.size === 0) {
+            return { content: '❌ No se encontraron usuarios con cuenta de `osu!droid` vinculada en este servidor.' };
+        }
+
+        const lbData = await osuDroidModel.fetchLeaderboardByHash(checksum, 1).catch(() => null);
+        const top50ByUid = new Map();
+        for (const p of (lbData?.Top50Plays || [])) {
+            const match = typeof p.AvatarUrl === 'string' ? p.AvatarUrl.match(/\/userid\/(\d+)/i) : null;
+            const uid = p.UserId || p.Uid || (match ? Number(match[1]) : null);
+            if (!uid) continue;
+            top50ByUid.set(String(uid), {
+                id: p.ScoreId,
+                total_score: p.MapTotalScore || 0,
+                legacy_total_score: p.MapTotalScore || 0,
+                accuracy: p.MapAccuracy || 0,
+                max_combo: p.MapCombo || 0,
+                rank: p.MapRank || 'A',
+                passed: p.MapRank !== 'F',
+                pp: p.MapPP || 0,
+                mods: Array.isArray(p.Mods) ? p.Mods : [],
+                droid_mods: p.Mods,
+                statistics: { count_300: p.MapPerfect || 0, count_100: p.MapGood || 0, count_50: p.MapBad || 0, count_miss: p.MapMiss || 0 },
+                ended_at: p.PlayedDate || new Date().toISOString(),
+                user: { id: uid, username: p.Username, country_code: p.Region ? String(p.Region).toUpperCase() : '', server: 'droid' }
+            });
+        }
+
+        const droidScores = [];
+        const missingUids = [];
+        for (const uid of uidSet) {
+            if (top50ByUid.has(uid)) droidScores.push(top50ByUid.get(uid));
+            else missingUids.push(uid);
+        }
+
+        // ponytail: tope de 12 consultas a /score-search para cuidar el rate limit de osu!droid (20 req/min)
+        const queried = await Promise.all(missingUids.slice(0, 12).map(uid => osuDroidModel.searchScore(uid, checksum).catch(() => [])));
+        for (const arr of queried) {
+            if (!Array.isArray(arr) || arr.length === 0) continue;
+            const best = arr.reduce((a, b) => ((b.pp || 0) > (a.pp || 0) ? b : a), arr[0]);
+            droidScores.push({
+                id: best.id,
+                total_score: best.score || 0,
+                legacy_total_score: best.score || 0,
+                accuracy: best.accuracy || 0,
+                max_combo: best.combo || 0,
+                rank: best.mark || 'A',
+                passed: best.mark !== 'F',
+                pp: best.pp || 0,
+                mods: Array.isArray(best.mods) ? best.mods : [],
+                droid_mods: best.mods,
+                statistics: { count_300: best.perfect || 0, count_100: best.good || 0, count_50: best.bad || 0, count_miss: best.miss || 0 },
+                ended_at: best.date ? new Date(best.date * 1000).toISOString() : new Date().toISOString(),
+                user: { id: best.uid, username: best.username || `UID ${best.uid}`, country_code: '', server: 'droid' }
+            });
+        }
+
+        const filteredDroid = parsed_args.filterPass ? droidScores.filter(s => s.passed) : droidScores;
+        if (filteredDroid.length === 0) {
+            return { content: `❌ Ninguno de los **${uidSet.size}** jugadores de \`osu!droid\` vinculados tiene puntuaciones registradas en este mapa.` };
+        }
+
+        filteredDroid.sort((a, b) => (b.pp || 0) - (a.pp || 0) || (b.total_score || 0) - (a.total_score || 0));
+        beatmap_metadata.mode = 'osu';
+        const total_plays = filteredDroid.length;
+        const max_pages = Math.max(1, Math.ceil(total_plays / 5));
+        let startIndex = 0;
+        const chunk = filteredDroid.slice(0, 5);
+        const content = doOsuGapContent(beatmap_metadata, Array.from(uidSet), filteredDroid, 1, max_pages, locale) + ' *(osu!droid)*';
+        const embed = await doOsuGapEmbed(message, chunk, beatmap_metadata, 0, total_plays, locale);
+        const payload = {
+            content,
+            embeds: [embed],
+            components: total_plays > 5 ? [buildPaginationRow({ prefix: 'gap', current: 0, total: total_plays, pageSize: 5 })] : []
+        };
+        const sent = (reply && typeof reply.reply === 'function') ? await reply.reply(payload) : await message.channel.send(payload);
+        if (total_plays > 5 && sent && typeof sent.createMessageComponentCollector === 'function') {
+            const collector = sent.createMessageComponentCollector({ filter: i => i.user.id === message.author.id, idle: 60000 });
+            collector.on('collect', async i => {
+                try {
+                    await i.deferUpdate();
+                    if (i.customId === 'gap_first') startIndex = 0;
+                    else if (i.customId === 'gap_prev') startIndex = Math.max(0, startIndex - 5);
+                    else if (i.customId === 'gap_next') startIndex = Math.min(total_plays - 1, startIndex + 5);
+                    else if (i.customId === 'gap_last') startIndex = (max_pages - 1) * 5;
+                    const pageNum = Math.floor(startIndex / 5) + 1;
+                    const newContent = doOsuGapContent(beatmap_metadata, Array.from(uidSet), filteredDroid, pageNum, max_pages, locale) + ' *(osu!droid)*';
+                    const newEmbed = await doOsuGapEmbed(message, filteredDroid.slice(startIndex, startIndex + 5), beatmap_metadata, startIndex, total_plays, locale);
+                    await sent.edit({ content: newContent, embeds: [newEmbed], components: [buildPaginationRow({ prefix: 'gap', current: startIndex, total: total_plays, pageSize: 5 })] });
+                } catch {}
+            });
+            collector.on('end', async () => { try { await sent.edit({ components: [] }); } catch {} });
+        }
+        return sent;
+    }
 
     const targetGamemode = parsed_args.gamemode || beatmap_metadata.mode;
     const modeAttrs = await getBeatmapModeAttributes(beatmap_metadata, targetGamemode, parsed_args.ppEngine);

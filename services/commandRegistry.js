@@ -671,7 +671,7 @@ const COMMAND_DEFINITIONS = {
     nacional: {
         intent: "Ver ranking nacional de jugadores de un país o mejores jugadas registradas en el país (nacional, ranking nacional, top jugadores del país, mejores jugadores de colombia/chile/venezuela/etc, ranking por país)",
         category: "osu",
-        flags: ['gamemode', 'nacional_options', 'star_rating_cond', 'country', 'page']
+        flags: ['gamemode', 'server', 'nacional_options', 'star_rating_cond', 'country', 'page']
     },
     regional: {
         intent: "Ver ranking regional de jugadores (regional, ranking regional, tabla de región)",
