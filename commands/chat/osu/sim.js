@@ -133,13 +133,13 @@ function parseSimArgs(args) {
                 modStr = argsList[++i].trim();
             }
             if (modStr) {
-                const sanitized = modStr.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                const sanitized = modStr.toUpperCase().replace(/[^A-Z0-9.()]/g, '');
                 options.mods = options.mods ? `${options.mods}${sanitized}` : sanitized;
             }
             continue;
         }
         if ((lower === '-mods' || (lower === '-m' && !/^\d+$/.test(argsList[i + 1] || ''))) && i + 1 < argsList.length) {
-            const sanitized = argsList[i + 1].toUpperCase().replace(/[^A-Z0-9]/g, '');
+            const sanitized = argsList[i + 1].toUpperCase().replace(/[^A-Z0-9.()]/g, '');
             options.mods = options.mods ? `${options.mods}${sanitized}` : sanitized;
             i++;
             continue;
@@ -320,8 +320,9 @@ async function run(messages, args) {
     const rawActiveMods = simOptions.mods || 'NM';
     const cleanActiveMods = rawActiveMods.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const activeModsStr = (cleanActiveMods === '' || cleanActiveMods === 'NM') ? 'NM' : cleanActiveMods;
+    const droidModsInput = (rawActiveMods.toUpperCase() === 'NM' || rawActiveMods.trim() === '') ? null : rawActiveMods;
 
-    let beatmapMaxCombo, totalObjects, perfMax, perfSim, perfFC, hitsResult, misses, combo;
+    let beatmapMaxCombo, totalObjects, perfMax, perfSim, perfFC, hitsResult, misses, combo, droidSerializedMods = null;
 
     if (isDroid) {
         const fs = require('fs');
@@ -331,7 +332,8 @@ async function run(messages, args) {
             return t(locale, 'sim.err_fetch_map');
         }
         const osuContent = fs.readFileSync(filePath, 'utf8');
-        const droidBase = droidEngine.calculateDroidMapPerformance(osuContent, activeModsStr === 'NM' ? null : activeModsStr, { accuracies: [100] }, String(beatmapData.id));
+        droidSerializedMods = droidModsInput ? droidEngine.parseMods(droidModsInput).serializeMods() : [];
+        const droidBase = droidEngine.calculateDroidMapPerformance(osuContent, droidModsInput, { accuracies: [100] }, String(beatmapData.id));
         beatmapMaxCombo = droidBase.maxCombo || beatmapData.max_combo || 1;
         totalObjects = droidBase.totalObjects || 100;
 
@@ -348,7 +350,7 @@ async function run(messages, args) {
             mode: 'osu'
         });
 
-        const droidSim = droidEngine.calculateDroidMapPerformance(osuContent, activeModsStr === 'NM' ? null : activeModsStr, {
+        const droidSim = droidEngine.calculateDroidMapPerformance(osuContent, droidModsInput, {
             accuracies: [100],
             sim: {
                 combo,
@@ -547,8 +549,10 @@ async function run(messages, args) {
         max_combo: combo,
         passed: misses === 0 || hitsResult.accuracy > 50,
         rank: grade,
-        mods: activeModsStr === 'NM' ? [] : (activeModsStr.match(/.{1,2}/g) || []),
-        ...(isDroid ? { droid_mods: activeModsStr === 'NM' ? [] : (activeModsStr.match(/.{1,2}/g) || []).map(a => ({ acronym: a })) } : {}),
+        mods: isDroid
+            ? (droidSerializedMods || [])
+            : (activeModsStr === 'NM' ? [] : (activeModsStr.match(/.{1,2}/g) || [])),
+        ...(isDroid ? { droid_mods: droidSerializedMods || [] } : {}),
         statistics: {
             count_300: hitsResult.count300,
             count_100: hitsResult.count100,
