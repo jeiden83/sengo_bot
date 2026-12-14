@@ -1094,12 +1094,18 @@ function getBeatmapAdjustedStats(beatmap = {}, mods = [], mode = 'osu') {
     const originalBaseHp = baseHp;
 
     let explicitClockRate = null;
+    let droidRateMultiplier = null;
+    let hasDT = false;
+    let hasHT = false;
 
     // Si hay mod DA (Difficulty Adjust) o rate adjust, extraer las sobreescrituras de atributos
     if (Array.isArray(mods)) {
         for (const m of mods) {
+            const acr = (typeof m === 'string' ? m : (m?.acronym || '')).toUpperCase();
+            if (acr === 'DT' || acr === 'NC') hasDT = true;
+            if (acr === 'HT' || acr === 'DC') hasHT = true;
+
             if (typeof m === 'object' && m !== null) {
-                const acr = (m.acronym || '').toUpperCase();
                 if (acr === 'DA' && m.settings) {
                     if (m.settings.circle_size !== undefined && m.settings.circle_size !== null) {
                         baseCs = Number(m.settings.circle_size);
@@ -1119,7 +1125,7 @@ function getBeatmapAdjustedStats(beatmap = {}, mods = [], mode = 'osu') {
                 } else if (m.settings?.clock_rate != null) {
                     explicitClockRate = Number(m.settings.clock_rate);
                 } else if (m.settings?.rateMultiplier != null) {
-                    explicitClockRate = Number(m.settings.rateMultiplier);
+                    droidRateMultiplier = Number(m.settings.rateMultiplier);
                 }
             } else if (typeof m === 'string') {
                 const match = m.match(/^(\d+(?:\.\d+)?)x$/i);
@@ -1128,6 +1134,12 @@ function getBeatmapAdjustedStats(beatmap = {}, mods = [], mode = 'osu') {
                 }
             }
         }
+    }
+
+    // En osu!droid, CS(rateMultiplier) se multiplica con DT/NC (1.5x) o HT/DC (0.75x)
+    if (droidRateMultiplier !== null && Number.isFinite(droidRateMultiplier) && droidRateMultiplier > 0) {
+        const baseSpeedModRate = hasDT ? 1.5 : (hasHT ? 0.75 : 1.0);
+        explicitClockRate = baseSpeedModRate * droidRateMultiplier;
     }
 
     const gameModeMap = {
@@ -1151,13 +1163,19 @@ function getBeatmapAdjustedStats(beatmap = {}, mods = [], mode = 'osu') {
     let clockRate = explicitClockRate || 1.0;
 
     try {
+        const safeBuilderMods = Array.isArray(mods)
+            ? mods.filter(m => {
+                const acr = (typeof m === 'string' ? m : (m?.acronym || '')).toUpperCase();
+                return !['CS', 'PR', 'RV', 'SU', 'RE', 'SC', 'S2'].includes(acr);
+            })
+            : (mods || []);
         const builderParams = {
             cs: baseCs,
             ar: baseAr,
             od: baseOd,
             hp: baseHp,
             mode: activeMode,
-            mods: mods || []
+            mods: safeBuilderMods
         };
         if (explicitClockRate !== null && !isNaN(explicitClockRate) && explicitClockRate > 0) {
             builderParams.clockRate = explicitClockRate;

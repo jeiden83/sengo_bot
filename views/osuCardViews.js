@@ -1080,12 +1080,21 @@ async function _renderOsuCardCanvas(user, topScores, options, locale, mode, cach
                     return !["FL", "NF", "SO", "TD", "SD", "PF", "CL", "RX", "AP", "CS", "PR", "RV", "SU", "RE", "SC", "S2"].includes(acronym);
                 });
                 let explicitClockRate = null;
+                let droidRateMultiplier = null;
+                let hasDT = false;
+                let hasHT = false;
                 for (const m of rawPlayMods) {
+                    const acr = (typeof m === "string" ? m : m?.acronym || "").toUpperCase();
+                    if (acr === "DT" || acr === "NC") hasDT = true;
+                    if (acr === "HT" || acr === "DC") hasHT = true;
                     if (typeof m === "object" && m !== null) {
                         if (m.settings?.speed_change != null) explicitClockRate = Number(m.settings.speed_change);
                         else if (m.settings?.clock_rate != null) explicitClockRate = Number(m.settings.clock_rate);
-                        else if (m.settings?.rateMultiplier != null) explicitClockRate = Number(m.settings.rateMultiplier);
+                        else if (m.settings?.rateMultiplier != null) droidRateMultiplier = Number(m.settings.rateMultiplier);
                     }
+                }
+                if (droidRateMultiplier !== null && Number.isFinite(droidRateMultiplier) && droidRateMultiplier > 0) {
+                    explicitClockRate = (hasDT ? 1.5 : (hasHT ? 0.75 : 1.0)) * droidRateMultiplier;
                 }
                 const diffOptions = { mods: srMods, lazer: true };
                 if (explicitClockRate !== null && !isNaN(explicitClockRate) && explicitClockRate > 0) {
