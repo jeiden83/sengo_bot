@@ -298,8 +298,10 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
 
 #### 📱 osu!droid (Cliente Móvil)
 * **Soporte nativo mediante el flag `-droid` (chat) o `server: osu!droid` (slash)**
-  Integración completa con la infraestructura oficial de osu!droid (`new.osudroid.moe/api2/`) en los comandos estándar:
-  * Perfil, jugadas y tablas: `s.osu -droid`, `s.rs -droid`, `s.top -droid`, `s.lb -droid`, `s.c -droid`, `s.card -droid`, `s.skills -droid` (y sus equivalentes `/osu`, `/rs`, `/top`, `/lb`, `/c`, `/card`, `/skills` con `server: osu!droid`).
+  Integración completa con la infraestructura oficial de osu!droid (`new.osudroid.moe/api2/`) y el motor nativo de dificultad/DPP (`@rian8337/osu-difficulty-calculator`), incluyendo soporte para **Custom Speed (`CS`)** (con multiplicación `DT/HT × CS`):
+  * Perfil, jugadas y tablas: `s.osu -droid`, `s.rs -droid`, `s.top -droid`, `s.lb -droid` (con filtros `-m`, `-mx` y `-friends` de servidor), `s.c -droid`, `s.gap -droid`, `s.nacional -droid`, `s.entre -droid`, `s.card -droid`, `s.skills -droid` (incluyendo `-server` y `-nacional`), `s.antiskills -droid`, `s.recommend -droid` y `s.matchcost -droid`.
+  * Mapas y simulación: `s.m -droid`, `s.sim -droid` (soporta `+CS(1.25x)` / `+HDCS(1.6x)`), y `s.puedo -droid`.
+  * Todos los equivalentes Slash (`/osu`, `/rs`, `/recent`, `/top`, `/lb`, `/c`, `/gap`, `/nacional`, `/entre`, `/card`, `/skills`, `/antiskills`, `/recommend`, `/recomendar`, `/matchcost`, `/m`, `/sim`, `/puedo`) con `server: osu!droid`, soporte User-Installable y paridad en lenguaje natural (`@Sengo`).
   * Vinculación: `s.link -droid <nombre_o_uid>` / `s.link -droid unlink` (o `/link server:osu!droid user:<nombre_o_uid|unlink>`).
 
 ---
