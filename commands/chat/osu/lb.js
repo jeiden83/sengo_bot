@@ -51,13 +51,15 @@ async function run(messages, args) {
             return t(locale, 'leaderboard.no_map_found') || '❌ No se encontró ningún beatmap de osu! en este canal.';
         }
 
+        const BeatmapModel = require("../../../models/BeatmapModel.js");
         const beatmap_metadata = await getBeatmap(beatmap_url);
-        if (!beatmap_metadata || !beatmap_metadata.checksum) {
+        const beatmapChecksum = beatmap_metadata?.checksum || await BeatmapModel.ensureBeatmapChecksum(beatmap_metadata).catch(() => null);
+        if (!beatmap_metadata || !beatmapChecksum) {
             return '❌ No se pudo obtener el hash del beatmap.';
         }
 
         const osuDroidModel = require("../../../models/osuDroidModel.js");
-        const lbData = await osuDroidModel.fetchLeaderboardByHash(beatmap_metadata.checksum, 1);
+        const lbData = await osuDroidModel.fetchLeaderboardByHash(beatmapChecksum, 1);
         const plays = lbData?.Top50Plays || [];
         if (plays.length === 0) {
             return t(locale, 'droid.lb_empty') || '❌ No se encontraron jugadas en osu!droid para este mapa.';

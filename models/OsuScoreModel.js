@@ -1571,7 +1571,7 @@ async function getBeatmapUserAllScores(parsed_args) {
         let bData = null;
         if (!hash && beatmapId) {
             bData = await BeatmapModel.getBeatmap(beatmapId).catch(() => null);
-            hash = bData?.checksum;
+            hash = bData?.checksum || await BeatmapModel.ensureBeatmapChecksum(bData).catch(() => null);
         }
         if (!hash) return [];
 

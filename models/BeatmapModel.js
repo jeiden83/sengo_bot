@@ -218,6 +218,7 @@ async function getBeatmap(beatmap_id, priority = 2) {
             const result = {
                 id: chosenBeatmap.id,
                 beatmapset_id: beatmapset.id,
+                checksum: chosenBeatmap.checksum,
                 max_combo: chosenBeatmap.max_combo || 0,
                 status: beatmapset.status,
                 ar: chosenBeatmap.ar,
@@ -379,6 +380,51 @@ async function getBeatmap(beatmap_id, priority = 2) {
     } finally {
         activeBeatmapPromises.delete(cleanId);
     }
+}
+
+/**
+ * Garantiza que un objeto de beatmap cuente con su hash MD5 (`checksum`).
+ * Necesario porque la tabla `ranked_beatmaps` en Supabase no almacena checksum.
+ * @param {object} beatmap
+ * @returns {Promise<string|null>}
+ */
+async function ensureBeatmapChecksum(beatmap) {
+    if (!beatmap || !beatmap.id) return beatmap?.checksum || null;
+    if (beatmap.checksum) return beatmap.checksum;
+
+    const cleanId = Number(beatmap.id);
+    if (!Number.isFinite(cleanId)) return null;
+
+    // 1. Buscar primero en el índice local de beatmaps (Supabase `beatmaps`)
+    try {
+        const localStatus = await localBeatmapStatus(cleanId);
+        if (localStatus?.checksum) {
+            beatmap.checksum = localStatus.checksum;
+            const cached = beatmapCache.get(cleanId);
+            if (cached?.data) cached.data.checksum = localStatus.checksum;
+            return localStatus.checksum;
+        }
+    } catch {}
+
+    // 2. Fallback a la API v2 de Bancho
+    try {
+        await OsuUserModel.NewloadToken();
+        const details = await osuApiQueue.add(() => v2.beatmaps.details({
+            type: 'difficulty',
+            id: cleanId
+        }), 10);
+        if (details?.checksum) {
+            beatmap.checksum = details.checksum;
+            const cached = beatmapCache.get(cleanId);
+            if (cached?.data) cached.data.checksum = details.checksum;
+            localBeatmapStatus(cleanId, { ...beatmap, checksum: details.checksum }).catch(() => {});
+            return details.checksum;
+        }
+    } catch (err) {
+        Logger.system(`[BeatmapModel] Error obteniendo checksum para beatmap ${cleanId}: ${err.message}`);
+    }
+
+    return null;
 }
 
 /**
@@ -1298,6 +1344,7 @@ const BeatmapModel = {
     getBeatmap_osu,
     downloadBeatmapOsuFile,
     getBeatmap,
+    ensureBeatmapChecksum,
     getBeatmapset,
     batchGetBeatmaps,
     lookupBeatmapByMD5,
