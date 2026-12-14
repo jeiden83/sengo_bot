@@ -42,13 +42,19 @@ async function run(messages, args) {
 
     const parsed_args = argsParserNoCommand(args);
     if (parsed_args.server === 'droid') {
+        if (parsed_args.country) {
+            const countryArg = parsed_args.country === 'SELF' ? '' : ` ${parsed_args.country}`;
+            return t(locale, 'leaderboard.err_droid_country_unsupported', { country: countryArg });
+        }
+
         let beatmap_url = parsed_args.beatmap_url;
+        let findResult = null;
         if (!beatmap_url) {
-            const result = reply ? await findBeatmapInChannel(reply, true, parsed_args.index) : await findBeatmapInChannel(message, false, parsed_args.index);
-            beatmap_url = result?.beatmap_url;
+            findResult = reply ? await findBeatmapInChannel(reply, true, parsed_args.index) : await findBeatmapInChannel(message, false, parsed_args.index);
+            beatmap_url = findResult?.beatmap_url;
         }
         if (!beatmap_url) {
-            return t(locale, 'leaderboard.no_map_found') || '❌ No se encontró ningún beatmap de osu! en este canal.';
+            return findResult?.bad_response || t(locale, 'leaderboard.no_map_found');
         }
 
         const BeatmapModel = require("../../../models/BeatmapModel.js");

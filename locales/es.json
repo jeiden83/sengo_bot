@@ -1240,7 +1240,9 @@
     "content_country": "**Tabla de clasificación nacional ({country}){suffix} en osu!{mode} para:**",
     "content_friends": "**Tabla de clasificación de amigos de {username}{suffix} en osu!{mode} para:**",
     "content_server": "**Tabla de clasificación del servidor {serverName}{suffix} en osu!{mode} para:**",
-    "oauth_button_label": "Vincular Cuenta (OAuth)"
+    "oauth_button_label": "Vincular Cuenta (OAuth)",
+    "no_map_found": "❌ No se encontró ningún beatmap de osu! reciente en este canal.",
+    "err_droid_country_unsupported": "⚠️ La API de osu!droid no soporta filtrar el leaderboard de un beatmap por país.\n💡 Si buscabas el ranking nacional de jugadores en osu!droid, usa `/nacional` (`s.nacional{country} -droid`)."
   },
   "recent": {
     "err_no_scores_pass": "No tienes scores recientes que no sean fallidas.",

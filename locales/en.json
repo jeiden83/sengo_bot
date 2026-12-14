@@ -1240,7 +1240,9 @@
     "content_country": "**National leaderboard ({country}){suffix} in osu!{mode} for:**",
     "content_friends": "**Friends leaderboard of {username}{suffix} in osu!{mode} for:**",
     "content_server": "**Server leaderboard of {serverName}{suffix} in osu!{mode} for:**",
-    "oauth_button_label": "Link Account (OAuth)"
+    "oauth_button_label": "Link Account (OAuth)",
+    "no_map_found": "❌ No recent osu! beatmap was found in this channel.",
+    "err_droid_country_unsupported": "⚠️ The osu!droid API does not support filtering a beatmap leaderboard by country.\n💡 If you were looking for the national player ranking in osu!droid, use `/nacional` (`s.nacional{country} -droid`)."
   },
   "recent": {
     "err_no_scores_pass": "You don't have any recent scores that are not failed.",
