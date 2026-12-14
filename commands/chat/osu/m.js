@@ -164,38 +164,75 @@ async function run(messages, args) {
         hitLength = Math.floor(beatmap.hit_length / speedMultiplier);
 
         // 6. Calcular PP y desglose de skills para diferentes precisiones
-        const skillsByAcc = [100, 99, 98, 95].map(acc => {
-            const perf = new engine.Performance({ mods: activeModsStr, accuracy: acc }).calculate(diffAttrs);
-            return {
-                accuracy: acc,
-                pp: Number(perf.pp || 0),
-                aimPP: Number(perf.ppAim || 0),
-                speedPP: Number(perf.ppSpeed || 0),
-                accPP: Number(perf.ppAcc || 0),
-                flPP: Number(perf.ppFlashlight || 0),
-                readingPP: Number(perf.ppReading || 0),
-                diffPP: Number(perf.ppDifficulty || 0)
+        const isDroidServer = parsed_args.server === 'droid';
+        let skillsByAcc;
+        if (isDroidServer) {
+            const fs = require("fs");
+            const BeatmapModel = require("../../../models/BeatmapModel.js");
+            const droidEngine = require("../../../utils/droidDifficultyEngine.js");
+            const filePath = await BeatmapModel.downloadBeatmapOsuFile(beatmap.beatmapset_id, beatmap.id, beatmap);
+            const osuContent = fs.readFileSync(filePath, 'utf8');
+            const droidStats = droidEngine.calculateDroidMapPerformance(osuContent, activeModsStr || null, { accuracies: [100, 99, 98, 95] }, String(beatmap.id));
+
+            activeMode = 'osu';
+            isConverted = false;
+            baseStars = droidStats.baseStars;
+            stars = droidStats.stars;
+            maxCombo = droidStats.maxCombo || maxCombo;
+            skillsByAcc = droidStats.skillsByAcc;
+
+            ppSS = skillsByAcc[0].pp.toFixed(2);
+            pp99 = skillsByAcc[1].pp.toFixed(2);
+            pp98 = skillsByAcc[2].pp.toFixed(2);
+            pp95 = skillsByAcc[3].pp.toFixed(2);
+
+            skillsData = {
+                activeMode: 'osu',
+                stars,
+                baseStars,
+                aimStars: droidStats.aimStars,
+                speedStars: droidStats.speedStars,
+                flashlightStars: droidStats.flashlightStars,
+                readingStars: droidStats.readingStars,
+                stamina: 0,
+                rhythm: droidStats.rhythm,
+                od: od != null ? od : 0,
+                skillsByAcc
             };
-        });
+        } else {
+            skillsByAcc = [100, 99, 98, 95].map(acc => {
+                const perf = new engine.Performance({ mods: activeModsStr, accuracy: acc }).calculate(diffAttrs);
+                return {
+                    accuracy: acc,
+                    pp: Number(perf.pp || 0),
+                    aimPP: Number(perf.ppAim || 0),
+                    speedPP: Number(perf.ppSpeed || 0),
+                    accPP: Number(perf.ppAcc || 0),
+                    flPP: Number(perf.ppFlashlight || 0),
+                    readingPP: Number(perf.ppReading || 0),
+                    diffPP: Number(perf.ppDifficulty || 0)
+                };
+            });
 
-        ppSS = skillsByAcc[0].pp.toFixed(2);
-        pp99 = skillsByAcc[1].pp.toFixed(2);
-        pp98 = skillsByAcc[2].pp.toFixed(2);
-        pp95 = skillsByAcc[3].pp.toFixed(2);
+            ppSS = skillsByAcc[0].pp.toFixed(2);
+            pp99 = skillsByAcc[1].pp.toFixed(2);
+            pp98 = skillsByAcc[2].pp.toFixed(2);
+            pp95 = skillsByAcc[3].pp.toFixed(2);
 
-        skillsData = {
-            activeMode,
-            stars,
-            baseStars,
-            aimStars: diffAttrs.aimStars || diffAttrs.aim || 0,
-            speedStars: diffAttrs.speedStars || diffAttrs.speed || 0,
-            flashlightStars: diffAttrs.flashlightStars || diffAttrs.flashlight || 0,
-            readingStars: diffAttrs.readingStars || diffAttrs.reading || 0,
-            stamina: diffAttrs.stamina || 0,
-            rhythm: diffAttrs.rhythm || 0,
-            od: od != null ? od : (diffAttrs.od || 0),
-            skillsByAcc
-        };
+            skillsData = {
+                activeMode,
+                stars,
+                baseStars,
+                aimStars: diffAttrs.aimStars || diffAttrs.aim || 0,
+                speedStars: diffAttrs.speedStars || diffAttrs.speed || 0,
+                flashlightStars: diffAttrs.flashlightStars || diffAttrs.flashlight || 0,
+                readingStars: diffAttrs.readingStars || diffAttrs.reading || 0,
+                stamina: diffAttrs.stamina || 0,
+                rhythm: diffAttrs.rhythm || 0,
+                od: od != null ? od : (diffAttrs.od || 0),
+                skillsByAcc
+            };
+        }
 
         // Estilo de estados de mapa con traducciones
         const status_names = {
@@ -217,7 +254,7 @@ async function run(messages, args) {
             'graveyard': '#4b5563'
         };
 
-        statusName = status_names[beatmap.status] || beatmap.status.toUpperCase();
+        statusName = (status_names[beatmap.status] || beatmap.status.toUpperCase()) + (isDroidServer ? ' • osu!droid' : '');
         const roleColor = message.member?.roles?.highest?.color || '#ffffff';
         embedColor = roleColor !== 0 && roleColor !== undefined ? roleColor : (status_colors[beatmap.status] || '#ffffff');
 

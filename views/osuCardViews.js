@@ -1077,13 +1077,14 @@ async function _renderOsuCardCanvas(user, topScores, options, locale, mode, cach
                 // HD, DT, HT, HR, EZ alteran el Star Rating en osu!lazer; FL se excluye por disparar el strain exponencial de memorización
                 const srMods = rawPlayMods.filter(m => {
                     const acronym = (typeof m === "string" ? m : m?.acronym || "").toUpperCase();
-                    return !["FL", "NF", "SO", "TD", "SD", "PF", "CL", "RX", "AP"].includes(acronym);
+                    return !["FL", "NF", "SO", "TD", "SD", "PF", "CL", "RX", "AP", "CS", "PR", "RV", "SU", "RE", "SC", "S2"].includes(acronym);
                 });
                 let explicitClockRate = null;
                 for (const m of rawPlayMods) {
                     if (typeof m === "object" && m !== null) {
                         if (m.settings?.speed_change != null) explicitClockRate = Number(m.settings.speed_change);
                         else if (m.settings?.clock_rate != null) explicitClockRate = Number(m.settings.clock_rate);
+                        else if (m.settings?.rateMultiplier != null) explicitClockRate = Number(m.settings.rateMultiplier);
                     }
                 }
                 const diffOptions = { mods: srMods, lazer: true };
@@ -1600,6 +1601,11 @@ async function _renderOsuCardCanvas(user, topScores, options, locale, mode, cach
                 const sc = Number(rawMod.settings.speed_change);
                 if ((cleanMod === "HT" && sc !== 0.75) || ((cleanMod === "DT" || cleanMod === "NC") && sc !== 1.5)) {
                     badgeText = `${cleanMod} ${sc}x`;
+                }
+            } else if (cleanMod === "CS" && typeof rawMod === "object" && rawMod?.settings?.rateMultiplier != null) {
+                const rm = Number(rawMod.settings.rateMultiplier);
+                if (Number.isFinite(rm) && rm > 0) {
+                    badgeText = `CS ${rm}x`;
                 }
             }
 

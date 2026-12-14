@@ -12,7 +12,8 @@ function parsePuedoArgs(args) {
         beatmapId: null,
         mods: null,
         targetUser: null,
-        mode: null
+        mode: null,
+        server: null
     };
 
     const argsList = Array.isArray(args) ? args : String(args || '').split(/\s+/);
@@ -74,6 +75,8 @@ function parsePuedoArgs(args) {
         if (lower === '-taiko') { options.mode = 'taiko'; continue; }
         if (lower === '-mania') { options.mode = 'mania'; continue; }
         if (lower === '-std' || lower === '-osu') { options.mode = 'osu'; continue; }
+        if (['-droid', '--droid', '-osudroid', '--osudroid', '-od', '-odroid'].includes(lower)) { options.server = 'droid'; continue; }
+        if (['-bancho', '--bancho'].includes(lower)) { options.server = 'bancho'; continue; }
 
         // 4. Usuario o mención explícita (-u, -user, perfil osu! o ID)
         if ((lower === '-u' || lower === '-user' || lower === '--user') && i + 1 < argsList.length) {
@@ -672,48 +675,67 @@ async function run(messages, args) {
     let osuUser = null;
     let targetGamemode = options.mode;
 
+    const activeServer = options.server || 'bancho';
+    const isDroid = activeServer === 'droid';
+
     try {
         if (options.targetUser) {
             let target = options.targetUser;
             // Si es un ID de Discord (mención o 17-20 dígitos)
             if (/^\d{17,20}$/.test(target)) {
                 let linked = await OsuUserModel.getLinkedUser(res?.User, target);
-                if (!linked || !linked.osu_id) {
-                    const oauthRec = await OsuUserModel.getOAuthTokenRecord(target);
-                    if (oauthRec && oauthRec.osu_id) {
-                        linked = { osu_id: oauthRec.osu_id, username: oauthRec.username, main_gamemode: 'osu' };
+                if (isDroid) {
+                    if (linked && linked.droid_uid) {
+                        target = String(linked.droid_uid);
+                    } else {
+                        return '❌ El usuario de Discord especificado no tiene su cuenta de `osu!droid` vinculada.';
+                    }
+                } else {
+                    if (!linked || !linked.osu_id) {
+                        const oauthRec = await OsuUserModel.getOAuthTokenRecord(target);
+                        if (oauthRec && oauthRec.osu_id) {
+                            linked = { osu_id: oauthRec.osu_id, username: oauthRec.username, main_gamemode: 'osu' };
+                        }
+                    }
+                    if (linked && (linked.osu_id || linked.username)) {
+                        target = String(linked.osu_id || linked.username);
+                        if (!targetGamemode && linked.main_gamemode) targetGamemode = linked.main_gamemode;
+                    } else {
+                        return t(locale, 'general.err_discord_user_not_linked') || '❌ El usuario de Discord especificado no tiene su cuenta de osu! vinculada.';
                     }
                 }
-                if (linked && (linked.osu_id || linked.username)) {
-                    target = String(linked.osu_id || linked.username);
-                    if (!targetGamemode && linked.main_gamemode) targetGamemode = linked.main_gamemode;
-                } else {
-                    return t(locale, 'general.err_discord_user_not_linked') || '❌ El usuario de Discord especificado no tiene su cuenta de osu! vinculada.';
-                }
             }
-            osuUser = await OsuUserModel.getOsuUser({ username: [target], gamemode: targetGamemode || 'osu', server: 'bancho' });
+            osuUser = await OsuUserModel.getOsuUser({ username: [target], gamemode: isDroid ? 'osu' : (targetGamemode || 'osu'), server: activeServer });
         } else {
             // Intentar con usuario vinculado del autor
             const authorDiscordId = message.author?.id;
             let linked = authorDiscordId ? await OsuUserModel.getLinkedUser(res?.User, authorDiscordId) : null;
-            if (!linked || !linked.osu_id) {
-                const oauthRec = authorDiscordId ? await OsuUserModel.getOAuthTokenRecord(authorDiscordId) : null;
-                if (oauthRec && oauthRec.osu_id) {
-                    linked = { osu_id: oauthRec.osu_id, username: oauthRec.username, main_gamemode: 'osu' };
+            if (isDroid) {
+                if (linked && linked.droid_uid) {
+                    osuUser = await OsuUserModel.getOsuUser({ username: [String(linked.droid_uid)], gamemode: 'osu', server: 'droid' });
+                } else {
+                    return '⚠️ No tienes una cuenta de `osu!droid` vinculada. Usa `s.link -droid <nombre_o_uid>` o especifica un usuario con `s.puedo -droid <usuario>`.';
                 }
-            }
+            } else {
+                if (!linked || !linked.osu_id) {
+                    const oauthRec = authorDiscordId ? await OsuUserModel.getOAuthTokenRecord(authorDiscordId) : null;
+                    if (oauthRec && oauthRec.osu_id) {
+                        linked = { osu_id: oauthRec.osu_id, username: oauthRec.username, main_gamemode: 'osu' };
+                    }
+                }
 
-            if (linked && (linked.osu_id || linked.username)) {
-                if (!targetGamemode && linked.main_gamemode) targetGamemode = linked.main_gamemode;
-                osuUser = await OsuUserModel.getOsuUser({ username: [String(linked.osu_id || linked.username)], gamemode: targetGamemode || 'osu', server: 'bancho' });
-            }
+                if (linked && (linked.osu_id || linked.username)) {
+                    if (!targetGamemode && linked.main_gamemode) targetGamemode = linked.main_gamemode;
+                    osuUser = await OsuUserModel.getOsuUser({ username: [String(linked.osu_id || linked.username)], gamemode: targetGamemode || 'osu', server: 'bancho' });
+                }
 
-            // Fallback: si no está vinculado, intentar con el username de Discord del autor
-            if (!osuUser || typeof osuUser === 'string' || !osuUser.id) {
-                if (message.author?.username) {
-                    const fallbackUser = await OsuUserModel.getOsuUser({ username: [message.author.username], gamemode: targetGamemode || 'osu', server: 'bancho' }).catch(() => null);
-                    if (fallbackUser && typeof fallbackUser !== 'string' && fallbackUser.id) {
-                        osuUser = fallbackUser;
+                // Fallback: si no está vinculado, intentar con el username de Discord del autor
+                if (!osuUser || typeof osuUser === 'string' || !osuUser.id) {
+                    if (message.author?.username) {
+                        const fallbackUser = await OsuUserModel.getOsuUser({ username: [message.author.username], gamemode: targetGamemode || 'osu', server: 'bancho' }).catch(() => null);
+                        if (fallbackUser && typeof fallbackUser !== 'string' && fallbackUser.id) {
+                            osuUser = fallbackUser;
+                        }
                     }
                 }
             }
@@ -757,15 +779,16 @@ async function run(messages, args) {
         return t(locale, 'puedo.err_fetch_map') || '❌ No se pudo obtener la información del mapa seleccionado.';
     }
 
-    const targetMode = targetGamemode || beatmapData.mode || osuUser.playmode || 'osu';
+    const targetMode = isDroid ? 'osu' : (targetGamemode || beatmapData.mode || osuUser.playmode || 'osu');
     const cleanMods = options.mods ? options.mods.toUpperCase().replace(/[^A-Z0-9]/g, '') : 'NM';
     const activeModsStr = cleanMods === '' ? 'NM' : cleanMods;
 
-    // Calcular atributos precisos con el motor de PP
+    // Calcular atributos precisos con el motor de PP (y motor nativo @rian8337 para osu!droid)
     let diffAttrs = null;
     let perfAttrs = null;
     let strains = null;
     let mapAttrs = null;
+    let droidOsuContent = null;
     try {
         const engine = ppEngine.getEngine();
         const map = await getBeatmap_osu(beatmapData.beatmapset_id || beatmapData.beatmapset?.id, beatmapData.id, beatmapData);
@@ -786,6 +809,24 @@ async function run(messages, args) {
                 map.free();
             }
         }
+        if (isDroid) {
+            const fs = require('fs');
+            const droidEngine = require('../../../utils/droidDifficultyEngine.js');
+            const filePath = await BeatmapModel.downloadBeatmapOsuFile(beatmapData.beatmapset_id || beatmapData.beatmapset?.id, beatmapData.id, beatmapData).catch(() => null);
+            if (filePath && fs.existsSync(filePath)) {
+                droidOsuContent = fs.readFileSync(filePath, 'utf8');
+                const droidStats = droidEngine.calculateDroidMapPerformance(droidOsuContent, activeModsStr === 'NM' ? null : activeModsStr, { accuracies: [100] }, String(beatmapData.id));
+                diffAttrs = {
+                    ...(diffAttrs || {}),
+                    stars: droidStats.stars,
+                    maxCombo: droidStats.maxCombo
+                };
+                perfAttrs = {
+                    ...(perfAttrs || {}),
+                    pp: droidStats.skillsByAcc[0]?.pp || 0
+                };
+            }
+        }
     } catch (e) {}
 
     // Obtener top scores y puntuaciones del usuario en el beatmap
@@ -795,15 +836,18 @@ async function run(messages, args) {
 
     try {
         [topScores, allUserScores, bestScoreFallback] = await Promise.all([
-            OsuScoreModel.getUserTopScores({ username: [String(osuUser.id)], gamemode: targetMode, server: 'bancho' }).catch(() => []),
+            OsuScoreModel.getUserTopScores({ username: [String(osuUser.id)], gamemode: targetMode, server: activeServer }).catch(() => []),
             OsuScoreModel.getBeatmapUserAllScores({
                 username: [String(osuUser.id)],
                 beatmap_url: beatmapData.id,
                 gamemode: targetMode,
-                server: 'bancho'
+                server: activeServer
             }).catch(() => []),
-            OsuScoreModel.getUserBeatmapBest(beatmapData.id, osuUser.id, targetMode).catch(() => null)
+            isDroid ? Promise.resolve(null) : OsuScoreModel.getUserBeatmapBest(beatmapData.id, osuUser.id, targetMode).catch(() => null)
         ]);
+        if (isDroid && Array.isArray(topScores) && topScores.length > 0) {
+            await OsuScoreModel.hydrateDroidBeatmaps(topScores);
+        }
     } catch (e) {
         console.error('[s.puedo] Error al obtener puntuaciones del usuario:', e);
     }
@@ -864,13 +908,21 @@ async function run(messages, args) {
     // Calcular If FC PP (rendimiento en caso de FC al 100% y a la acc promedio del jugador)
     if (diffAttrs && perfAttrs) {
         try {
-            const engine = ppEngine.getEngine();
             const pp100 = Math.round(perfAttrs.pp || 0);
             const avgAccPct = Math.round((analysis.factors?.avgAcc || 0.98) * 1000) / 10;
-            const perfAvg = new engine.Performance({ mods: activeModsStr, accuracy: avgAccPct }).calculate(diffAttrs);
+            let ppAvgVal = 0;
+            if (isDroid && droidOsuContent) {
+                const droidEngine = require('../../../utils/droidDifficultyEngine.js');
+                const droidAvg = droidEngine.calculateDroidMapPerformance(droidOsuContent, activeModsStr === 'NM' ? null : activeModsStr, { accuracies: [avgAccPct] }, String(beatmapData.id));
+                ppAvgVal = droidAvg.skillsByAcc[0]?.pp || 0;
+            } else {
+                const engine = ppEngine.getEngine();
+                const perfAvg = new engine.Performance({ mods: activeModsStr, accuracy: avgAccPct }).calculate(diffAttrs);
+                ppAvgVal = perfAvg.pp || 0;
+            }
             analysis.ifFc = {
                 pp100,
-                ppAvg: Math.round(perfAvg.pp || 0),
+                ppAvg: Math.round(ppAvgVal),
                 accAvg: avgAccPct.toFixed(1)
             };
         } catch (_) {}

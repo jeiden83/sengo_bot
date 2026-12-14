@@ -1118,6 +1118,8 @@ function getBeatmapAdjustedStats(beatmap = {}, mods = [], mode = 'osu') {
                     explicitClockRate = Number(m.settings.speed_change);
                 } else if (m.settings?.clock_rate != null) {
                     explicitClockRate = Number(m.settings.clock_rate);
+                } else if (m.settings?.rateMultiplier != null) {
+                    explicitClockRate = Number(m.settings.rateMultiplier);
                 }
             } else if (typeof m === 'string') {
                 const match = m.match(/^(\d+(?:\.\d+)?)x$/i);

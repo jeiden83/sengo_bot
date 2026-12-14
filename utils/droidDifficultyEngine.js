@@ -62,8 +62,23 @@ function parseMods(modsInput) {
     }
 
     if (typeof modsInput === 'string') {
-        const clean = modsInput.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-        return osuBase.ModUtil.pcStringToMods(clean);
+        const raw = modsInput.trim().toUpperCase();
+        // Soportar Custom Speed en texto: CS(1.25x), CS1.25x, CS1.25
+        let customSpeedRate = null;
+        const csMatch = raw.match(/CS\(?(\d+(?:\.\d+)?)X?\)?/i);
+        if (csMatch) {
+            const parsedRate = parseFloat(csMatch[1]);
+            if (Number.isFinite(parsedRate) && parsedRate >= 0.5 && parsedRate <= 2.0) {
+                customSpeedRate = parsedRate;
+            }
+        }
+        const withoutCs = csMatch ? raw.replace(csMatch[0], '') : raw;
+        const clean = withoutCs.replace(/[^A-Z0-9]/g, '');
+        const modMap = clean ? osuBase.ModUtil.pcStringToMods(clean) : new osuBase.ModMap();
+        if (customSpeedRate !== null && osuBase.ModCustomSpeed) {
+            modMap.set(new osuBase.ModCustomSpeed(customSpeedRate));
+        }
+        return modMap;
     }
 
     return new osuBase.ModMap();
@@ -252,9 +267,94 @@ function calculateDroidPlayAttributes(osuContent, score, cacheKey = null) {
     };
 }
 
+/**
+ * Calcula dificultad, desglose de skills y PP nativos de osu!droid para un mapa dado y sus mods.
+ * Usado por `s.m -droid`, `s.sim -droid` y `s.puedo -droid`.
+ */
+function calculateDroidMapPerformance(osuContent, modsInput = null, options = {}, cacheKey = null) {
+    const { osuBase, osuDifficulty } = loadDroidModules();
+    const contentStr = Buffer.isBuffer(osuContent) ? osuContent.toString('utf8') : String(osuContent);
+    const beatmap = getDecodedBeatmap(contentStr, cacheKey);
+
+    const baseDiff = new osuDifficulty.DroidDifficultyCalculator().calculate(beatmap, new osuBase.ModMap());
+    const mods = parseMods(modsInput);
+    const diff = new osuDifficulty.DroidDifficultyCalculator().calculate(beatmap, mods);
+
+    const maxCombo = diff.maxCombo || 1;
+    const totalObjects = (diff.hitCircleCount || 0) + (diff.sliderCount || 0) + (diff.spinnerCount || 0) || 1;
+    const accuracies = Array.isArray(options.accuracies) ? options.accuracies : [100, 99, 98, 95];
+
+    const skillsByAcc = accuracies.map(acc => {
+        const accObj = osuBase.Accuracy.fromPercent(acc, totalObjects, 0);
+        const perf = new osuDifficulty.DroidPerformanceCalculator(diff).calculate({
+            combo: maxCombo,
+            accPercent: accObj
+        });
+        return {
+            accuracy: acc,
+            pp: Number(perf.total || 0),
+            aimPP: Number(perf.aim || 0),
+            speedPP: Number(perf.tap || 0),
+            accPP: Number(perf.accuracy || 0),
+            flPP: Number(perf.flashlight || 0),
+            readingPP: Number(perf.reading || 0),
+            diffPP: 0
+        };
+    });
+
+    let simResult = null;
+    if (options.sim) {
+        const { combo = maxCombo, n300 = 0, n100 = 0, n50 = 0, misses = 0, accuracy = 100 } = options.sim;
+        const accObj = (n300 + n100 + n50 + misses > 0)
+            ? new osuBase.Accuracy({ n300, n100, n50, nmiss: misses })
+            : osuBase.Accuracy.fromPercent(accuracy, totalObjects, misses);
+
+        const perfSim = new osuDifficulty.DroidPerformanceCalculator(diff).calculate({
+            combo,
+            accPercent: accObj
+        });
+
+        let ppFC = null;
+        if (misses > 0 || combo < maxCombo) {
+            const fcAccObj = (n300 + n100 + n50 + misses > 0)
+                ? new osuBase.Accuracy({ n300: n300 + misses, n100, n50, nmiss: 0 })
+                : osuBase.Accuracy.fromPercent(accuracy, totalObjects, 0);
+            const perfFC = new osuDifficulty.DroidPerformanceCalculator(diff).calculate({
+                combo: maxCombo,
+                accPercent: fcAccObj
+            });
+            ppFC = Number(perfFC.total || 0);
+        }
+
+        simResult = {
+            pp: Number(perfSim.total || 0),
+            ppFC
+        };
+    }
+
+    return {
+        baseStars: Number(baseDiff.starRating || 0),
+        stars: Number(diff.starRating || 0),
+        maxCombo,
+        totalObjects,
+        clockRate: Number(diff.clockRate || 1),
+        circles: diff.hitCircleCount || 0,
+        sliders: diff.sliderCount || 0,
+        spinners: diff.spinnerCount || 0,
+        aimStars: Number(diff.aimDifficulty || 0),
+        speedStars: Number(diff.tapDifficulty || 0),
+        rhythm: Number(diff.rhythmDifficulty || 0),
+        readingStars: Number(diff.readingDifficulty || 0),
+        flashlightStars: Number(diff.flashlightDifficulty || 0),
+        skillsByAcc,
+        sim: simResult
+    };
+}
+
 module.exports = {
     loadDroidModules,
     calculateDroidScoreSkills,
     calculateDroidPlayAttributes,
+    calculateDroidMapPerformance,
     parseMods
 };

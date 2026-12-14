@@ -84,6 +84,8 @@ function formatMods(mods, isLazer, isDroid = false) {
         if (mod && mod.settings) {
             if (mod.acronym === 'DT' || mod.acronym === 'NC' || mod.acronym === 'HT') {
                 if (mod.settings.speed_change) settings_str = `(${mod.settings.speed_change}x)`;
+            } else if (mod.acronym === 'CS') {
+                if (mod.settings.rateMultiplier != null) settings_str = `(${mod.settings.rateMultiplier}x)`;
             } else if (mod.acronym === 'DA') {
                 let da_changes = [];
                 if (mod.settings.circle_size !== undefined) da_changes.push(`CS${mod.settings.circle_size}`);

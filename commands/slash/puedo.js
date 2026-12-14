@@ -1,6 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
 const puedoChatCommand = require("../chat/osu/puedo.js");
-const { createSlashMessagesContext, addModoOption } = require("../utils/slashUtils.js");
+const { createSlashMessagesContext, addModoOption, addServidorOption } = require("../utils/slashUtils.js");
 
 const data = new SlashCommandBuilder()
     .setName("puedo")
@@ -20,7 +20,15 @@ const data = new SlashCommandBuilder()
             .setDescription("Usuario de osu! a evaluar (por defecto tu cuenta vinculada)")
             .setRequired(false)
     )
-    .addStringOption(addModoOption);
+    .addStringOption(addModoOption)
+    .addStringOption(addServidorOption);
+
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
 
 async function run(interaction, res) {
     const messages = createSlashMessagesContext(interaction, res);
@@ -40,6 +48,9 @@ async function run(interaction, res) {
 
     const modo = interaction.options.getString("mode");
     if (modo) args.push("-modo", modo);
+
+    const servidor = interaction.options.getString("server");
+    if (servidor) args.push(`-${servidor}`);
 
     const result = await puedoChatCommand.run(messages, args);
     return result || true;

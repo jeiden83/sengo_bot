@@ -1,6 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
 const simChatCommand = require("../chat/osu/sim.js");
-const { createSlashMessagesContext, addModoOption } = require("../utils/slashUtils.js");
+const { createSlashMessagesContext, addModoOption, addServidorOption } = require("../utils/slashUtils.js");
 
 const data = new SlashCommandBuilder()
     .setName("sim")
@@ -31,11 +31,19 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(addModoOption)
+    .addStringOption(addServidorOption)
     .addBooleanOption(option =>
         option.setName("fc")
             .setDescription("Simular jugada en Full Combo (0 misses, Max Combo)")
             .setRequired(false)
     );
+
+if (typeof data.setIntegrationTypes === "function") {
+    data.setIntegrationTypes([0, 1]);
+}
+if (typeof data.setContexts === "function") {
+    data.setContexts([0, 1, 2]);
+}
 
 async function run(interaction, res) {
     const messages = createSlashMessagesContext(interaction, res);
@@ -61,6 +69,9 @@ async function run(interaction, res) {
 
     const modo = interaction.options.getString("mode");
     if (modo) args.push("-modo", modo);
+
+    const servidor = interaction.options.getString("server");
+    if (servidor) args.push(`-${servidor}`);
 
     const fc = interaction.options.getBoolean("fc");
     if (fc) args.push("-fc");

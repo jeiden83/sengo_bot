@@ -86,6 +86,7 @@ function parseSimArgs(args) {
         misses: null,
         combo: null,
         mode: null,
+        server: null,
         fixed300: null,
         fixed100: null,
         fixed50: null,
@@ -190,6 +191,8 @@ function parseSimArgs(args) {
         if (lower === '-taiko') { options.mode = 'taiko'; continue; }
         if (lower === '-mania') { options.mode = 'mania'; continue; }
         if (lower === '-std' || lower === '-osu') { options.mode = 'osu'; continue; }
+        if (['-droid', '--droid', '-osudroid', '--osudroid', '-od', '-odroid'].includes(lower)) { options.server = 'droid'; continue; }
+        if (['-bancho', '--bancho'].includes(lower)) { options.server = 'bancho'; continue; }
 
         // Flags de motor de PP (sengo-pp nativo)
         if (lower === '-sengo' || lower === '--sengo' || lower === '-rust' || lower === '-native') { options.ppEngine = 'sengo'; continue; }
@@ -311,90 +314,137 @@ async function run(messages, args) {
         return t(locale, 'sim.err_fetch_map');
     }
 
-    // Cargar archivo .osu con el motor seleccionado
-    const engine = ppEngine.getEngine(simOptions.ppEngine);
-    let map;
-    try {
-        map = await getBeatmap_osu(beatmapData.beatmapset_id, beatmapData.id, beatmapData, simOptions.ppEngine);
-    } catch (e) {
-        console.error("Error al cargar .osu para s.sim:", e.message);
-        return t(locale, 'sim.err_fetch_map');
-    }
-
-    // Aplicar conversión de modo si fue forzado
-    const modeNameMap = {
-        'osu': engine.GameMode.Osu,
-        'std': engine.GameMode.Osu,
-        'taiko': engine.GameMode.Taiko,
-        'fruits': engine.GameMode.Catch,
-        'ctb': engine.GameMode.Catch,
-        'catch': engine.GameMode.Catch,
-        'mania': engine.GameMode.Mania
-    };
-    const requestedModeStr = simOptions.mode || beatmapData.mode;
-    const activeMode = modeNameMap[requestedModeStr] !== undefined ? modeNameMap[requestedModeStr] : engine.GameMode.Osu;
+    const isDroid = simOptions.server === 'droid';
+    const requestedModeStr = isDroid ? 'osu' : (simOptions.mode || beatmapData.mode);
 
     const rawActiveMods = simOptions.mods || 'NM';
     const cleanActiveMods = rawActiveMods.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const activeModsStr = (cleanActiveMods === '' || cleanActiveMods === 'NM') ? 'NM' : cleanActiveMods;
 
-    let diffAttrs, beatmapMaxCombo, totalObjects;
-    try {
-        if (map.mode !== activeMode) {
-            map.convert(activeMode);
+    let beatmapMaxCombo, totalObjects, perfMax, perfSim, perfFC, hitsResult, misses, combo;
+
+    if (isDroid) {
+        const fs = require('fs');
+        const droidEngine = require("../../../utils/droidDifficultyEngine.js");
+        const filePath = await BeatmapModel.downloadBeatmapOsuFile(beatmapData.beatmapset_id, beatmapData.id, beatmapData).catch(() => null);
+        if (!filePath || !fs.existsSync(filePath)) {
+            return t(locale, 'sim.err_fetch_map');
+        }
+        const osuContent = fs.readFileSync(filePath, 'utf8');
+        const droidBase = droidEngine.calculateDroidMapPerformance(osuContent, activeModsStr === 'NM' ? null : activeModsStr, { accuracies: [100] }, String(beatmapData.id));
+        beatmapMaxCombo = droidBase.maxCombo || beatmapData.max_combo || 1;
+        totalObjects = droidBase.totalObjects || 100;
+
+        misses = simOptions.misses !== null ? simOptions.misses : 0;
+        combo = simOptions.combo !== null ? simOptions.combo : (misses === 0 ? beatmapMaxCombo : Math.floor(beatmapMaxCombo * 0.9));
+
+        hitsResult = solveHits({
+            totalObjects,
+            targetAcc: simOptions.accuracy,
+            misses,
+            fixed300: simOptions.fixed300,
+            fixed100: simOptions.fixed100,
+            fixed50: simOptions.fixed50,
+            mode: 'osu'
+        });
+
+        const droidSim = droidEngine.calculateDroidMapPerformance(osuContent, activeModsStr === 'NM' ? null : activeModsStr, {
+            accuracies: [100],
+            sim: {
+                combo,
+                n300: hitsResult.count300,
+                n100: hitsResult.count100,
+                n50: hitsResult.count50,
+                misses: hitsResult.misses,
+                accuracy: hitsResult.accuracy
+            }
+        }, String(beatmapData.id));
+
+        const maxPP = droidSim.skillsByAcc[0]?.pp || 0;
+        perfMax = { pp: maxPP, stars: droidSim.stars, difficulty: { stars: droidSim.stars, maxCombo: beatmapMaxCombo } };
+        perfSim = { pp: droidSim.sim?.pp || 0 };
+        perfFC = droidSim.sim?.ppFC != null ? { pp: droidSim.sim.ppFC } : null;
+    } else {
+        // Cargar archivo .osu con el motor seleccionado
+        const engine = ppEngine.getEngine(simOptions.ppEngine);
+        let map;
+        try {
+            map = await getBeatmap_osu(beatmapData.beatmapset_id, beatmapData.id, beatmapData, simOptions.ppEngine);
+        } catch (e) {
+            console.error("Error al cargar .osu para s.sim:", e.message);
+            return t(locale, 'sim.err_fetch_map');
         }
 
-        // Obtener DifficultyAttributes y Stars con el motor activo
-        diffAttrs = new engine.Difficulty({ mods: activeModsStr }).calculate(map);
-        beatmapMaxCombo = diffAttrs.maxCombo || beatmapData.max_combo || 1;
-        totalObjects = map.nObjects || (beatmapData.count_circles + beatmapData.count_sliders + beatmapData.count_spinners) || 100;
-    } finally {
-        if (map) try { map.free(); } catch (_) {}
-    }
+        // Aplicar conversión de modo si fue forzado
+        const modeNameMap = {
+            'osu': engine.GameMode.Osu,
+            'std': engine.GameMode.Osu,
+            'taiko': engine.GameMode.Taiko,
+            'fruits': engine.GameMode.Catch,
+            'ctb': engine.GameMode.Catch,
+            'catch': engine.GameMode.Catch,
+            'mania': engine.GameMode.Mania
+        };
+        const activeMode = modeNameMap[requestedModeStr] !== undefined ? modeNameMap[requestedModeStr] : engine.GameMode.Osu;
 
-    const perfMax = new engine.Performance({ mods: activeModsStr }).calculate(diffAttrs);
-    if (diffAttrs && typeof diffAttrs.stars === 'number') {
-        perfMax.stars = diffAttrs.stars;
-    }
+        let diffAttrs;
+        try {
+            if (map.mode !== activeMode) {
+                map.convert(activeMode);
+            }
 
-    // Determinar Misses y Combo
-    const misses = simOptions.misses !== null ? simOptions.misses : 0;
-    const combo = simOptions.combo !== null ? simOptions.combo : (misses === 0 ? beatmapMaxCombo : Math.floor(beatmapMaxCombo * 0.9));
+            // Obtener DifficultyAttributes y Stars con el motor activo
+            diffAttrs = new engine.Difficulty({ mods: activeModsStr }).calculate(map);
+            beatmapMaxCombo = diffAttrs.maxCombo || beatmapData.max_combo || 1;
+            totalObjects = map.nObjects || (beatmapData.count_circles + beatmapData.count_sliders + beatmapData.count_spinners) || 100;
+        } finally {
+            if (map) try { map.free(); } catch (_) {}
+        }
 
-    // Resolver aciertos (300s, 100s, 50s, acc)
-    const hitsResult = solveHits({
-        totalObjects,
-        targetAcc: simOptions.accuracy,
-        misses,
-        fixed300: simOptions.fixed300,
-        fixed100: simOptions.fixed100,
-        fixed50: simOptions.fixed50,
-        mode: requestedModeStr
-    });
+        perfMax = new engine.Performance({ mods: activeModsStr }).calculate(diffAttrs);
+        if (diffAttrs && typeof diffAttrs.stars === 'number') {
+            perfMax.stars = diffAttrs.stars;
+        }
 
-    // Calcular Performance de la jugada simulada
-    const perfSim = new engine.Performance({
-        mods: activeModsStr,
-        n300: hitsResult.count300,
-        n100: hitsResult.count100,
-        n50: hitsResult.count50,
-        misses: hitsResult.misses,
-        combo: combo,
-        accuracy: hitsResult.accuracy
-    }).calculate(diffAttrs);
+        // Determinar Misses y Combo
+        misses = simOptions.misses !== null ? simOptions.misses : 0;
+        combo = simOptions.combo !== null ? simOptions.combo : (misses === 0 ? beatmapMaxCombo : Math.floor(beatmapMaxCombo * 0.9));
 
-    // Calcular Performance si la jugada hubiera sido FC (para mostrar el PP entre paréntesis)
-    let perfFC = null;
-    if (misses > 0 || combo < beatmapMaxCombo) {
-        perfFC = new engine.Performance({
+        // Resolver aciertos (300s, 100s, 50s, acc)
+        hitsResult = solveHits({
+            totalObjects,
+            targetAcc: simOptions.accuracy,
+            misses,
+            fixed300: simOptions.fixed300,
+            fixed100: simOptions.fixed100,
+            fixed50: simOptions.fixed50,
+            mode: requestedModeStr
+        });
+
+        // Calcular Performance de la jugada simulada
+        perfSim = new engine.Performance({
             mods: activeModsStr,
-            n300: hitsResult.count300 + misses,
+            n300: hitsResult.count300,
             n100: hitsResult.count100,
             n50: hitsResult.count50,
-            misses: 0,
-            combo: beatmapMaxCombo,
+            misses: hitsResult.misses,
+            combo: combo,
             accuracy: hitsResult.accuracy
         }).calculate(diffAttrs);
+
+        // Calcular Performance si la jugada hubiera sido FC (para mostrar el PP entre paréntesis)
+        perfFC = null;
+        if (misses > 0 || combo < beatmapMaxCombo) {
+            perfFC = new engine.Performance({
+                mods: activeModsStr,
+                n300: hitsResult.count300 + misses,
+                n100: hitsResult.count100,
+                n50: hitsResult.count50,
+                misses: 0,
+                combo: beatmapMaxCombo,
+                accuracy: hitsResult.accuracy
+            }).calculate(diffAttrs);
+        }
     }
 
     const grade = calculateGrade(hitsResult.accuracy, misses, combo, beatmapMaxCombo);
@@ -409,14 +459,15 @@ async function run(messages, args) {
         try {
             const fetched = await OsuUserModel.getOsuUser({
                 username: [simOptions.targetUser],
-                gamemode: requestedModeStr
+                gamemode: requestedModeStr,
+                server: isDroid ? 'droid' : 'bancho'
             });
-            if (fetched) {
+            if (fetched && typeof fetched === 'object') {
                 simUser = {
                     username: fetched.username,
                     avatar_url: fetched.avatar_url || avatarUrl,
                     id: fetched.id,
-                    server: 'bancho'
+                    server: isDroid ? 'droid' : 'bancho'
                 };
             }
         } catch (_) {}
@@ -425,7 +476,19 @@ async function run(messages, args) {
     if (!simUser) {
         try {
             const linkedUser = await OsuUserModel.getLinkedUser(res?.User, message.author?.id);
-            if (linkedUser && linkedUser.osu_id) {
+            if (isDroid && linkedUser && linkedUser.droid_uid) {
+                const droidUser = await OsuUserModel.getOsuUser({
+                    username: [String(linkedUser.droid_uid)],
+                    server: 'droid',
+                    gamemode: 'osu'
+                }).catch(() => null);
+                simUser = {
+                    username: droidUser?.username || authorUser.username,
+                    avatar_url: droidUser?.avatar_url || avatarUrl,
+                    id: droidUser?.id || linkedUser.droid_uid,
+                    server: 'droid'
+                };
+            } else if (!isDroid && linkedUser && linkedUser.osu_id) {
                 const osuUser = await OsuUserModel.getOsuUser({
                     username: [linkedUser.osu_id],
                     server: linkedUser.osu_server || 'bancho',
@@ -456,7 +519,7 @@ async function run(messages, args) {
             username: authorUser.username,
             avatar_url: avatarUrl,
             id: null,
-            server: 'bancho'
+            server: isDroid ? 'droid' : 'bancho'
         };
     }
 
@@ -485,6 +548,7 @@ async function run(messages, args) {
         passed: misses === 0 || hitsResult.accuracy > 50,
         rank: grade,
         mods: activeModsStr === 'NM' ? [] : (activeModsStr.match(/.{1,2}/g) || []),
+        ...(isDroid ? { droid_mods: activeModsStr === 'NM' ? [] : (activeModsStr.match(/.{1,2}/g) || []).map(a => ({ acronym: a })) } : {}),
         statistics: {
             count_300: hitsResult.count300,
             count_100: hitsResult.count100,
@@ -516,6 +580,6 @@ async function run(messages, args) {
 
 run.description = "Simula una jugada en un mapa para calcular su PP.";
 run.alias = { "simulate": {} };
-run.flags = ["-acc", "-combo", "-misses", "-modo", "-fc", "+mods", "-mods"];
+run.flags = ["-acc", "-combo", "-misses", "-modo", "-server", "-droid", "-fc", "+mods", "-mods"];
 
 module.exports = { run, parseSimArgs, solveHits, description: run.description, alias: run.alias };

@@ -725,7 +725,7 @@ const COMMAND_DEFINITIONS = {
         intent: "Ver información, dificultad o enlace de un beatmap (m, map, mapa, info del mapa, información de beatmap, dificultad del mapa, ver mapa, datos del mapa)",
         category: "osu",
         aliases: ['map'],
-        flags: ['gamemode', 'mapset', 'beatmap']
+        flags: ['gamemode', 'server', 'mapset', 'beatmap', 'mods']
     },
     bg: {
         intent: "Obtener o descargar el fondo o background de un beatmap (bg, fondo, background, wallpaper del mapa, foto del mapa, imagen de fondo)",
@@ -735,12 +735,12 @@ const COMMAND_DEFINITIONS = {
     sim: {
         intent: "Simular pp y dificultad de un beatmap con mods o precisión (sim, simular, simulación de pp, cuánto daría con dt, cuánto pp da con 98 acc, calcular pp)",
         category: "osu",
-        flags: ['gamemode', 'beatmap', 'mods']
+        flags: ['gamemode', 'server', 'beatmap', 'mods']
     },
     puedo: {
         intent: "Determinar si el usuario se puede pasar o fcear un beatmap (puedo, canipass, me lo paso, me lo puedo pasar, fcear, puedo fcear, paso este mapa, probabilidad de pasar)",
         category: "osu",
-        flags: ['gamemode', 'beatmap', 'mods', 'target_user', 'target_mention']
+        flags: ['gamemode', 'server', 'beatmap', 'mods', 'target_user', 'target_mention']
     },
     subir: {
         intent: "Calcular qué jugada o pp necesita para subir de rango o posición (subir, qué necesito para subir de rango, cuánto pp para subir puesto, qué play necesito para rankear)",
