@@ -294,9 +294,9 @@
       "usage": "s.puedo [mapa] [+mods] [-modo] [-server]\ns.puedo\ns.puedo https://osu.ppy.sh/b/3197079\ns.puedo +HDDT\ns.puedo <usuario> <mapa>\ns.puedo -taiko <mapa>"
     },
     "global": {
-      "header": "Ranking global, ranking de amigos y top plays globales",
-      "body": "Muestra la tabla de clasificación global de osu! (Bancho, Gatari, Mamesosu u osu!droid), el ranking global filtrado por tus amigos (`-friends` / `-amigos`) o las mejores jugadas globales por PP (`-plays` desde osu.ppy.sh/rankings/top-plays).",
-      "usage": ".global : Muestra el ranking global de osu! (Bancho).\n.global -taiko -p2 : Muestra la página 2 del ranking global de Taiko.\n.global -friends : Muestra tu ranking global filtrado por amigos (requiere OAuth).\n.global -friends <usuario> : Ranking global de amigos de un usuario vinculado.\n.global -plays : Muestra las mejores jugadas globales por PP.\n.global -plays -mania : Mejores jugadas globales de osu!mania.\n.global -gatari : Ranking global en Gatari.\n.global -mameosu : Ranking global en Mamesosu.\n.global -droid : Ranking global en osu!droid."
+      "header": "Ranking global, amigos, servidor Discord y top plays globales",
+      "body": "Muestra la tabla de clasificación global de osu! (Bancho, Gatari, Mamesosu u osu!droid), Ranked Score (`-score`), variantes 4K/7K de mania (`-4k`/`-7k`), ranking de amigos con comparativa de PP (`-friends`), ranking del servidor de Discord (`-server`) o las mejores jugadas globales por PP (`-plays` con SR real de sengo-pp, filtros `-m`, `-mx`, `-pais`, `-?`, `-g`, `-sr`, `-r`, `-acc`, `-c`, `-rev` y vista individual `-i <n>`).",
+      "usage": ".global : Ranking global de osu! (Bancho).\n.global -score : Ranking global por Ranked Score (Bancho o Mamesosu).\n.global -4k / .global -7k : Ranking global de osu!mania 4K o 7K.\n.global -friends : Tu ranking global de amigos con delta de PP (requiere OAuth).\n.global -friends -score : Ranking de amigos por Ranked Score.\n.global -server : Ranking de los miembros vinculados de este servidor de Discord.\n.global -plays : Mejores jugadas globales por PP (con SR real de sengo-pp).\n.global -plays -m HDDT -pais RU : Top plays globales filtradas por mods y país.\n.global -plays -i 1 : Detalle completo de la mejor jugada global.\n.global -gatari / -mameosu / -droid : Ranking global en otros servidores."
     },
     "nacional": {
       "header": "Ranking nacional de rendimiento y tops",
@@ -2785,18 +2785,30 @@
   },
   "global": {
     "embed_title": "🌐 Ranking Global ({mode})",
+    "embed_title_score": "🌐 Ranking Global de Score ({mode})",
     "embed_title_server": "🌐 Ranking Global ({mode}) - {server}",
+    "embed_title_server_score": "🌐 Ranking Global de Score ({mode}) - {server}",
     "embed_title_friends": "👥 Ranking Global de Amigos ({mode}) - {username}",
+    "embed_title_friends_score": "👥 Ranking de Score de Amigos ({mode}) - {username}",
+    "embed_title_discord_server": "🏠 Ranking del Servidor ({mode}) - {guild}",
+    "embed_title_discord_server_score": "🏠 Ranking de Score del Servidor ({mode}) - {guild}",
     "embed_title_plays": "🏆 Top Plays Globales ({mode})",
+    "you_tag": "tú",
     "footer_page_info": "Página {page}/{pages} • Mostrando #{from}-#{to} de {total} jugadores",
     "footer_page_info_plays": "Página {page}/{pages} • Mostrando #{from}-#{to} de {total} jugadas",
     "no_players": "❌ No se encontraron jugadores para el ranking global.",
     "no_friends_players": "❌ No se encontraron amigos en el ranking global para **{username}**.",
     "no_plays": "❌ No se encontraron top plays globales para este modo.",
+    "no_plays_filtered": "❌ No se encontraron top plays globales que coincidan con esos filtros.",
     "err_api": "❌ Ocurrió un error al consultar el ranking global. Inténtalo de nuevo más tarde.",
     "err_plays_api": "❌ Ocurrió un error al consultar los top plays globales en osu.ppy.sh. Inténtalo de nuevo más tarde.",
     "err_friends_server_unsupported": "❌ El filtro de amigos (`-friends`) solo está disponible en el servidor oficial **Bancho**.",
     "err_plays_server_unsupported": "❌ La vista de top plays globales (`-plays`) solo está disponible en el servidor oficial **Bancho**.",
+    "err_score_server_unsupported": "❌ El ranking por Ranked Score (`-score`) solo está disponible en **Bancho** y **Mamesosu**.",
+    "err_variant_server_unsupported": "❌ Las variantes de mania (`-4k` / `-7k`) solo están disponibles en el servidor oficial **Bancho**.",
+    "err_server_dm": "❌ El ranking de servidor (`-server`) solo puede usarse dentro de un servidor de Discord.",
+    "err_server_unsupported": "❌ El ranking de servidor de Discord (`-server`) está disponible para **Bancho** y **osu!droid**.",
+    "err_server_no_linked": "❌ No hay miembros vinculados en este servidor de Discord todavía.",
     "err_friends_not_linked": "❌ No se encontró una vinculación OAuth activa para **{filter}**. Vincula tu cuenta con `.link` para consultar el ranking de amigos.",
     "err_friends_auth": "❌ El token OAuth de **{username}** no tiene permisos o ha expirado. Vuelve a vincular con `.link`."
   }

@@ -414,8 +414,17 @@ const FLAG_HANDLERS = {
     // 25b. Opciones de Global
     global_options: (answers, entities) => {
         const args = [];
-        if (entities.cleanText.match(/\b(?:top[\s-]?plays?|mejores\s+jugadas?|mejores\s+scores?|mejores\s+plays?|plays?\s+globales?)\b/i)) {
+        const txt = entities.cleanText;
+        if (txt.match(/\b(?:top[\s-]?plays?|mejores\s+jugadas?|mejores\s+scores?|mejores\s+plays?|plays?\s+globales?)\b/i)) {
             args.push('-plays');
+        }
+        if (txt.match(/\b(?:ranked\s+score|score\s+global|por\s+score)\b/i)) {
+            args.push('-score');
+        }
+        if (txt.match(/\b4k\b/i)) args.push('-4k');
+        else if (txt.match(/\b7k\b/i)) args.push('-7k');
+        if (txt.match(/\b(?:este\s+servidor|del\s+servidor|en\s+el\s+servidor|del\s+discord|en\s+este\s+discord)\b/i)) {
+            args.push('-servidor');
         }
         return args.length > 0 ? args : null;
     },
@@ -678,9 +687,9 @@ const COMMAND_DEFINITIONS = {
         flags: ['gamemode', 'server', 'client_mode', 'friends', 'country', 'page', 'beatmap', 'mods']
     },
     global: {
-        intent: "Ver el ranking global de osu! (Bancho, Gatari, Mamesosu, osu!droid), ranking global de amigos o las mejores jugadas globales (top plays) de osu! (global, ranking global, top mundial, mejores jugadores del mundo, ranking mundial, top plays globales, mejores jugadas del mundo, ranking global de amigos)",
+        intent: "Ver el ranking global de osu! (Bancho, Gatari, Mamesosu, osu!droid), Ranked Score global, 4K/7K de mania, ranking global de amigos, ranking del servidor de Discord o las mejores jugadas globales (top plays) de osu! (global, ranking global, top mundial, mejores jugadores del mundo, ranking mundial, top plays globales, mejores jugadas del mundo, ranking global de amigos, ranking de este servidor)",
         category: "osu",
-        flags: ['gamemode', 'server', 'friends', 'global_options', 'page']
+        flags: ['gamemode', 'server', 'friends', 'global_options', 'country', 'mods', 'star_rating_cond', 'page']
     },
     nacional: {
         intent: "Ver ranking nacional de jugadores de un país o mejores jugadas registradas en el país (nacional, ranking nacional, top jugadores del país, mejores jugadores de colombia/chile/venezuela/etc, ranking por país)",

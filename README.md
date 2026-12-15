@@ -324,14 +324,17 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
       * *Filtros en `-top`:* `-sr>5 -sr<8` (rango de estrellas), `+<mods>`, `-? "<texto>"`, `-g <pp>`, `-r`, `-c`, `-acc`, `-bpm`, `-cs`, `-ar`, `-od`, `-hp`, `-rev`, `-i <n>`.
     * `s.snipes -top -nacional`: Tabla de clasificación de tops nacionales (#1s) y snipes de tu país (admite `-pais <código>` ej: `-pais MX`).
 * **`s.global`**
-  Muestra la tabla de clasificación global de osu! (Bancho, Gatari, Mamesosu u osu!droid), el ranking global filtrado por amigos o las mejores jugadas globales por PP.
+  Muestra la tabla de clasificación global de osu! (Bancho, Gatari, Mamesosu u osu!droid), Ranked Score global, variantes 4K/7K de mania, ranking de amigos con comparativa de PP, ranking del servidor de Discord o las mejores jugadas globales por PP.
   * *Flags:*
-    * `-friends [usuario]` / `-amigos [usuario]`: Filtra el ranking global de Bancho por amigos (requiere vinculación OAuth).
-    * `-plays`: Muestra las mejores jugadas globales por PP desde `osu.ppy.sh/rankings/top-plays` (Bancho).
+    * `-score`: Ordena por Ranked Score (Bancho y Mamesosu).
+    * `-4k` / `-7k`: Ranking de `osu!mania` por variante 4K o 7K (Bancho).
+    * `-friends [usuario]` / `-amigos [usuario]`: Filtra el ranking global de Bancho por amigos con resaltado propio y delta de PP (requiere vinculación OAuth; combinable con `-score`).
+    * `-server` / `-servidor`: Muestra el ranking de los miembros vinculados del servidor de Discord actual (Bancho y osu!droid; combinable con `-score`).
+    * `-plays`: Muestra las mejores jugadas globales por PP desde `osu.ppy.sh/rankings/top-plays` (Bancho) con estrellas reales calculadas con `sengo-pp`. Admite filtros `-m <mods>`, `-mx <mods>`, `-pais <código>`, `-? "<texto>"`, `-g <pp>`, `-sr<op><val>`, `-r`, `-acc`, `-c`, `-rev` y vista detallada `-i <n>`.
     * `-bancho` / `-gatari` / `-mameosu` / `-droid`: Cambia el servidor de osu! a consultar.
     * `-std` / `-taiko` / `-ctb` / `-mania`: Cambia el modo de juego.
     * `-p <página>`: Salta directamente a la página indicada.
-  * *Slash Command:* `/global [modo] [servidor] [vista] [amigos_usuario] [page]`
+  * *Slash Command:* `/global [modo] [servidor] [vista] [variante] [amigos_usuario] [page] [pais] [mods] [search] [sr] [min_pp] [index]`
 * **`s.nacional [código/nombre]`**
   Muestra la tabla de clasificación por PP, por tops (#1s), o las mejores jugadas individuales por PP de un país específico.
   * *Flags:*

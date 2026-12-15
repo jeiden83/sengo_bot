@@ -356,48 +356,100 @@ function getServerUserUrl(server, userId) {
 }
 
 /**
- * Genera el embed con la tabla del ranking global de osu! (Bancho, amigos, Gatari, Mamesosu u osu!droid).
+ * Genera el embed con la tabla del ranking global de osu! (Bancho, amigos, servidor Discord, Gatari, Mamesosu u osu!droid).
  */
-function doOsuGlobalRankingEmbed({ chunk, total, startIndex, gamemodeName, targetGamemode = 'osu', server = 'bancho', friendsUsername = null, message }) {
+function doOsuGlobalRankingEmbed({
+    chunk,
+    total,
+    startIndex,
+    gamemodeName,
+    targetGamemode = 'osu',
+    server = 'bancho',
+    friendsUsername = null,
+    isScoreSort = false,
+    variant = null,
+    isDiscordServer = false,
+    guildName = null,
+    highlightUserId = null,
+    referenceUserPP = null,
+    message
+}) {
     const locale = message.locale || 'es';
     const embedColor = getEmbedColor(message);
 
+    const banchoType = isScoreSort ? 'score' : 'global';
+    const banchoParams = [];
+    if (friendsUsername) banchoParams.push('filter=friends');
+    if (variant && !isScoreSort) banchoParams.push(`variant=${variant}`);
+    const banchoQuery = banchoParams.length > 0 ? `?${banchoParams.join('&')}` : '';
+
     const serverMeta = {
-        bancho: { label: 'Bancho', url: `https://osu.ppy.sh/rankings/${targetGamemode}/global${friendsUsername ? '?filter=friends' : ''}` },
+        bancho: { label: 'Bancho', url: `https://osu.ppy.sh/rankings/${targetGamemode}/${banchoType}${banchoQuery}` },
         gatari: { label: 'Gatari', url: 'https://osu.gatari.pw/rating' },
         mameosu: { label: 'Mamesosu', url: 'https://web.mamesosu.net/leaderboard' },
         droid: { label: 'osu!droid', url: 'https://osudroid.moe/leaderboard.php' }
     };
     const meta = serverMeta[server] || serverMeta.bancho;
+    const rankLabel = t(locale, 'nacional.rank_label');
+    const globalLabel = t(locale, 'nacional.global_rank_label');
 
     const lines = chunk.map((item, index) => {
         const rawCode = (item.user?.country_code || '').toLowerCase();
         const flag = /^[a-z]{2}$/.test(rawCode) && rawCode !== 'xx' ? `:flag_${rawCode}:` : '🌐';
         const displayRank = startIndex + index + 1;
-        const localRank = `**#${displayRank}**`;
         const userId = item.user_id || item.user?.id;
         const username = item.username || item.user?.username || 'Unknown';
-        const ppStr = `**${formatNumber(Math.round(item.pp || 0), locale)} pp**`;
+        const isSelf = highlightUserId != null && String(userId) === String(highlightUserId);
+        const localRank = isSelf ? `▸ **#${displayRank}**` : `**#${displayRank}**`;
 
         let accStr = "";
         if (item.hit_accuracy !== undefined && item.hit_accuracy !== null) {
             accStr = ` | \`${formatDecimal(item.hit_accuracy, locale, 2)}%\` acc`;
         }
 
+        let mainValueStr = "";
         let secondLine = "";
-        if (friendsUsername && item.global_rank && item.global_rank > 0) {
-            const rankLabel = t(locale, 'nacional.rank_label');
-            const globalLabel = t(locale, 'nacional.global_rank_label');
-            secondLine = `  ↳ ${rankLabel}: **#${formatNumber(item.global_rank, locale)}** ${globalLabel}`;
-            if (item.play_count != null && item.play_count > 0) {
-                secondLine += ` • Playcount: **${formatNumber(item.play_count, locale)}**`;
+
+        if (isScoreSort) {
+            const scoreVal = item.ranked_score || 0;
+            const scoreSuffix = t(locale, 'nacional.suffix_score');
+            const ppVal = formatNumber(Math.round(item.pp || 0), locale);
+            mainValueStr = `**${formatNumber(scoreVal, locale)} ${scoreSuffix}**${accStr}`;
+            const parts = [];
+            if (item.pp != null) parts.push(`pp: **${ppVal} pp**`);
+            if ((friendsUsername || isDiscordServer) && item.global_rank && item.global_rank > 0) {
+                parts.push(`${rankLabel}: **#${formatNumber(item.global_rank, locale)}** ${globalLabel}`);
+            } else if (item.play_count != null && item.play_count > 0) {
+                parts.push(`Playcount: **${formatNumber(item.play_count, locale)}**`);
             }
-        } else if (item.play_count != null && item.play_count > 0) {
-            secondLine = `  ↳ Playcount: **${formatNumber(item.play_count, locale)}**`;
+            if (parts.length > 0) secondLine = `  ↳ ${parts.join(' • ')}`;
+        } else {
+            const itemPP = Number(item.pp || 0);
+            const ppStr = `**${formatNumber(Math.round(itemPP), locale)} pp**`;
+            let deltaStr = "";
+            if (friendsUsername && referenceUserPP != null) {
+                if (isSelf) {
+                    deltaStr = ` *(${t(locale, 'global.you_tag')})*`;
+                } else {
+                    const diff = Math.round(itemPP - referenceUserPP);
+                    const sign = diff >= 0 ? '+' : '';
+                    deltaStr = ` \`${sign}${formatNumber(diff, locale)} pp\``;
+                }
+            }
+            mainValueStr = `${ppStr}${deltaStr}${accStr}`;
+
+            if ((friendsUsername || isDiscordServer) && item.global_rank && item.global_rank > 0) {
+                secondLine = `  ↳ ${rankLabel}: **#${formatNumber(item.global_rank, locale)}** ${globalLabel}`;
+                if (item.play_count != null && item.play_count > 0) {
+                    secondLine += ` • Playcount: **${formatNumber(item.play_count, locale)}**`;
+                }
+            } else if (item.play_count != null && item.play_count > 0) {
+                secondLine = `  ↳ Playcount: **${formatNumber(item.play_count, locale)}**`;
+            }
         }
 
         const userUrl = getServerUserUrl(server, userId);
-        const firstLine = `${localRank} ${flag} [**${username}**](${userUrl}) - ${ppStr}${accStr}`;
+        const firstLine = `${localRank} ${flag} [**${username}**](${userUrl}) - ${mainValueStr}`;
         return secondLine ? `${firstLine}\n${secondLine}` : firstLine;
     });
 
@@ -407,17 +459,22 @@ function doOsuGlobalRankingEmbed({ chunk, total, startIndex, gamemodeName, targe
     const toRank = startIndex + chunk.length;
 
     let title;
-    if (friendsUsername) {
-        title = t(locale, 'global.embed_title_friends', { mode: gamemodeName, username: friendsUsername });
+    if (isDiscordServer) {
+        const key = isScoreSort ? 'global.embed_title_discord_server_score' : 'global.embed_title_discord_server';
+        title = t(locale, key, { mode: gamemodeName, guild: guildName || 'Discord' });
+    } else if (friendsUsername) {
+        const key = isScoreSort ? 'global.embed_title_friends_score' : 'global.embed_title_friends';
+        title = t(locale, key, { mode: gamemodeName, username: friendsUsername });
     } else if (server !== 'bancho') {
-        title = t(locale, 'global.embed_title_server', { mode: gamemodeName, server: meta.label });
+        const key = isScoreSort ? 'global.embed_title_server_score' : 'global.embed_title_server';
+        title = t(locale, key, { mode: gamemodeName, server: meta.label });
     } else {
-        title = t(locale, 'global.embed_title', { mode: gamemodeName });
+        const key = isScoreSort ? 'global.embed_title_score' : 'global.embed_title';
+        title = t(locale, key, { mode: gamemodeName });
     }
 
-    return new EmbedBuilder()
+    const embed = new EmbedBuilder()
         .setTitle(title)
-        .setURL(meta.url)
         .setDescription(lines.length > 0 ? lines.join('\n\n') : t(locale, 'global.no_players'))
         .setColor(embedColor)
         .setFooter({
@@ -431,14 +488,36 @@ function doOsuGlobalRankingEmbed({ chunk, total, startIndex, gamemodeName, targe
             iconURL: "https://jeiden.s-ul.eu/3ssHl9Gd"
         })
         .setTimestamp();
+
+    if (!isDiscordServer) {
+        embed.setURL(meta.url);
+    }
+
+    return embed;
 }
 
 /**
  * Genera el embed de lista con las mejores jugadas globales por PP (osu.ppy.sh/rankings/top-plays).
  */
-function doOsuGlobalPlaysListEmbed({ chunk, startIndex, total, gamemodeName, targetGamemode = 'osu', message }) {
+function doOsuGlobalPlaysListEmbed({ chunk, startIndex, total, gamemodeName, targetGamemode = 'osu', starsMap = {}, parsed_args = {}, countryFilter = null, message }) {
     const locale = message.locale || 'es';
     const embedColor = getEmbedColor(message);
+
+    const active_filters = [];
+    if (countryFilter) active_filters.push(`:flag_${countryFilter.toLowerCase()}: ${countryFilter}`);
+    if (parsed_args.modFilter !== null && parsed_args.modFilter !== undefined) active_filters.push(t(locale, 'top.filter_exact_mods_short', { val: parsed_args.modFilter }));
+    if (parsed_args.modContainFilter !== null && parsed_args.modContainFilter !== undefined) active_filters.push(t(locale, 'top.filter_contain_mods_short', { val: parsed_args.modContainFilter }));
+    if (parsed_args.searchFilter !== null && parsed_args.searchFilter !== undefined) active_filters.push(t(locale, 'top.filter_search_short', { val: parsed_args.searchFilter }));
+    const sortFilter = getActiveSortFilter(parsed_args, locale);
+    if (sortFilter) active_filters.push(sortFilter);
+    if (parsed_args.ppThreshold !== null && parsed_args.ppThreshold !== undefined) active_filters.push(`PP >= ${parsed_args.ppThreshold}`);
+    if (parsed_args.srFilters && parsed_args.srFilters.length > 0) {
+        active_filters.push(...parsed_args.srFilters.map(f => `SR${f.op}${f.valStr}`));
+    }
+
+    const filterLine = active_filters.length > 0
+        ? `🔍 *${t(locale, 'top.active_filters')}: ${active_filters.join(" | ")}*\n\n`
+        : "";
 
     const lines = chunk.map((score, i) => {
         const globalIndex = score.originalRank || (startIndex + i + 1);
@@ -460,8 +539,13 @@ function doOsuGlobalPlaysListEmbed({ chunk, startIndex, total, gamemodeName, tar
         const scoreMode = score.mode || (score.ruleset_id !== undefined ? rulesetMap[score.ruleset_id] : null) || targetGamemode || 'osu';
         const statsStr = `\`${getPlainStatsString(score.statistics, scoreMode)}\``;
 
-        const starsVal = score.beatmap?.difficulty_rating || 0;
-        const starsStr = starsVal ? `[${formatDecimal(starsVal, locale, 2)}★]` : "";
+        const starsVal = starsMap[score.id] ?? starsMap[mapId] ?? score.beatmap?.difficulty_rating ?? 0;
+        let starsInner = starsVal ? `${formatDecimal(starsVal, locale, 2)}★` : "";
+        const sortBadge = getSortAttributeBadge(score, parsed_args, scoreMode, locale);
+        if (sortBadge) {
+            starsInner = starsInner ? `${starsInner} • ${sortBadge}` : sortBadge;
+        }
+        const starsStr = starsInner ? `[${starsInner}]` : "";
         const ts = score.ended_at || score.created_at;
         const timeSet = ts ? `<t:${Math.floor((new Date(ts)).getTime() / 1000)}:R>` : '';
 
@@ -478,7 +562,7 @@ function doOsuGlobalPlaysListEmbed({ chunk, startIndex, total, gamemodeName, tar
     return new EmbedBuilder()
         .setTitle(t(locale, 'global.embed_title_plays', { mode: gamemodeName }))
         .setURL(`https://osu.ppy.sh/rankings/top-plays/${targetGamemode}`)
-        .setDescription(lines.length > 0 ? lines.join('\n\n') : t(locale, 'global.no_plays'))
+        .setDescription(filterLine + (lines.length > 0 ? lines.join('\n\n') : t(locale, 'global.no_plays')))
         .setColor(embedColor)
         .setFooter({
             text: t(locale, 'global.footer_page_info_plays', {

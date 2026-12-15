@@ -294,9 +294,9 @@
       "usage": "s.puedo [beatmap] [+mods] [-mode] [-server]\ns.puedo\ns.puedo https://osu.ppy.sh/b/3197079\ns.puedo +HDDT\ns.puedo <user> <beatmap>\ns.puedo -taiko <beatmap>"
     },
     "global": {
-      "header": "Global ranking, friends ranking, and global top plays",
-      "body": "Displays the global osu! leaderboard (Bancho, Gatari, Mamesosu, or osu!droid), your friends-only global ranking (`-friends`), or the highest-PP global plays (`-plays` from osu.ppy.sh/rankings/top-plays).",
-      "usage": ".global : Shows the global osu! ranking (Bancho).\n.global -taiko -p2 : Shows page 2 of the global Taiko ranking.\n.global -friends : Shows your friends global ranking (requires OAuth).\n.global -friends <user> : Friends global ranking for a linked user.\n.global -plays : Shows the global top plays by PP.\n.global -plays -mania : Global top plays for osu!mania.\n.global -gatari : Global ranking on Gatari.\n.global -mameosu : Global ranking on Mamesosu.\n.global -droid : Global ranking on osu!droid."
+      "header": "Global ranking, friends, Discord server, and global top plays",
+      "body": "Displays the global osu! leaderboard (Bancho, Gatari, Mamesosu, or osu!droid), Ranked Score (`-score`), mania 4K/7K variants (`-4k`/`-7k`), friends ranking with PP delta (`-friends`), Discord server leaderboard (`-server`), or global top plays by PP (`-plays` with real sengo-pp SR, filters `-m`, `-mx`, `-pais`, `-?`, `-g`, `-sr`, `-r`, `-acc`, `-c`, `-rev`, and single-play view `-i <n>`).",
+      "usage": ".global : Global osu! ranking (Bancho).\n.global -score : Global Ranked Score ranking (Bancho or Mamesosu).\n.global -4k / .global -7k : Global osu!mania 4K or 7K ranking.\n.global -friends : Your friends global ranking with PP delta (requires OAuth).\n.global -friends -score : Friends Ranked Score ranking.\n.global -server : Leaderboard of linked members in this Discord server.\n.global -plays : Global top plays by PP (with real sengo-pp SR).\n.global -plays -m HDDT -pais RU : Global top plays filtered by mods and country.\n.global -plays -i 1 : Full detail view of the #1 global play.\n.global -gatari / -mameosu / -droid : Global ranking on other servers."
     },
     "nacional": {
       "header": "National performance and tops ranking",
@@ -2785,18 +2785,30 @@
   },
   "global": {
     "embed_title": "🌐 Global Ranking ({mode})",
+    "embed_title_score": "🌐 Global Score Ranking ({mode})",
     "embed_title_server": "🌐 Global Ranking ({mode}) - {server}",
+    "embed_title_server_score": "🌐 Global Score Ranking ({mode}) - {server}",
     "embed_title_friends": "👥 Friends Global Ranking ({mode}) - {username}",
+    "embed_title_friends_score": "👥 Friends Score Ranking ({mode}) - {username}",
+    "embed_title_discord_server": "🏠 Server Ranking ({mode}) - {guild}",
+    "embed_title_discord_server_score": "🏠 Server Score Ranking ({mode}) - {guild}",
     "embed_title_plays": "🏆 Global Top Plays ({mode})",
+    "you_tag": "you",
     "footer_page_info": "Page {page}/{pages} • Showing #{from}-#{to} of {total} players",
     "footer_page_info_plays": "Page {page}/{pages} • Showing #{from}-#{to} of {total} plays",
     "no_players": "❌ No players found for the global ranking.",
     "no_friends_players": "❌ No friends found in the global ranking for **{username}**.",
     "no_plays": "❌ No global top plays found for this gamemode.",
+    "no_plays_filtered": "❌ No global top plays matched those filters.",
     "err_api": "❌ An error occurred while fetching the global ranking. Please try again later.",
     "err_plays_api": "❌ An error occurred while fetching global top plays from osu.ppy.sh. Please try again later.",
     "err_friends_server_unsupported": "❌ The friends filter (`-friends`) is only available on the official **Bancho** server.",
     "err_plays_server_unsupported": "❌ The global top plays view (`-plays`) is only available on the official **Bancho** server.",
+    "err_score_server_unsupported": "❌ Ranked Score leaderboard (`-score`) is only available on **Bancho** and **Mamesosu**.",
+    "err_variant_server_unsupported": "❌ Mania key variants (`-4k` / `-7k`) are only available on the official **Bancho** server.",
+    "err_server_dm": "❌ The Discord server leaderboard (`-server`) can only be used inside a Discord server.",
+    "err_server_unsupported": "❌ The Discord server leaderboard (`-server`) is available for **Bancho** and **osu!droid**.",
+    "err_server_no_linked": "❌ There are no linked members in this Discord server yet.",
     "err_friends_not_linked": "❌ No active OAuth link was found for **{filter}**. Link your account with `.link` to view the friends ranking.",
     "err_friends_auth": "❌ The OAuth token for **{username}** lacks permissions or has expired. Please re-link with `.link`."
   }

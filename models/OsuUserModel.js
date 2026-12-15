@@ -1163,9 +1163,10 @@ const globalTopPlaysCache = new Map();
 
 /**
  * Obtiene una página del ranking global de osu! (Bancho, Gatari, Mamesosu u osu!droid).
- * En Bancho también soporta ?filter=friends mediante el token OAuth del usuario.
+ * En Bancho soporta rankingType ('performance'|'score'), ?filter=friends y ?variant=4k|7k (mania).
+ * En Mamesosu soporta sort=pp y sort=rscore.
  */
-async function fetchGlobalRankingPage({ gamemode = 'osu', startIndex = 0, server = 'bancho', friendsToken = null, friendsOwnerKey = null } = {}) {
+async function fetchGlobalRankingPage({ gamemode = 'osu', startIndex = 0, server = 'bancho', friendsToken = null, friendsOwnerKey = null, rankingType = 'performance', variant = null } = {}) {
     const embedPageSize = 10;
     const apiPageSize = 50;
     const modeNumMap = { osu: 0, taiko: 1, fruits: 2, mania: 3 };
@@ -1175,7 +1176,7 @@ async function fetchGlobalRankingPage({ gamemode = 'osu', startIndex = 0, server
     const apiPage2 = Math.floor((startIndex + embedPageSize - 1) / apiPageSize) + 1;
 
     const fetchPage = async (page) => {
-        const cacheKey = `global_${server}_${gamemode}_${friendsOwnerKey ? 'friends_' + friendsOwnerKey : 'all'}_page_${page}`;
+        const cacheKey = `global_${server}_${gamemode}_${rankingType}_${variant || 'std'}_${friendsOwnerKey ? 'friends_' + friendsOwnerKey : 'all'}_page_${page}`;
         const now = Date.now();
         if (rankingPageCache.has(cacheKey)) {
             const cached = rankingPageCache.get(cacheKey);
@@ -1188,7 +1189,8 @@ async function fetchGlobalRankingPage({ gamemode = 'osu', startIndex = 0, server
         if (server === 'bancho') {
             const accessToken = friendsToken || (await loadToken()).access_token;
             const filterQuery = friendsToken ? '&filter=friends' : '';
-            const url = `https://osu.ppy.sh/api/v2/rankings/${gamemode}/performance?page=${page}${filterQuery}`;
+            const variantQuery = (gamemode === 'mania' && rankingType === 'performance' && variant) ? `&variant=${variant}` : '';
+            const url = `https://osu.ppy.sh/api/v2/rankings/${gamemode}/${rankingType}?page=${page}${filterQuery}${variantQuery}`;
             const data = await osuApiQueue.add(async () => {
                 const res = await axios.get(url, {
                     headers: {
@@ -1213,6 +1215,7 @@ async function fetchGlobalRankingPage({ gamemode = 'osu', startIndex = 0, server
                 user_id: r.user,
                 username: r.username,
                 pp: Number(r.pp || 0),
+                ranked_score: Number(r.ranked_score || 0),
                 hit_accuracy: r.accuracy != null ? Number(r.accuracy) : null,
                 play_count: Number(r.playcount || 0),
                 global_rank: (page - 1) * apiPageSize + idx + 1,
@@ -1225,13 +1228,15 @@ async function fetchGlobalRankingPage({ gamemode = 'osu', startIndex = 0, server
         } else if (server === 'mameosu') {
             // ponytail: Mamesosu API no expone total de jugadores; estimamos según si la página vino llena (tope 10000).
             const offset = (page - 1) * apiPageSize;
-            const url = `https://api.mamesosu.net/v1/get_leaderboard?mode=${modeNum}&sort=pp&limit=${apiPageSize}&offset=${offset}`;
+            const sortParam = rankingType === 'score' ? 'rscore' : 'pp';
+            const url = `https://api.mamesosu.net/v1/get_leaderboard?mode=${modeNum}&sort=${sortParam}&limit=${apiPageSize}&offset=${offset}`;
             const res = await axios.get(url, { timeout: 8000 });
             const list = res.data?.leaderboard || [];
             const items = list.map((r, idx) => ({
                 user_id: r.player_id,
                 username: r.name,
                 pp: Number(r.pp || 0),
+                ranked_score: Number(r.rscore || 0),
                 hit_accuracy: r.acc != null ? Number(r.acc) : null,
                 play_count: Number(r.plays || 0),
                 global_rank: offset + idx + 1,
@@ -1350,6 +1355,113 @@ async function fetchGlobalTopPlaysPage(gamemode = 'osu', startIndex = 0, pageSiz
     const offset = startIndex % webPageSize;
     const chunk = pageData.scores.slice(offset, offset + pageSize);
     return { chunk, total: pageData.total };
+}
+
+/**
+ * Obtiene múltiples páginas de top-plays globales (en paralelo, usando caché) para aplicar filtros locales.
+ * ponytail: top 500 (5 páginas web) cubre filtros habituales sin saturar osu.ppy.sh; ampliar a 10 si se requiere el top 1000 completo.
+ */
+async function fetchGlobalTopPlaysBulk(gamemode = 'osu', maxWebPages = 5) {
+    const pages = Array.from({ length: maxWebPages }, (_, i) => i);
+    const results = await Promise.all(
+        pages.map(i => fetchGlobalTopPlaysPage(gamemode, i * 100, 100).catch(() => ({ chunk: [], total: 0 })))
+    );
+    const allScores = [];
+    for (const r of results) {
+        if (r && Array.isArray(r.chunk)) allScores.push(...r.chunk);
+    }
+    return allScores;
+}
+
+const discordServerRankingCache = new Map();
+const SERVER_RANKING_CACHE_TTL = 180000; // 3 minutos
+
+/**
+ * Construye el ranking de miembros vinculados de un servidor de Discord para Bancho u osu!droid.
+ */
+async function fetchDiscordServerRanking({ linkedUsers = [], gamemode = 'osu', server = 'bancho', rankingType = 'performance', guildKey = 'global' } = {}) {
+    const cacheKey = `srv_${guildKey}_${server}_${gamemode}_${rankingType}`;
+    const now = Date.now();
+    if (discordServerRankingCache.has(cacheKey)) {
+        const cached = discordServerRankingCache.get(cacheKey);
+        if (now - cached.timestamp < SERVER_RANKING_CACHE_TTL) {
+            return cached.data;
+        }
+    }
+
+    let items = [];
+    if (server === 'droid') {
+        const osuDroidModel = require("./osuDroidModel.js");
+        const droidUsers = linkedUsers.filter(u => u && u.droid_uid);
+        const batchSize = 5;
+        for (let i = 0; i < droidUsers.length; i += batchSize) {
+            const batch = droidUsers.slice(i, i + batchSize);
+            const profiles = await Promise.all(
+                batch.map(u => osuDroidModel.fetchPlayerProfile(u.droid_uid).catch(() => null))
+            );
+            for (const p of profiles) {
+                if (!p || !p.UserId) continue;
+                const rawAcc = p.OverallAccuracy ?? p.Accuracy;
+                items.push({
+                    user_id: p.UserId,
+                    username: p.Username,
+                    pp: Number(p.OverallPP || 0),
+                    ranked_score: Number(p.OverallScore || 0),
+                    hit_accuracy: rawAcc != null ? (rawAcc <= 1 ? rawAcc * 100 : rawAcc) : null,
+                    play_count: Number(p.OverallPlaycount || 0),
+                    global_rank: p.GlobalRank || null,
+                    user: { id: p.UserId, username: p.Username, country_code: (p.Region || 'XX').toUpperCase() }
+                });
+            }
+        }
+        items = items.filter(x => x.pp > 0).sort((a, b) => b.pp - a.pp);
+    } else {
+        // Bancho batch endpoint: hasta 50 usuarios por petición con statistics_rulesets de todos los modos
+        const validIds = [...new Set(linkedUsers.map(u => u && u.osu_id).filter(Boolean).map(String))];
+        const accessToken = (await loadToken()).access_token;
+        for (let i = 0; i < validIds.length; i += 50) {
+            const batch = validIds.slice(i, i + 50);
+            const params = batch.map(id => `ids[]=${encodeURIComponent(id)}`).join('&');
+            try {
+                const data = await osuApiQueue.add(async () => {
+                    const res = await axios.get(`https://osu.ppy.sh/api/v2/users?${params}`, {
+                        headers: {
+                            'Authorization': `Bearer ${accessToken}`,
+                            'Content-Type': 'application/json',
+                            'x-api-version': '20240728'
+                        },
+                        timeout: 10000
+                    });
+                    return res.data;
+                });
+                const users = data?.users || [];
+                for (const u of users) {
+                    const st = u.statistics_rulesets?.[gamemode];
+                    if (!st) continue;
+                    items.push({
+                        user_id: u.id,
+                        username: u.username,
+                        pp: Number(st.pp || 0),
+                        ranked_score: Number(st.ranked_score || 0),
+                        hit_accuracy: st.hit_accuracy != null ? Number(st.hit_accuracy) : null,
+                        play_count: Number(st.play_count || 0),
+                        global_rank: st.global_rank || null,
+                        user: { id: u.id, username: u.username, country_code: (u.country_code || 'XX').toUpperCase() }
+                    });
+                }
+            } catch (e) {
+                console.error("Error al consultar lote de usuarios para ranking de servidor:", e.message);
+            }
+        }
+        if (rankingType === 'score') {
+            items = items.filter(x => x.ranked_score > 0).sort((a, b) => b.ranked_score - a.ranked_score);
+        } else {
+            items = items.filter(x => x.pp > 0).sort((a, b) => b.pp - a.pp);
+        }
+    }
+
+    discordServerRankingCache.set(cacheKey, { data: items, timestamp: now });
+    return items;
 }
 
 const globalRankEstimateCache = new Map();
@@ -2941,6 +3053,8 @@ const OsuUserModel = {
     fetchRankingPage,
     fetchGlobalRankingPage,
     fetchGlobalTopPlaysPage,
+    fetchGlobalTopPlaysBulk,
+    fetchDiscordServerRanking,
     fetchRankingAcc,
     fetchRankingScore,
     fetchRankingTotalScore,
