@@ -1159,6 +1159,199 @@ async function fetchRankingPage(countryFilter, gamemode, startIndex) {
     return { chunk, total };
 }
 
+const globalTopPlaysCache = new Map();
+
+/**
+ * Obtiene una página del ranking global de osu! (Bancho, Gatari, Mamesosu u osu!droid).
+ * En Bancho también soporta ?filter=friends mediante el token OAuth del usuario.
+ */
+async function fetchGlobalRankingPage({ gamemode = 'osu', startIndex = 0, server = 'bancho', friendsToken = null, friendsOwnerKey = null } = {}) {
+    const embedPageSize = 10;
+    const apiPageSize = 50;
+    const modeNumMap = { osu: 0, taiko: 1, fruits: 2, mania: 3 };
+    const modeNum = modeNumMap[gamemode] ?? 0;
+
+    const apiPage1 = Math.floor(startIndex / apiPageSize) + 1;
+    const apiPage2 = Math.floor((startIndex + embedPageSize - 1) / apiPageSize) + 1;
+
+    const fetchPage = async (page) => {
+        const cacheKey = `global_${server}_${gamemode}_${friendsOwnerKey ? 'friends_' + friendsOwnerKey : 'all'}_page_${page}`;
+        const now = Date.now();
+        if (rankingPageCache.has(cacheKey)) {
+            const cached = rankingPageCache.get(cacheKey);
+            if (now - cached.timestamp < RANKING_CACHE_TTL) {
+                return cached.data;
+            }
+        }
+
+        let result;
+        if (server === 'bancho') {
+            const accessToken = friendsToken || (await loadToken()).access_token;
+            const filterQuery = friendsToken ? '&filter=friends' : '';
+            const url = `https://osu.ppy.sh/api/v2/rankings/${gamemode}/performance?page=${page}${filterQuery}`;
+            const data = await osuApiQueue.add(async () => {
+                const res = await axios.get(url, {
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`,
+                        'Content-Type': 'application/json',
+                        'x-api-version': '20240728'
+                    },
+                    timeout: 8000
+                });
+                return res.data;
+            });
+            result = {
+                items: data.ranking || [],
+                total: Math.min(data.total || 0, 10000)
+            };
+        } else if (server === 'gatari') {
+            // ponytail: Gatari API no expone total de jugadores; estimamos según si la página vino llena (tope 10000).
+            const url = `https://api.gatari.pw/leaderboard?m=${modeNum}&p=${page}`;
+            const res = await axios.get(url, { timeout: 8000 });
+            const list = res.data?.leaderboard || [];
+            const items = list.map((r, idx) => ({
+                user_id: r.user,
+                username: r.username,
+                pp: Number(r.pp || 0),
+                hit_accuracy: r.accuracy != null ? Number(r.accuracy) : null,
+                play_count: Number(r.playcount || 0),
+                global_rank: (page - 1) * apiPageSize + idx + 1,
+                user: { id: r.user, username: r.username, country_code: (r.country || 'XX').toUpperCase() }
+            }));
+            const estimatedTotal = list.length >= apiPageSize
+                ? Math.min(Math.max(1000, page * apiPageSize + apiPageSize), 10000)
+                : (page - 1) * apiPageSize + list.length;
+            result = { items, total: estimatedTotal };
+        } else if (server === 'mameosu') {
+            // ponytail: Mamesosu API no expone total de jugadores; estimamos según si la página vino llena (tope 10000).
+            const offset = (page - 1) * apiPageSize;
+            const url = `https://api.mamesosu.net/v1/get_leaderboard?mode=${modeNum}&sort=pp&limit=${apiPageSize}&offset=${offset}`;
+            const res = await axios.get(url, { timeout: 8000 });
+            const list = res.data?.leaderboard || [];
+            const items = list.map((r, idx) => ({
+                user_id: r.player_id,
+                username: r.name,
+                pp: Number(r.pp || 0),
+                hit_accuracy: r.acc != null ? Number(r.acc) : null,
+                play_count: Number(r.plays || 0),
+                global_rank: offset + idx + 1,
+                user: { id: r.player_id, username: r.name, country_code: (r.country || 'XX').toUpperCase() }
+            }));
+            const estimatedTotal = list.length >= apiPageSize
+                ? Math.min(Math.max(1000, page * apiPageSize + apiPageSize), 10000)
+                : offset + list.length;
+            result = { items, total: estimatedTotal };
+        } else if (server === 'droid') {
+            const osuDroidModel = require("./osuDroidModel.js");
+            const apiData = await osuDroidModel.fetchPlayerLeaderboard('', page, apiPageSize);
+            const list = apiData?.Results || [];
+            const totalPagesApi = Math.min(Number(apiData?.TotalPages) || 1, 200);
+            const totalItems = totalPagesApi > 1 ? totalPagesApi * apiPageSize : list.length;
+            const items = list.map((r, idx) => {
+                const rawAcc = r.OverallAccuracy ?? r.Accuracy;
+                return {
+                    user_id: r.UserId,
+                    username: r.Username,
+                    pp: Number(r.OverallPP || 0),
+                    hit_accuracy: rawAcc != null ? (rawAcc <= 1 ? rawAcc * 100 : rawAcc) : null,
+                    play_count: Number(r.OverallPlaycount || 0),
+                    global_rank: r.GlobalRank || ((page - 1) * apiPageSize + idx + 1),
+                    user: { id: r.UserId, username: r.Username, country_code: (r.Region || 'XX').toUpperCase() }
+                };
+            });
+            result = { items, total: totalItems };
+        } else {
+            throw new Error(`Servidor no soportado para ranking global: ${server}`);
+        }
+
+        rankingPageCache.set(cacheKey, { data: result, timestamp: now });
+        return result;
+    };
+
+    const data1 = await fetchPage(apiPage1);
+    let rankings = data1.items || [];
+    let total = data1.total || 0;
+
+    if (apiPage1 !== apiPage2) {
+        try {
+            const data2 = await fetchPage(apiPage2);
+            rankings = rankings.concat(data2.items || []);
+            if (data2.total > total) total = data2.total;
+        } catch (e) {
+            console.error("Error al obtener la segunda página de ranking global:", e);
+        }
+    }
+
+    const offset = startIndex % apiPageSize;
+    const chunk = rankings.slice(offset, offset + embedPageSize);
+
+    return { chunk, total };
+}
+
+/**
+ * Obtiene las mejores jugadas globales (top-plays) desde https://osu.ppy.sh/rankings/top-plays/{gamemode}.
+ * ponytail: osu! API v2 no expone /rankings/top-plays aún; parseamos el JSON SSR en data-props (actualizar si ppy abre endpoint API v2).
+ */
+async function fetchGlobalTopPlaysPage(gamemode = 'osu', startIndex = 0, pageSize = 5) {
+    const webPageSize = 100;
+    const webPage = Math.max(1, Math.min(10, Math.floor(startIndex / webPageSize) + 1));
+    const cacheKey = `top_plays_${gamemode}_page_${webPage}`;
+    const now = Date.now();
+
+    let pageData = null;
+    if (globalTopPlaysCache.has(cacheKey)) {
+        const cached = globalTopPlaysCache.get(cacheKey);
+        if (now - cached.timestamp < RANKING_CACHE_TTL) {
+            pageData = cached.data;
+        }
+    }
+
+    if (!pageData) {
+        const url = `https://osu.ppy.sh/rankings/top-plays/${gamemode}?page=${webPage}`;
+        const html = await osuApiQueue.add(async () => {
+            const res = await axios.get(url, {
+                headers: {
+                    'Accept': 'text/html',
+                    'User-Agent': 'SengoBot/1.0'
+                },
+                timeout: 10000
+            });
+            return res.data;
+        });
+
+        const match = typeof html === 'string' && html.match(/class="u-contents js-react"[\s\S]*?data-props="([^"]+)"/);
+        if (!match) {
+            throw new Error("No se encontraron datos de top-plays en la respuesta de osu.ppy.sh");
+        }
+
+        const decoded = match[1]
+            .replace(/&quot;/g, '"')
+            .replace(/&amp;/g, '&')
+            .replace(/&#039;/g, "'")
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>');
+        const parsed = JSON.parse(decoded);
+        const firstRank = Number(parsed.first_score_rank) || ((webPage - 1) * webPageSize + 1);
+        const scores = (parsed.scores || []).map((s, idx) => ({
+            ...s,
+            originalRank: firstRank + idx
+        }));
+
+        const pageNums = [...html.matchAll(/page=(\d+)/g)].map(x => Number(x[1])).filter(n => !isNaN(n));
+        const maxWebPage = Math.max(webPage, ...pageNums, 1);
+        const total = scores.length < webPageSize
+            ? (firstRank - 1 + scores.length)
+            : maxWebPage * webPageSize;
+
+        pageData = { scores, total };
+        globalTopPlaysCache.set(cacheKey, { data: pageData, timestamp: now });
+    }
+
+    const offset = startIndex % webPageSize;
+    const chunk = pageData.scores.slice(offset, offset + pageSize);
+    return { chunk, total: pageData.total };
+}
+
 const globalRankEstimateCache = new Map();
 const countryRankEstimateCache = new Map();
 
@@ -2746,6 +2939,8 @@ const OsuUserModel = {
     updateSupporterStatusInBackground,
     syncAllSupporterStatuses,
     fetchRankingPage,
+    fetchGlobalRankingPage,
+    fetchGlobalTopPlaysPage,
     fetchRankingAcc,
     fetchRankingScore,
     fetchRankingTotalScore,

@@ -323,6 +323,15 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
     * `s.snipes -top`: Lista paginada interactiva de tus #1s nacionales.
       * *Filtros en `-top`:* `-sr>5 -sr<8` (rango de estrellas), `+<mods>`, `-? "<texto>"`, `-g <pp>`, `-r`, `-c`, `-acc`, `-bpm`, `-cs`, `-ar`, `-od`, `-hp`, `-rev`, `-i <n>`.
     * `s.snipes -top -nacional`: Tabla de clasificación de tops nacionales (#1s) y snipes de tu país (admite `-pais <código>` ej: `-pais MX`).
+* **`s.global`**
+  Muestra la tabla de clasificación global de osu! (Bancho, Gatari, Mamesosu u osu!droid), el ranking global filtrado por amigos o las mejores jugadas globales por PP.
+  * *Flags:*
+    * `-friends [usuario]` / `-amigos [usuario]`: Filtra el ranking global de Bancho por amigos (requiere vinculación OAuth).
+    * `-plays`: Muestra las mejores jugadas globales por PP desde `osu.ppy.sh/rankings/top-plays` (Bancho).
+    * `-bancho` / `-gatari` / `-mameosu` / `-droid`: Cambia el servidor de osu! a consultar.
+    * `-std` / `-taiko` / `-ctb` / `-mania`: Cambia el modo de juego.
+    * `-p <página>`: Salta directamente a la página indicada.
+  * *Slash Command:* `/global [modo] [servidor] [vista] [amigos_usuario] [page]`
 * **`s.nacional [código/nombre]`**
   Muestra la tabla de clasificación por PP, por tops (#1s), o las mejores jugadas individuales por PP de un país específico.
   * *Flags:*

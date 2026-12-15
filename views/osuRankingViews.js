@@ -345,10 +345,160 @@ async function doOsuNationalPlaysListEmbed({ chunk, startIndex, total, countryFi
     return embed;
 }
 
+/**
+ * Devuelve la URL de perfil del jugador según el servidor de osu!.
+ */
+function getServerUserUrl(server, userId) {
+    if (server === 'gatari') return `https://osu.gatari.pw/u/${userId}`;
+    if (server === 'mameosu') return `https://web.mamesosu.net/u/${userId}`;
+    if (server === 'droid') return `https://osudroid.moe/profile.php?uid=${userId}`;
+    return `https://osu.ppy.sh/users/${userId}`;
+}
+
+/**
+ * Genera el embed con la tabla del ranking global de osu! (Bancho, amigos, Gatari, Mamesosu u osu!droid).
+ */
+function doOsuGlobalRankingEmbed({ chunk, total, startIndex, gamemodeName, targetGamemode = 'osu', server = 'bancho', friendsUsername = null, message }) {
+    const locale = message.locale || 'es';
+    const embedColor = getEmbedColor(message);
+
+    const serverMeta = {
+        bancho: { label: 'Bancho', url: `https://osu.ppy.sh/rankings/${targetGamemode}/global${friendsUsername ? '?filter=friends' : ''}` },
+        gatari: { label: 'Gatari', url: 'https://osu.gatari.pw/rating' },
+        mameosu: { label: 'Mamesosu', url: 'https://web.mamesosu.net/leaderboard' },
+        droid: { label: 'osu!droid', url: 'https://osudroid.moe/leaderboard.php' }
+    };
+    const meta = serverMeta[server] || serverMeta.bancho;
+
+    const lines = chunk.map((item, index) => {
+        const rawCode = (item.user?.country_code || '').toLowerCase();
+        const flag = /^[a-z]{2}$/.test(rawCode) && rawCode !== 'xx' ? `:flag_${rawCode}:` : '🌐';
+        const displayRank = startIndex + index + 1;
+        const localRank = `**#${displayRank}**`;
+        const userId = item.user_id || item.user?.id;
+        const username = item.username || item.user?.username || 'Unknown';
+        const ppStr = `**${formatNumber(Math.round(item.pp || 0), locale)} pp**`;
+
+        let accStr = "";
+        if (item.hit_accuracy !== undefined && item.hit_accuracy !== null) {
+            accStr = ` | \`${formatDecimal(item.hit_accuracy, locale, 2)}%\` acc`;
+        }
+
+        let secondLine = "";
+        if (friendsUsername && item.global_rank && item.global_rank > 0) {
+            const rankLabel = t(locale, 'nacional.rank_label');
+            const globalLabel = t(locale, 'nacional.global_rank_label');
+            secondLine = `  ↳ ${rankLabel}: **#${formatNumber(item.global_rank, locale)}** ${globalLabel}`;
+            if (item.play_count != null && item.play_count > 0) {
+                secondLine += ` • Playcount: **${formatNumber(item.play_count, locale)}**`;
+            }
+        } else if (item.play_count != null && item.play_count > 0) {
+            secondLine = `  ↳ Playcount: **${formatNumber(item.play_count, locale)}**`;
+        }
+
+        const userUrl = getServerUserUrl(server, userId);
+        const firstLine = `${localRank} ${flag} [**${username}**](${userUrl}) - ${ppStr}${accStr}`;
+        return secondLine ? `${firstLine}\n${secondLine}` : firstLine;
+    });
+
+    const currentPage = Math.floor(startIndex / 10) + 1;
+    const maxPages = Math.ceil(total / 10) || 1;
+    const fromRank = total > 0 ? startIndex + 1 : 0;
+    const toRank = startIndex + chunk.length;
+
+    let title;
+    if (friendsUsername) {
+        title = t(locale, 'global.embed_title_friends', { mode: gamemodeName, username: friendsUsername });
+    } else if (server !== 'bancho') {
+        title = t(locale, 'global.embed_title_server', { mode: gamemodeName, server: meta.label });
+    } else {
+        title = t(locale, 'global.embed_title', { mode: gamemodeName });
+    }
+
+    return new EmbedBuilder()
+        .setTitle(title)
+        .setURL(meta.url)
+        .setDescription(lines.length > 0 ? lines.join('\n\n') : t(locale, 'global.no_players'))
+        .setColor(embedColor)
+        .setFooter({
+            text: t(locale, 'global.footer_page_info', {
+                page: currentPage,
+                pages: maxPages,
+                from: fromRank,
+                to: toRank,
+                total: formatNumber(total, locale)
+            }),
+            iconURL: "https://jeiden.s-ul.eu/3ssHl9Gd"
+        })
+        .setTimestamp();
+}
+
+/**
+ * Genera el embed de lista con las mejores jugadas globales por PP (osu.ppy.sh/rankings/top-plays).
+ */
+function doOsuGlobalPlaysListEmbed({ chunk, startIndex, total, gamemodeName, targetGamemode = 'osu', message }) {
+    const locale = message.locale || 'es';
+    const embedColor = getEmbedColor(message);
+
+    const lines = chunk.map((score, i) => {
+        const globalIndex = score.originalRank || (startIndex + i + 1);
+        const rankPrefix = `**#${globalIndex}**`;
+        const rawCode = (score.user?.country_code || '').toLowerCase();
+        const flag = /^[a-z]{2}$/.test(rawCode) && rawCode !== 'xx' ? `:flag_${rawCode}: ` : '';
+        const userLink = `${flag}[**${score.user?.username || 'Unknown'}**](https://osu.ppy.sh/users/${score.user?.id || score.user_id})`;
+        const mapTitle = score.beatmapset?.title || 'Unknown';
+        const mapVersion = score.beatmap?.version || '?';
+        const mapId = score.beatmap?.id || score.beatmap_id;
+        const mapLink = `[${mapTitle} [${mapVersion}]](https://osu.ppy.sh/b/${mapId})`;
+        const isLazer = isLazerScore(score);
+        const modsUsed = formatMods(score.mods, isLazer, false);
+        const gradeEmoji = getGradeEmoji(score.rank, score.passed);
+        const ppStr = score.pp ? `${formatDecimal(score.pp, locale, 2)}pp` : `${formatDecimal(0, locale, 2)}pp`;
+        const accStr = formatDecimal((score.accuracy || 0) * 100, locale, 2);
+        const comboStr = score.max_combo !== null && score.max_combo !== undefined ? `x${score.max_combo}` : 'x?';
+        const rulesetMap = { 0: 'osu', 1: 'taiko', 2: 'fruits', 3: 'mania' };
+        const scoreMode = score.mode || (score.ruleset_id !== undefined ? rulesetMap[score.ruleset_id] : null) || targetGamemode || 'osu';
+        const statsStr = `\`${getPlainStatsString(score.statistics, scoreMode)}\``;
+
+        const starsVal = score.beatmap?.difficulty_rating || 0;
+        const starsStr = starsVal ? `[${formatDecimal(starsVal, locale, 2)}★]` : "";
+        const ts = score.ended_at || score.created_at;
+        const timeSet = ts ? `<t:${Math.floor((new Date(ts)).getTime() / 1000)}:R>` : '';
+
+        return `${rankPrefix} ${userLink} ▸ ${mapLink} +${modsUsed} ${starsStr}\n` +
+               ` ▸ ${gradeEmoji} ▸ **${ppStr}** ▸ **${accStr}%** ▸ ${comboStr} ▸ ${statsStr}\n` +
+               ` ▸ ${timeSet}`;
+    });
+
+    const currentPage = Math.floor(startIndex / 5) + 1;
+    const maxPages = Math.ceil(total / 5) || 1;
+    const fromRank = total > 0 ? startIndex + 1 : 0;
+    const toRank = startIndex + chunk.length;
+
+    return new EmbedBuilder()
+        .setTitle(t(locale, 'global.embed_title_plays', { mode: gamemodeName }))
+        .setURL(`https://osu.ppy.sh/rankings/top-plays/${targetGamemode}`)
+        .setDescription(lines.length > 0 ? lines.join('\n\n') : t(locale, 'global.no_plays'))
+        .setColor(embedColor)
+        .setFooter({
+            text: t(locale, 'global.footer_page_info_plays', {
+                page: currentPage,
+                pages: maxPages,
+                from: fromRank,
+                to: toRank,
+                total: formatNumber(total, locale)
+            }),
+            iconURL: "https://jeiden.s-ul.eu/3ssHl9Gd"
+        })
+        .setTimestamp();
+}
+
 module.exports = {
     doOsuRankingEmbed,
     doSubdivisionsEmbed,
     doOsuRankedProfileEmbed,
     doOsuRankedLeaderboardEmbed,
-    doOsuNationalPlaysListEmbed
+    doOsuNationalPlaysListEmbed,
+    doOsuGlobalRankingEmbed,
+    doOsuGlobalPlaysListEmbed
 };

@@ -293,6 +293,11 @@
       "body": "Estima tus probabilidades de Pass (%) y FC (%) en un beatmap según tu Aim/Speed, tolerancia al HP, BPM y la dificultad del mapa con sengo-pp.\n\nGenera una gráfica con la curva de dificultad (strains), tus referencias de Pass y FC, y una comparativa con tu perfil.",
       "usage": "s.puedo [mapa] [+mods] [-modo] [-server]\ns.puedo\ns.puedo https://osu.ppy.sh/b/3197079\ns.puedo +HDDT\ns.puedo <usuario> <mapa>\ns.puedo -taiko <mapa>"
     },
+    "global": {
+      "header": "Ranking global, ranking de amigos y top plays globales",
+      "body": "Muestra la tabla de clasificación global de osu! (Bancho, Gatari, Mamesosu u osu!droid), el ranking global filtrado por tus amigos (`-friends` / `-amigos`) o las mejores jugadas globales por PP (`-plays` desde osu.ppy.sh/rankings/top-plays).",
+      "usage": ".global : Muestra el ranking global de osu! (Bancho).\n.global -taiko -p2 : Muestra la página 2 del ranking global de Taiko.\n.global -friends : Muestra tu ranking global filtrado por amigos (requiere OAuth).\n.global -friends <usuario> : Ranking global de amigos de un usuario vinculado.\n.global -plays : Muestra las mejores jugadas globales por PP.\n.global -plays -mania : Mejores jugadas globales de osu!mania.\n.global -gatari : Ranking global en Gatari.\n.global -mameosu : Ranking global en Mamesosu.\n.global -droid : Ranking global en osu!droid."
+    },
     "nacional": {
       "header": "Ranking nacional de rendimiento y tops",
       "body": "Muestra la tabla de clasificación por Performance Points (pp) para un país específico en osu!, el ranking nacional de tops (#1s) con -tops, o las mejores jugadas por PP de todo el país con -pp (admite filtros como -m, -sr, -g, -?, -i).",
@@ -2777,5 +2782,22 @@
     "btn_full": "Ver desglose",
     "btn_compact": "Vista compacta",
     "too_many_players": "Demasiados jugadores, no se pueden mostrar los valores :("
+  },
+  "global": {
+    "embed_title": "🌐 Ranking Global ({mode})",
+    "embed_title_server": "🌐 Ranking Global ({mode}) - {server}",
+    "embed_title_friends": "👥 Ranking Global de Amigos ({mode}) - {username}",
+    "embed_title_plays": "🏆 Top Plays Globales ({mode})",
+    "footer_page_info": "Página {page}/{pages} • Mostrando #{from}-#{to} de {total} jugadores",
+    "footer_page_info_plays": "Página {page}/{pages} • Mostrando #{from}-#{to} de {total} jugadas",
+    "no_players": "❌ No se encontraron jugadores para el ranking global.",
+    "no_friends_players": "❌ No se encontraron amigos en el ranking global para **{username}**.",
+    "no_plays": "❌ No se encontraron top plays globales para este modo.",
+    "err_api": "❌ Ocurrió un error al consultar el ranking global. Inténtalo de nuevo más tarde.",
+    "err_plays_api": "❌ Ocurrió un error al consultar los top plays globales en osu.ppy.sh. Inténtalo de nuevo más tarde.",
+    "err_friends_server_unsupported": "❌ El filtro de amigos (`-friends`) solo está disponible en el servidor oficial **Bancho**.",
+    "err_plays_server_unsupported": "❌ La vista de top plays globales (`-plays`) solo está disponible en el servidor oficial **Bancho**.",
+    "err_friends_not_linked": "❌ No se encontró una vinculación OAuth activa para **{filter}**. Vincula tu cuenta con `.link` para consultar el ranking de amigos.",
+    "err_friends_auth": "❌ El token OAuth de **{username}** no tiene permisos o ha expirado. Vuelve a vincular con `.link`."
   }
 }

@@ -411,6 +411,15 @@ const FLAG_HANDLERS = {
         return args.length > 0 ? args : null;
     },
 
+    // 25b. Opciones de Global
+    global_options: (answers, entities) => {
+        const args = [];
+        if (entities.cleanText.match(/\b(?:top[\s-]?plays?|mejores\s+jugadas?|mejores\s+scores?|mejores\s+plays?|plays?\s+globales?)\b/i)) {
+            args.push('-plays');
+        }
+        return args.length > 0 ? args : null;
+    },
+
     // 26. Opciones de Mapset
     mapset: (answers, entities) => {
         if (answers.is_mapset?.noul > 0.60 || entities.cleanText.match(/\b(?:mapset|set|pack|[aá]lbum)\b/i)) {
@@ -667,6 +676,11 @@ const COMMAND_DEFINITIONS = {
         category: "osu",
         aliases: ['leaderboard', 'lbm', 'lbc', 'lbt', 'lbp'],
         flags: ['gamemode', 'server', 'client_mode', 'friends', 'country', 'page', 'beatmap', 'mods']
+    },
+    global: {
+        intent: "Ver el ranking global de osu! (Bancho, Gatari, Mamesosu, osu!droid), ranking global de amigos o las mejores jugadas globales (top plays) de osu! (global, ranking global, top mundial, mejores jugadores del mundo, ranking mundial, top plays globales, mejores jugadas del mundo, ranking global de amigos)",
+        category: "osu",
+        flags: ['gamemode', 'server', 'friends', 'global_options', 'page']
     },
     nacional: {
         intent: "Ver ranking nacional de jugadores de un país o mejores jugadas registradas en el país (nacional, ranking nacional, top jugadores del país, mejores jugadores de colombia/chile/venezuela/etc, ranking por país)",
