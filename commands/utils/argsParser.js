@@ -394,13 +394,20 @@ async function parsingCommandFunction(parsed_args, command_parameters) {
                 parsed_args.username[0] = arg_user;
             }
 
-            // Si es una id de discord (de 17 a 20 dígitos), buscamos en la db y actualizamos el parsed_arg con la id de osu vinculada
+            // Si es una id de discord (de 17 a 20 dígitos), buscamos en la db y actualizamos el parsed_arg con la id de osu/droid vinculada
             const isDiscordId = /^\d{17,20}$/.test(arg_user);
             if (isDiscordId) {
                 user_found = await OsuUserModel.getLinkedUser(res.User, arg_user);
 
-                if (!user_found || !user_found.osu_id) return { 'fn_response': t(locale, 'general.err_discord_user_not_linked'), 'user_found': user_found, 'reparsed_args': parsed_args };
-                parsed_args.username[0] = user_found.osu_id;
+                if (parsed_args.server === 'droid') {
+                    if (!user_found || !user_found.droid_uid) {
+                        return { 'fn_response': t(locale, 'droid.not_linked_full', { prefix }), 'user_found': user_found, 'reparsed_args': parsed_args };
+                    }
+                    parsed_args.username[0] = user_found.droid_uid;
+                } else {
+                    if (!user_found || !user_found.osu_id) return { 'fn_response': t(locale, 'general.err_discord_user_not_linked'), 'user_found': user_found, 'reparsed_args': parsed_args };
+                    parsed_args.username[0] = user_found.osu_id;
+                }
 
                 // Se busca el nombre de osu 
             } else {

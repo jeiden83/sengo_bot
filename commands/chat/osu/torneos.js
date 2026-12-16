@@ -165,7 +165,7 @@ async function run(messages, args) {
         try {
             const OsuUserModel = require("../../../models/OsuUserModel.js");
             const linkedUser = await OsuUserModel.getLinkedUser(messages.res?.User, message.author.id);
-            if (!linkedUser) {
+            if (!linkedUser || !linkedUser.osu_id) {
                 return t(locale, 'torneos.err_not_linked');
             }
 

@@ -430,12 +430,26 @@ async function getLinkedUser(User, discordId) {
     if (User && typeof User.findOne === 'function') {
         try {
             const user = await User.findOne({ discord_id: discordId });
-            if (user && user.osu_id) {
-                const oauthRecord = await getOAuthTokenRecord(discordId);
+            const oauthRecord = await getOAuthTokenRecord(discordId);
+            if (user && (user.osu_id || user.droid_uid)) {
                 if (oauthRecord) {
                     user.is_supporter = !!oauthRecord.is_supporter;
+                    if (!user.osu_id && oauthRecord.osu_id) {
+                        user.osu_id = oauthRecord.osu_id;
+                        user.username = user.username || oauthRecord.username;
+                        user.main_gamemode = user.main_gamemode || 'osu';
+                    }
                 }
                 return user;
+            }
+            if (oauthRecord && oauthRecord.osu_id) {
+                return {
+                    discord_id: discordId,
+                    osu_id: oauthRecord.osu_id,
+                    username: oauthRecord.username,
+                    main_gamemode: 'osu',
+                    is_supporter: !!oauthRecord.is_supporter
+                };
             }
             return null;
         } catch (err) {
@@ -456,22 +470,26 @@ async function getLinkedUser(User, discordId) {
 
         if (error) throw error;
         
-        if (data && data.osu_id) {
-            const oauthRecord = await getOAuthTokenRecord(discordId);
+        const oauthRecord = await getOAuthTokenRecord(discordId);
+        if (data && (data.osu_id || data.droid_uid)) {
             if (oauthRecord) {
                 data.is_supporter = !!oauthRecord.is_supporter;
+                if (!data.osu_id && oauthRecord.osu_id) {
+                    data.osu_id = oauthRecord.osu_id;
+                    data.username = data.username || oauthRecord.username;
+                    data.main_gamemode = data.main_gamemode || 'osu';
+                }
             }
             return data;
         }
 
-        const oauthRecord = await getOAuthTokenRecord(discordId);
         if (oauthRecord && oauthRecord.osu_id) {
             return {
                 discord_id: discordId,
                 osu_id: oauthRecord.osu_id,
                 username: oauthRecord.username,
                 main_gamemode: 'osu',
-                is_supporter: !oauthRecord.is_supporter
+                is_supporter: !!oauthRecord.is_supporter
             };
         }
         return null;

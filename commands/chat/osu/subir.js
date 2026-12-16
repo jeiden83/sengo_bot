@@ -356,7 +356,7 @@ async function run(messages, args, initialized_data) {
     // 1. Validar vinculación tradicional y OAuth del autor
     const authorId = message.author.id;
     const linkedAuthor = await OsuUserModel.getLinkedUser(res.User, authorId);
-    if (!linkedAuthor) {
+    if (!linkedAuthor || !linkedAuthor.osu_id) {
         console.log(`[S.SUBIR] Error: El usuario no está vinculado.`);
         return t(locale, 'subir.err_need_oauth');
     }

@@ -21,7 +21,7 @@ async function run(messages, args) {
 
     // Buscar el usuario linkeado con el bot
     const user_found = await OsuUserModel.getLinkedUser(res.User, discord_id);
-    if (!user_found) return t(locale, 'identidad.err_not_linked');
+    if (!user_found || !user_found.osu_id) return t(locale, 'identidad.err_not_linked');
 
     // Verificar vinculación OAuth
     const oauth_record = await OsuUserModel.getOAuthTokenRecord(discord_id);

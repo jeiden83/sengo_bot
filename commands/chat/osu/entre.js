@@ -13,6 +13,10 @@ async function run(messages, args) {
     const parsed_args = argsParserNoCommand(args);
     const inputs = parsed_args.username[0] ? parsed_args.username[0].split(/\s+/).filter(Boolean) : [];
 
+    // Resolve gamemode and server
+    let gamemode = parsed_args.gamemode;
+    let server = parsed_args.server || "bancho";
+
     let playerAInput, playerBInput;
 
     if (inputs.length === 0) {
@@ -21,19 +25,18 @@ async function run(messages, args) {
         // Player A is the command invoker (author)
         const discord_id = message.author.id;
         const user_found = await OsuUserModel.getLinkedUser(res ? res.User : null, discord_id);
-        if (!user_found || !user_found.osu_id) {
-            return t(locale, 'entre.err_not_linked', { id: discord_id });
+        const linkedId = server === 'droid' ? user_found?.droid_uid : user_found?.osu_id;
+        if (!linkedId) {
+            return server === 'droid'
+                ? t(locale, 'droid.not_linked_full', { prefix: require("../../../config.js").BOT_PREFIX || "s." })
+                : t(locale, 'entre.err_not_linked', { id: discord_id });
         }
-        playerAInput = user_found.osu_id.toString();
+        playerAInput = linkedId.toString();
         playerBInput = inputs[0];
     } else {
         playerAInput = inputs[0];
         playerBInput = inputs[1];
     }
-
-    // Resolve gamemode and server
-    let gamemode = parsed_args.gamemode;
-    let server = parsed_args.server || "bancho";
 
     if (!gamemode) {
         const discord_id = message.author.id;
@@ -54,10 +57,11 @@ async function run(messages, args) {
         const isDiscordId = /^\d{17,20}$/.test(input);
         if (isDiscordId) {
             const user_found = await OsuUserModel.getLinkedUser(res ? res.User : null, input);
-            if (!user_found) {
+            const linkedId = server === 'droid' ? user_found?.droid_uid : user_found?.osu_id;
+            if (!linkedId) {
                 return { error: 'not_linked', id: input };
             }
-            return { osuId: user_found.osu_id };
+            return { osuId: String(linkedId) };
         }
         return { osuUsername: input };
     };

@@ -357,6 +357,12 @@ async function linkDroidUser(discordId, droidUid) {
             .single();
 
         if (error) throw error;
+        try {
+            const { syncUserGuilds } = require('../services/guildsSync.js');
+            syncUserGuilds(discordId).catch(() => {});
+        } catch (syncErr) {
+            console.error('[osuDroidModel] Error al invocar syncUserGuilds en linkDroidUser:', syncErr);
+        }
         return { success: true, data };
     } catch (err) {
         console.error('[osuDroidModel] Error al vincular droid_uid:', err);

@@ -16,7 +16,8 @@ async function run(messages, args) {
         const isUnlink = args && args.some(arg => typeof arg === 'string' && (arg.toLowerCase() === 'unlink' || arg.toLowerCase() === 'desvincular'));
         
         // 1.5. Flujo para osu!droid (-droid)
-        const isDroid = args && args.some(arg => typeof arg === 'string' && arg.toLowerCase() === '-droid');
+        const DROID_FLAGS = new Set(['-droid', '--droid', '-osudroid', '--osudroid', '-od', '-odroid']);
+        const isDroid = args && args.some(arg => typeof arg === 'string' && DROID_FLAGS.has(arg.toLowerCase()));
         if (isDroid) {
             const respond = async (text) => {
                 if (messages.isSlash && messages.interaction) {
@@ -31,7 +32,7 @@ async function run(messages, args) {
                 return respond(t(locale, 'droid.unlink_success') || '✅ Se ha desvinculado tu cuenta de osu!droid.');
             }
 
-            const target = args.find(a => typeof a === 'string' && !a.startsWith('-'));
+            const target = args.filter(a => typeof a === 'string' && !a.startsWith('-')).join(' ').trim();
             if (!target) {
                 return respond(t(locale, 'droid.link_usage') || '💡 Uso: `s.link -droid <nombre_o_uid>`');
             }

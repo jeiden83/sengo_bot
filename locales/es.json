@@ -2376,12 +2376,12 @@
     "no_map_found": "❌ No se encontró ningún beatmap de osu! en este canal o no se especificó un hash válido.",
     "link_success": "✅ Cuenta de osu!droid **{username}** (UID: `{uid}`) vinculada exitosamente a tu Discord.",
     "unlink_success": "✅ Se ha desvinculado tu cuenta de osu!droid.",
-    "not_linked": "⚠️ No tienes una cuenta de osu!droid vinculada. Usa `s.droid link <usuario_o_uid>` o especifica un usuario.",
-    "not_linked_full": "⚠️ No tienes una cuenta de `osu!droid` vinculada a tu cuenta de Discord.\n- Vincula tu cuenta usando `{prefix}droid link <nombre_o_uid>` o especifica un usuario con `-droid <usuario>`.",
+    "not_linked": "⚠️ No tienes una cuenta de osu!droid vinculada. Usa `s.link -droid <usuario_o_uid>` o especifica un usuario.",
+    "not_linked_full": "⚠️ No tienes una cuenta de `osu!droid` vinculada a tu cuenta de Discord.\n- Vincula tu cuenta usando `{prefix}link -droid <nombre_o_uid>` o especifica un usuario con `-droid <usuario>`.",
     "uid_not_found": "El usuario con UID {uid} no se encuentra en osu!droid!",
     "err_api": "❌ Hubo un error de conexión al consultar la API de osu!droid. Inténtalo de nuevo en unos momentos.",
     "err_rate_limited": "⚠️ La API de osu!droid está temporalmente saturada (límite de peticiones alcanzado). Por favor, espera un momento antes de volver a consultar.",
-    "link_usage": "💡 Uso: `s.droid link <nombre_o_uid>`",
+    "link_usage": "💡 Uso: `s.link -droid <nombre_o_uid>`",
     "searching": "Consultando API de osu!droid..."
   },
   "ai": {
