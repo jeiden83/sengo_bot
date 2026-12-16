@@ -44,6 +44,151 @@ function ppToStars(pp) {
 }
 
 /**
+ * Extrae el multiplicador de velocidad efectivo de un conjunto de mods
+ * (soporta DT/NC, HT/DC y Custom Speed CS(rateMultiplier) de osu!droid).
+ */
+function getSpeedRateFromMods(modsInput) {
+    let rate = 1.0;
+    if (!modsInput) return rate;
+
+    if (typeof modsInput === 'string') {
+        const raw = modsInput.trim().toUpperCase();
+        const csMatch = raw.match(/CS\(?(\d+(?:\.\d+)?)X?\)?/i);
+        if (csMatch) {
+            const parsed = parseFloat(csMatch[1]);
+            if (Number.isFinite(parsed) && parsed > 0) rate *= parsed;
+        }
+        const cleaned = csMatch ? raw.replace(csMatch[0], '') : raw;
+        if (cleaned.includes('DT') || cleaned.includes('NC')) rate *= 1.5;
+        if (cleaned.includes('HT') || cleaned.includes('DC')) rate *= 0.75;
+        return rate;
+    }
+
+    if (Array.isArray(modsInput)) {
+        const acronyms = new Set();
+        for (const m of modsInput) {
+            if (!m) continue;
+            if (typeof m === 'string') {
+                acronyms.add(m.toUpperCase());
+            } else if (typeof m === 'object' && m.acronym) {
+                const ac = String(m.acronym).toUpperCase();
+                acronyms.add(ac);
+                if ((ac === 'CS' || ac === 'SC') && m.settings?.rateMultiplier) {
+                    const parsed = Number(m.settings.rateMultiplier);
+                    if (Number.isFinite(parsed) && parsed > 0) rate *= parsed;
+                }
+            }
+        }
+        if (acronyms.has('DT') || acronyms.has('NC')) rate *= 1.5;
+        if (acronyms.has('HT') || acronyms.has('DC')) rate *= 0.75;
+    }
+    return rate;
+}
+
+/**
+ * Calcula el AR efectivo de un mapa tras aplicar mods (EZ, HR, DA, DT/NC, HT/DC y CS de osu!droid).
+ */
+function calculateEffectiveAR(baseAr, modsInput) {
+    let ar = Number(baseAr);
+    if (!Number.isFinite(ar)) return null;
+
+    let hasDA = false;
+    let hasEZ = false;
+    let hasHR = false;
+
+    if (typeof modsInput === 'string') {
+        const raw = modsInput.trim().toUpperCase().replace(/CS\(?(\d+(?:\.\d+)?)X?\)?/gi, '');
+        hasEZ = raw.includes('EZ');
+        hasHR = raw.includes('HR');
+    } else if (Array.isArray(modsInput)) {
+        for (const m of modsInput) {
+            if (!m) continue;
+            const ac = (typeof m === 'string' ? m : m.acronym || '').toUpperCase();
+            if (ac === 'DA' && m.settings?.ar != null && Number.isFinite(Number(m.settings.ar))) {
+                ar = Number(m.settings.ar);
+                hasDA = true;
+            }
+            if (ac === 'EZ') hasEZ = true;
+            if (ac === 'HR') hasHR = true;
+        }
+    }
+
+    if (!hasDA) {
+        if (hasEZ) ar *= 0.5;
+        if (hasHR) ar = Math.min(10, ar * 1.4);
+    }
+
+    const rate = getSpeedRateFromMods(modsInput);
+    let preempt = ar <= 5 ? (1800 - 120 * ar) : (1200 - 150 * (ar - 5));
+    preempt /= rate;
+
+    const effAr = preempt > 1200 ? (1800 - preempt) / 120 : (5 + (1200 - preempt) / 150);
+    return Number(effAr.toFixed(2));
+}
+
+/**
+ * Evalúa la afinidad de AR de un mapa candidato frente al AR acostumbrado del jugador.
+ * Penaliza de forma no lineal el muro de AR alto (>10.5 y cercano/igual a AR 11),
+ * especialmente en osu!droid donde leer AR ~11 es drásticamente más difícil incluso teniendo plays de AR 10.5.
+ */
+function evaluateArAffinity(candidateEffAr, profile, { isDroid = false, customMods = null } = {}) {
+    if (candidateEffAr == null || !Number.isFinite(candidateEffAr) || profile?.avgAr == null) {
+        return { delta: 0, penalty: 0, reason: null };
+    }
+
+    const avgAr = profile.avgAr;
+    const p85Ar = profile.p85Ar ?? avgAr;
+    const maxAr = profile.maxAr ?? p85Ar;
+
+    // 1. AR superior al techo cómodo del jugador (penalización asimétrica + muro de AR alto)
+    if (candidateEffAr > p85Ar) {
+        const overP85 = candidateEffAr - p85Ar;
+        const overMax = Math.max(0, candidateEffAr - maxAr);
+        let penalty = (overP85 * 22) + (overMax * 18);
+
+        if (candidateEffAr > 10.5) {
+            const highZoneStart = Math.max(10.3, p85Ar);
+            const highExcess = Math.max(0, candidateEffAr - highZoneStart);
+            penalty += Math.pow(highExcess, 1.65) * (isDroid ? 115 : 85);
+
+            // Escalón extra al acercarse o llegar a AR 11 si el jugador no acostumbra leer >= 10.75
+            if (candidateEffAr >= 10.75 && p85Ar < 10.75) {
+                const nearElevenExcess = Math.max(0, candidateEffAr - Math.max(10.5, p85Ar));
+                penalty += Math.pow(nearElevenExcess, 1.4) * (isDroid ? 60 : 40);
+            }
+        }
+
+        return {
+            delta: -penalty,
+            penalty,
+            reason: penalty >= 20 ? `AR exigente para tu perfil (AR ${candidateEffAr.toFixed(1)})` : null
+        };
+    }
+
+    // 2. AR muy por debajo del rango habitual del jugador (salvo jugadores de AR bajo o mods EZ/HT explícitos)
+    const upperCustomMods = (customMods || '').toUpperCase();
+    const explicitLowArMod = upperCustomMods.includes('EZ') || upperCustomMods.includes('HT') || upperCustomMods.includes('DC');
+    if (candidateEffAr < avgAr - 0.6 && !profile.isLowArPlayer && !explicitLowArMod) {
+        const underDiff = (avgAr - 0.6) - candidateEffAr;
+        const penalty = Math.min(55, underDiff * 14);
+        return {
+            delta: -penalty,
+            penalty,
+            reason: penalty >= 20 ? `AR muy bajo para tu perfil (AR ${candidateEffAr.toFixed(1)})` : null
+        };
+    }
+
+    // 3. Zona cómoda de AR acostumbrado
+    const arDiff = Math.abs(candidateEffAr - avgAr);
+    const bonus = Math.max(0, 12 * (1 - arDiff / 0.65));
+    return {
+        delta: bonus,
+        penalty: 0,
+        reason: bonus >= 8 ? `AR cómodo (AR ${candidateEffAr.toFixed(1)})` : null
+    };
+}
+
+/**
  * Enriquece los Top Plays de osu!droid resolviendo sus hashes MD5 contra Bancho/Supabase
  * en lote para obtener beatmap_id, stars, bpm, ar, duración, mapper y tags.
  */
@@ -112,13 +257,16 @@ async function buildUserProfileAsync(topScores, supabase = null, gamemode = 'osu
     let dtCount = 0;
     let hrCount = 0;
     let ezCount = 0;
+    let ezdtCount = 0;
     let flCount = 0;
     let nmCount = 0;
     let hdCount = 0;
     let prCount = 0;
+    const arValues = [];
 
     top25.forEach(score => {
-        const mods = (score.mods || []).map(m => m?.acronym || m);
+        const rawMods = score.droid_mods || score.mods || [];
+        const mods = rawMods.map(m => (typeof m === 'string' ? m : m?.acronym || '').toUpperCase());
         const hasDT = mods.includes("DT") || mods.includes("NC");
         const hasHR = mods.includes("HR");
         const hasEZ = mods.includes("EZ");
@@ -129,8 +277,10 @@ async function buildUserProfileAsync(topScores, supabase = null, gamemode = 'osu
         if (hasHD) hdCount++;
         if (hasPR) prCount++;
 
-        if (hasEZ) ezCount++;
-        else if (hasFL) flCount++;
+        if (hasEZ) {
+            ezCount++;
+            if (hasDT) ezdtCount++;
+        } else if (hasFL) flCount++;
         else if (hasDT) dtCount++;
         else if (hasHR) hrCount++;
         else nmCount++;
@@ -141,24 +291,32 @@ async function buildUserProfileAsync(topScores, supabase = null, gamemode = 'osu
             validStarsCount++;
         }
 
+        const speedRate = getSpeedRateFromMods(rawMods);
         let bpm = score.beatmap?.bpm || 0;
         let length = score.beatmap?.total_length || score.beatmap?.hit_length || 0;
 
         if (bpm > 0) {
-            if (hasDT) bpm *= 1.5;
+            bpm *= speedRate;
             totalBpm += bpm;
             validBpmCount++;
         }
         if (length > 0) {
-            if (hasDT) length /= 1.5;
+            length /= speedRate;
             totalLength += length;
             validLengthCount++;
         }
+
+        const effAr = calculateEffectiveAR(score.beatmap?.ar, rawMods);
+        if (effAr !== null) {
+            arValues.push(effAr);
+        }
     });
 
-    // Selección inteligente de preferredMod con soporte para EZ, FL e inclusión de HD si es predominante
+    // Selección inteligente de preferredMod con soporte para EZ, EZDT, FL e inclusión de HD si es predominante
     let baseMod = "NM";
-    if (ezCount >= 3 && ezCount >= flCount) baseMod = "EZ";
+    if (ezCount >= 3 && ezCount >= flCount) {
+        baseMod = (ezdtCount >= Math.ceil(ezCount * 0.5)) ? "EZDT" : "EZ";
+    }
     else if (flCount >= 3 && flCount > ezCount) baseMod = "FL";
     else if (dtCount > nmCount && dtCount > hrCount) baseMod = "DT";
     else if (hrCount > nmCount && hrCount > dtCount) baseMod = "HR";
@@ -168,9 +326,15 @@ async function buildUserProfileAsync(topScores, supabase = null, gamemode = 'osu
         if (baseMod === "NM") preferredMod = "HD";
         else if (baseMod === "DT") preferredMod = "HDDT";
         else if (baseMod === "HR") preferredMod = "HDHR";
+        else if (baseMod === "EZDT") preferredMod = "HDEZDT";
         else if (baseMod === "EZ") preferredMod = "HDEZ";
         else if (baseMod === "FL") preferredMod = "HDFL";
     }
+
+    arValues.sort((a, b) => a - b);
+    const avgAr = arValues.length > 0 ? Number((arValues.reduce((sum, v) => sum + v, 0) / arValues.length).toFixed(2)) : null;
+    const p85Ar = arValues.length > 0 ? arValues[Math.min(arValues.length - 1, Math.floor(arValues.length * 0.85))] : null;
+    const maxAr = arValues.length > 0 ? arValues[arValues.length - 1] : null;
 
     const usesPrecise = prCount >= Math.max(5, Math.ceil(top25.length * 0.4));
     const avgStars = validStarsCount > 0 ? (totalStars / validStarsCount) : 5.0;
@@ -333,6 +497,9 @@ async function buildUserProfileAsync(topScores, supabase = null, gamemode = 'osu
         avgStars,
         avgBpm,
         avgLength,
+        avgAr,
+        p85Ar,
+        maxAr,
         preferredMod,
         usesPrecise,
         favoriteMappers,
@@ -365,12 +532,15 @@ function buildUserProfile(topScores, gamemode = 'osu') {
     let dtCount = 0;
     let hrCount = 0;
     let ezCount = 0;
+    let ezdtCount = 0;
     let flCount = 0;
     let nmCount = 0;
     let hdCount = 0;
+    const arValues = [];
 
     top25.forEach(score => {
-        const mods = (score.mods || []).map(m => m?.acronym || m);
+        const rawMods = score.droid_mods || score.mods || [];
+        const mods = rawMods.map(m => (typeof m === 'string' ? m : m?.acronym || '').toUpperCase());
         const hasDT = mods.includes("DT") || mods.includes("NC");
         const hasHR = mods.includes("HR");
         const hasEZ = mods.includes("EZ");
@@ -379,32 +549,42 @@ function buildUserProfile(topScores, gamemode = 'osu') {
 
         if (hasHD) hdCount++;
 
-        if (hasEZ) ezCount++;
-        else if (hasFL) flCount++;
+        if (hasEZ) {
+            ezCount++;
+            if (hasDT) ezdtCount++;
+        } else if (hasFL) flCount++;
         else if (hasDT) dtCount++;
         else if (hasHR) hrCount++;
         else nmCount++;
 
         totalStars += score.beatmap?.difficulty_rating || 0;
 
+        const speedRate = getSpeedRateFromMods(rawMods);
         let bpm = score.beatmap?.bpm || 0;
         let length = score.beatmap?.total_length || 0;
 
         if (bpm > 0) {
-            if (hasDT) bpm *= 1.5;
+            bpm *= speedRate;
             totalBpm += bpm;
             validBpmCount++;
         }
         if (length > 0) {
-            if (hasDT) length /= 1.5;
+            length /= speedRate;
             totalLength += length;
             validLengthCount++;
         }
+
+        const effAr = calculateEffectiveAR(score.beatmap?.ar, rawMods);
+        if (effAr !== null) {
+            arValues.push(effAr);
+        }
     });
 
-    // Selección inteligente de preferredMod con soporte para EZ, FL e inclusión de HD si es predominante
+    // Selección inteligente de preferredMod con soporte para EZ, EZDT, FL e inclusión de HD si es predominante
     let baseMod = "NM";
-    if (ezCount >= 3 && ezCount >= flCount) baseMod = "EZ";
+    if (ezCount >= 3 && ezCount >= flCount) {
+        baseMod = (ezdtCount >= Math.ceil(ezCount * 0.5)) ? "EZDT" : "EZ";
+    }
     else if (flCount >= 3 && flCount > ezCount) baseMod = "FL";
     else if (dtCount > nmCount && dtCount > hrCount) baseMod = "DT";
     else if (hrCount > nmCount && hrCount > dtCount) baseMod = "HR";
@@ -414,9 +594,15 @@ function buildUserProfile(topScores, gamemode = 'osu') {
         if (baseMod === "NM") preferredMod = "HD";
         else if (baseMod === "DT") preferredMod = "HDDT";
         else if (baseMod === "HR") preferredMod = "HDHR";
+        else if (baseMod === "EZDT") preferredMod = "HDEZDT";
         else if (baseMod === "EZ") preferredMod = "HDEZ";
         else if (baseMod === "FL") preferredMod = "HDFL";
     }
+
+    arValues.sort((a, b) => a - b);
+    const avgAr = arValues.length > 0 ? Number((arValues.reduce((sum, v) => sum + v, 0) / arValues.length).toFixed(2)) : null;
+    const p85Ar = arValues.length > 0 ? arValues[Math.min(arValues.length - 1, Math.floor(arValues.length * 0.85))] : null;
+    const maxAr = arValues.length > 0 ? arValues[arValues.length - 1] : null;
 
     const avgStars = totalStars / top25.length;
     const avgBpm = validBpmCount > 0 ? (totalBpm / validBpmCount) : 180;
@@ -512,6 +698,9 @@ function buildUserProfile(topScores, gamemode = 'osu') {
         avgStars,
         avgBpm,
         avgLength,
+        avgAr,
+        p85Ar,
+        maxAr,
         preferredMod,
         favoriteMappers,
         frequentTags,
@@ -1087,6 +1276,16 @@ async function getPersonalizedRecommendations({
                 }
             }
 
+            // Afinidad de AR efectivo acostumbrado (Standard y osu!droid)
+            const candidateEffAr = modeInt === 0 ? calculateEffectiveAR(c.ar, candidateMod) : null;
+            const arAffinity = modeInt === 0
+                ? evaluateArAffinity(candidateEffAr, profile, { isDroid, customMods })
+                : { delta: 0, penalty: 0, reason: null };
+            score += arAffinity.delta;
+            if (arAffinity.reason && !reasons.some(r => r.startsWith("AR cómodo"))) {
+                reasons.push(arAffinity.reason);
+            }
+
             // ----------------------------------------------------
             // 4. Integración de SkillsModel: Evaluación Cinética Multi-Modo
             // ----------------------------------------------------
@@ -1200,6 +1399,12 @@ async function getPersonalizedRecommendations({
             const est100 = modeInt === 0 ? estimatePP(c.stars, 1.0, candidateMod) : Math.round(c.stars * 55);
             const est99 = modeInt === 0 ? estimatePP(c.stars, 0.99, candidateMod) : Math.round(c.stars * 50);
 
+            let finalMatchScore = Math.min(100, Math.max(0, Math.round(score)));
+            if (arAffinity.penalty >= 20) {
+                const arCap = Math.max(20, Math.round(100 - arAffinity.penalty * 0.75));
+                finalMatchScore = Math.min(finalMatchScore, arCap);
+            }
+
             return {
                 beatmapId: c.beatmap_id.toString(),
                 beatmapsetId: c.beatmapset_id.toString(),
@@ -1213,12 +1418,13 @@ async function getPersonalizedRecommendations({
                 popularity: c.playcount,
                 length: c.total_length,
                 ar: parseFloat(c.ar),
+                effectiveAr: candidateEffAr,
                 od: parseFloat(c.od),
                 hp: parseFloat(c.hp),
                 cs: parseFloat(c.cs),
                 bpm: parseFloat(c.bpm),
                 creator: c.creator,
-                matchScore: Math.min(100, Math.max(0, Math.round(score))),
+                matchScore: finalMatchScore,
                 rawScore: score,
                 matchReasons: reasons,
                 isRandomMod: c._isRandomMod || false,
@@ -1465,6 +1671,9 @@ module.exports = {
     recalculateExactPP,
     estimatePP,
     ppToStars,
+    getSpeedRateFromMods,
+    calculateEffectiveAR,
+    evaluateArAffinity,
     validateCandidateTags,
     isCandidateTagValidInMemory
 };
