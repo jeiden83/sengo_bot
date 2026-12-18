@@ -20,9 +20,10 @@ create table if not exists public.droid_render_jobs (
     title text,                                     -- beatmap (rellenado por el worker con inspect)
     player text,                                    -- jugador (idem)
     replay_mods text,
-    video_path text,                                -- ruta dentro del bucket (bot_db/<video_path>)
+    video_path text,                                -- ruta dentro del bucket (bot_db/<video_path>); null si se subió a Drive
     video_size bigint,
-    video_url text,                                 -- URL directa opcional (ej. Google Drive)
+    video_url text,                                 -- URL directa (Google Drive: https://drive.google.com/file/d/<id>/view)
+    drive_file_id text,                             -- id del archivo en Google Drive (si se subió allí)
     worker text,
     error text,
     created_at timestamptz not null default now(),
