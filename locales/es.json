@@ -394,9 +394,9 @@
       "usage": "s.recommend [-std|-taiko|-catch|-mania] [-pp rango] [-mods mod] [-aim|-speed|-length] [-jugados] [-force]\nEjemplos:\n- s.recommend\n- s.recommend -taiko -pp 350\n- s.recommend -pp 250-300 -mods HDDT\n- s.recommend -aim -jugados\n- s.recommend -force"
     },
     "render": {
-      "header": "Renderiza un replay (.osr) de osu!standard",
-      "body": "Envía un replay de osu!standard a [o!rdr](https://ordr.issou.best/) para ser renderizado a vídeo. Sube un archivo `.osr` con el comando o responde a un mensaje que lo contenga. Puedes personalizar la skin y resolución con los argumentos.",
-      "usage": "s.render [adjuntando archivo .osr]\ns.render -skin [nombre_skin] -res [1280x720|1920x1080]"
+      "header": "Renderiza replays de osu!standard (.osr) y osu!droid (.odr/.edr)",
+      "body": "Envía un replay de osu!standard a [o!rdr](https://ordr.issou.best/) (`.osr`) o un replay de osu!droid (`.odr`/`.edr`), que se renderizará con el renderer propio de Sengo. Sube el archivo con el comando o responde a un mensaje que lo contenga. Puedes personalizar la skin, la resolución y los FPS con los argumentos.",
+      "usage": "s.render [adjuntando archivo .osr | .odr | .edr]\ns.render -skin [nombre_skin] -res [1280x720|1920x1080] [-fps 60]"
     },
     "blacklist": {
       "header": "Gestión de Lista Negra (Blacklist)",
@@ -1881,6 +1881,32 @@
       "51": "La dificultad específica del beatmap está en la lista negra.",
       "default": "Error desconocido en el renderizador de o!rdr (Código {code})"
     }
+  },
+  "render_droid": {
+    "queued_title": "🎬 Render de osu!droid en cola",
+    "queued_desc": "El replay fue encolado y se renderizará en cuanto un worker esté libre.",
+    "progress_title": "🎬 Renderizando replay de osu!droid",
+    "progress_desc": "Un worker local está procesando tu replay.",
+    "done_title": "✅ Render de osu!droid finalizado",
+    "done_desc": "¡El vídeo de tu jugada ya está listo!",
+    "done_btn": "Ver vídeo",
+    "error_title": "❌ Error en el render de osu!droid",
+    "error_desc": "Ocurrió un inconveniente al renderizar la jugada:",
+    "err_timeout": "El render tardó demasiado y fue cancelado.",
+    "field_id": "ID del Render",
+    "field_position": "Posición en cola",
+    "res": "Resolución",
+    "status": "Estado",
+    "size": "Tamaño",
+    "bar": "Progreso",
+    "stage_queued": "En cola",
+    "stage_starting": "Iniciando",
+    "stage_downloading": "Descargando replay",
+    "stage_preparing": "Preparando render",
+    "stage_rendering": "Renderizando",
+    "stage_uploading": "Subiendo vídeo",
+    "stage_done": "Listo",
+    "stage_error": "Error"
   },
   "blacklist": {
     "user_blacklisted": "❌ No tienes permitido usar este comando o ejecutar Sengo porque te encuentras en la lista negra.",

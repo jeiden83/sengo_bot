@@ -2,9 +2,46 @@ const { parseOSR } = require("../../utils/osr_parser.js");
 const { t } = require("../../../utils/i18n.js");
 const OrdrModel = require("../../../models/OrdrModel.js");
 const { doQueueEmbed, doProgressEmbed, doDoneEmbed, doErrorEmbed } = require("../../../views/ordrEmbeds.js");
+const DroidRenderModel = require("../../../models/DroidRenderModel.js");
+const {
+    doDroidQueueEmbed,
+    doDroidProgressEmbed,
+    doDroidDoneEmbed,
+    doDroidErrorEmbed
+} = require("../../../views/droidRenderEmbeds.js");
 
 // Constante de cooldown: 5 minutos en milisegundos
 const RENDER_COOLDOWN_MS = 5 * 60 * 1000;
+
+// Polling y tiempo máximo de espera de un render de osu!droid (worker local).
+const DROID_POLL_MS = 2500;
+const DROID_MAX_WAIT_MS = 45 * 60 * 1000;
+
+/**
+ * Extrae opciones del render de osu!droid desde los argumentos del comando.
+ * Solo -res/-resolution, -fps y -skin (skin local del worker, opcional).
+ * @param {string[]} args
+ * @returns {{ resolution?: string, fps?: number, skin?: string }}
+ */
+function parseDroidArgs(args = []) {
+    const options = {};
+    for (let i = 0; i < args.length; i++) {
+        const arg = String(args[i]).toLowerCase();
+        if ((arg === '-res' || arg === '-resolution') && i + 1 < args.length) {
+            const value = String(args[i + 1]).toLowerCase();
+            if (/^\d{3,4}x\d{3,4}$/.test(value)) options.resolution = value;
+            i++;
+        } else if (arg === '-fps' && i + 1 < args.length) {
+            const fps = parseInt(args[i + 1], 10);
+            if (fps >= 30 && fps <= 120) options.fps = fps;
+            i++;
+        } else if (arg === '-skin' && i + 1 < args.length) {
+            options.skin = String(args[i + 1]);
+            i++;
+        }
+    }
+    return options;
+}
 
 async function run(messages, args) {
     const { message, reply } = messages;
@@ -52,6 +89,27 @@ async function run(messages, args) {
     }
 
     try {
+        // --- osu!droid: replay .odr / .edr (adjunto en el mensaje o en el mensaje respondido) ---
+        let droidAttachment = message.attachments?.find(a => /\.(odr|edr)$/i.test(a.name || ''));
+        if (!droidAttachment && reply && reply.attachments) {
+            droidAttachment = reply.attachments.find(a => /\.(odr|edr)$/i.test(a.name || ''));
+        }
+        if (droidAttachment) {
+            try {
+                await message.channel.sendTyping();
+            } catch (err) {
+                console.error("[S.RENDER] Error al enviar sendTyping (droid):", err.message);
+            }
+            const response = await fetch(droidAttachment.url);
+            if (!response.ok) {
+                throw new Error(`Failed to fetch attachment: ${response.statusText}`);
+            }
+            const droidBuffer = Buffer.from(await response.arrayBuffer());
+            const droidOptions = parseDroidArgs(args);
+            await startDroidRenderFlow(messages, droidBuffer, droidAttachment.name, droidOptions, locale);
+            return;
+        }
+
         let attachment = message.attachments?.find(a => a.name?.endsWith('.osr'));
     if (!attachment && reply && reply.attachments) {
         attachment = reply.attachments.find(a => a.name?.endsWith('.osr'));
@@ -294,6 +352,152 @@ async function startRenderFlow(messages, replayBuffer, fileName, options = {}, l
     return renderId;
 }
 
+/**
+ * Flujo completo de render de osu!droid: encola el job (Supabase), muestra el embed de cola y
+ * hace polling del worker local hasta que termina, actualizando el progreso y entregando el vídeo.
+ * @param {object} messages Objeto conteniendo message y reply
+ * @param {Buffer} replayBuffer Buffer del archivo .odr/.edr
+ * @param {string} fileName Nombre original del replay
+ * @param {object} options { resolution, fps, skin }
+ * @param {string} locale Código de idioma
+ * @returns {Promise<string>} ID del job
+ */
+async function startDroidRenderFlow(messages, replayBuffer, fileName, options = {}, locale = 'es') {
+    const { message } = messages;
+    const userId = message?.author?.id;
+
+    // Cooldown compartido con o!rdr (1 render cada 5 minutos)
+    if (userId) {
+        try {
+            const lastRenderMs = await OrdrModel.getRenderCooldown(userId);
+            if (lastRenderMs) {
+                const timePassed = Date.now() - lastRenderMs;
+                if (timePassed < RENDER_COOLDOWN_MS) {
+                    const cooldownEndSeconds = Math.floor((lastRenderMs + RENDER_COOLDOWN_MS) / 1000);
+                    const discordTimestamp = `<t:${cooldownEndSeconds}:R>`;
+                    const errMessage = t(locale, 'render.err_cooldown', { time: discordTimestamp });
+                    const cooldownErr = new Error(`${message.author.toString()}, ${errMessage}`);
+                    cooldownErr.isCooldownError = true;
+                    throw cooldownErr;
+                }
+            }
+        } catch (err) {
+            if (err.isCooldownError) throw err;
+            console.warn(`[DroidRender] Error al consultar cooldown para ${userId}:`, err.message);
+        }
+    }
+
+    const resolution = String(options.resolution || '1280x720').toLowerCase();
+    const [w, h] = resolution.split('x').map(n => parseInt(n, 10));
+    const width = w || 1280;
+    const height = h || 720;
+    const fps = options.fps || 60;
+
+    const jobOptions = { width, height, fps };
+    if (options.skin) jobOptions.skin = options.skin;
+
+    const job = await DroidRenderModel.createJob({
+        discordId: userId,
+        channelId: message.channel?.id,
+        guildId: message.guild?.id,
+        replayBuffer,
+        replayName: fileName,
+        options: jobOptions,
+        locale
+    });
+
+    if (userId) {
+        try {
+            await OrdrModel.setRenderCooldown(userId);
+        } catch (err) {
+            console.warn(`[DroidRender] Error al registrar cooldown para ${userId}:`, err.message);
+        }
+    }
+
+    const ctx = { resolution: `${width}x${height}` };
+    const ahead = await DroidRenderModel.getQueueAhead(job);
+    const sentMessage = await message.channel.send({
+        embeds: [doDroidQueueEmbed(message, job, { ...ctx, queueAhead: ahead }, locale)]
+    });
+
+    const startedAt = Date.now();
+    let lastEdit = 0;
+    let lastStage = '';
+    let lastProgress = -1;
+
+    for (;;) {
+        await new Promise(r => setTimeout(r, DROID_POLL_MS));
+
+        if (Date.now() - startedAt > DROID_MAX_WAIT_MS) {
+            await DroidRenderModel.cancelJob(job.id, 'timeout');
+            DroidRenderModel.removeReplay(job).catch(() => {});
+            try {
+                await sentMessage.edit({
+                    embeds: [doDroidErrorEmbed(message, job, t(locale, 'render_droid.err_timeout'), locale)],
+                    components: []
+                });
+            } catch (err) {
+                console.error(`[DroidRender] Error al editar el embed de timeout de #${job.id}:`, err.message);
+            }
+            return job.id;
+        }
+
+        const cur = await DroidRenderModel.getJob(job.id);
+        if (!cur) continue;
+
+        if (cur.status === 'done') {
+            const videoUrl = await DroidRenderModel.getVideoUrl(cur);
+            DroidRenderModel.removeReplay(cur).catch(() => {});
+            console.log(`[DroidRender] Render #${job.id} finalizado correctamente.`);
+            try {
+                const { embed, components } = doDroidDoneEmbed(message, cur, videoUrl, ctx, locale);
+                await sentMessage.edit({ embeds: [embed], components });
+                if (videoUrl) {
+                    await sentMessage.channel.send({ content: videoUrl });
+                }
+            } catch (err) {
+                console.error(`[DroidRender] Error al editar el embed final de #${job.id}:`, err.message);
+            }
+            return job.id;
+        }
+
+        if (cur.status === 'error') {
+            DroidRenderModel.removeReplay(cur).catch(() => {});
+            console.error(`[DroidRender] Render #${job.id} falló: ${cur.error || 'error desconocido'}`);
+            try {
+                await sentMessage.edit({
+                    embeds: [doDroidErrorEmbed(message, cur, cur.error, locale)],
+                    components: []
+                });
+            } catch (err) {
+                console.error(`[DroidRender] Error al editar el embed de error de #${job.id}:`, err.message);
+            }
+            return job.id;
+        }
+
+        // Actualización del embed de progreso (con throttling para respetar el rate limit de Discord)
+        const now = Date.now();
+        const stageChanged = cur.stage !== lastStage;
+        const progressChanged = cur.progress !== lastProgress;
+        if (stageChanged || (progressChanged && now - lastEdit > 3000)) {
+            lastStage = cur.stage;
+            lastProgress = cur.progress;
+            lastEdit = now;
+            let queueAhead = 0;
+            if (cur.status === 'queued') {
+                queueAhead = await DroidRenderModel.getQueueAhead(cur);
+            }
+            try {
+                await sentMessage.edit({
+                    embeds: [doDroidProgressEmbed(message, cur, { ...ctx, queueAhead }, locale)]
+                });
+            } catch (err) {
+                console.error(`[DroidRender] Error al editar el embed de progreso de #${job.id}:`, err.message);
+            }
+        }
+    }
+}
+
 run.alias = {
     "render": { "args": "" }
 };
@@ -304,4 +508,4 @@ run.description = {
     'usage': t('es', 'commands.render.usage')
 };
 
-module.exports = { run, startRenderFlow, description: run.description };
+module.exports = { run, startRenderFlow, startDroidRenderFlow, description: run.description };

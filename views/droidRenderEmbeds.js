@@ -1,0 +1,142 @@
+// views/droidRenderEmbeds.js
+// Embeds para el render de replays de osu!droid (cola DroidRenderModel).
+
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+const { t } = require("../utils/i18n.js");
+const { getEmbedColor } = require("./osuViewHelpers.js");
+const { makeProgressBar } = require("./ordrEmbeds.js");
+
+const FOOTER_ICON = "https://jeiden.s-ul.eu/3ssHl9Gd";
+
+function shortId(id) {
+    return String(id || "").slice(0, 8);
+}
+
+/** Traduce el código de etapa del worker (queued/starting/downloading/...) al idioma del servidor. */
+function translateStage(stage, locale) {
+    const key = `render_droid.stage_${stage || 'queued'}`;
+    const value = t(locale, key);
+    return value && value !== key ? value : (stage || 'queued');
+}
+
+/** Descripción con título/jugador del replay si el worker ya los rellenó. */
+function describeJob(job, locale, fallbackKey) {
+    const lines = [];
+    if (job?.title) lines.push(`🎬 **${job.title}**`);
+    if (job?.player) lines.push(`👤 ${job.player}${job.replay_mods ? ` • \`${job.replay_mods}\`` : ''}`);
+    const base = t(locale, fallbackKey);
+    return lines.length ? `${lines.join('\n')}\n\n${base}` : base;
+}
+
+/**
+ * Embed inicial cuando el job entra en la cola.
+ * @param {object} message Mensaje de Discord
+ * @param {object} job Fila de droid_render_jobs
+ * @param {object} options { resolution, queueAhead }
+ * @param {string} locale
+ */
+function doDroidQueueEmbed(message, job, options = {}, locale = 'es') {
+    const ahead = Number(options.queueAhead) || 0;
+    return new EmbedBuilder()
+        .setTitle(t(locale, 'render_droid.queued_title'))
+        .setDescription(describeJob(job, locale, 'render_droid.queued_desc'))
+        .addFields(
+            { name: t(locale, 'render_droid.field_id'), value: `\`#${shortId(job.id)}\``, inline: true },
+            { name: t(locale, 'render_droid.field_position'), value: `\`${ahead + 1}\``, inline: true },
+            { name: t(locale, 'render_droid.res'), value: `\`${options.resolution || '1280x720'}\``, inline: true },
+            { name: t(locale, 'render_droid.status'), value: `\`${translateStage('queued', locale)}\``, inline: true }
+        )
+        .setColor(getEmbedColor(message))
+        .setFooter({ text: "Sengo • osu!droid", iconURL: FOOTER_ICON })
+        .setTimestamp();
+}
+
+/**
+ * Embed de progreso durante el render.
+ * @param {object} message Mensaje de Discord
+ * @param {object} job Fila de droid_render_jobs
+ * @param {object} options { resolution, queueAhead }
+ * @param {string} locale
+ */
+function doDroidProgressEmbed(message, job, options = {}, locale = 'es') {
+    const ahead = Number(options.queueAhead) || 0;
+    const queued = job.status === 'queued';
+    const fields = [
+        { name: t(locale, 'render_droid.field_id'), value: `\`#${shortId(job.id)}\``, inline: true },
+    ];
+    if (queued) {
+        fields.push({ name: t(locale, 'render_droid.field_position'), value: `\`${ahead + 1}\``, inline: true });
+    }
+    fields.push(
+        { name: t(locale, 'render_droid.status'), value: `\`${translateStage(job.stage, locale)}\``, inline: true },
+        { name: t(locale, 'render_droid.res'), value: `\`${options.resolution || '1280x720'}\``, inline: true },
+        { name: t(locale, 'render_droid.bar'), value: makeProgressBar(queued ? 0 : (job.progress || 0)), inline: false }
+    );
+    return new EmbedBuilder()
+        .setTitle(t(locale, 'render_droid.progress_title'))
+        .setDescription(describeJob(job, locale, 'render_droid.progress_desc'))
+        .addFields(fields)
+        .setColor(getEmbedColor(message))
+        .setFooter({ text: `Sengo • osu!droid • #${shortId(job.id)}`, iconURL: FOOTER_ICON })
+        .setTimestamp();
+}
+
+/**
+ * Embed final con el botón de descarga/visualización.
+ * @param {object} message Mensaje de Discord
+ * @param {object} job Fila de droid_render_jobs
+ * @param {string} videoUrl URL firmada del vídeo
+ * @param {object} options { resolution }
+ * @param {string} locale
+ * @returns {{ embed: EmbedBuilder, components: ActionRowBuilder[] }}
+ */
+function doDroidDoneEmbed(message, job, videoUrl, options = {}, locale = 'es') {
+    const sizeMb = job?.video_size ? `${(Number(job.video_size) / 1048576).toFixed(1)} MB` : 'N/A';
+    const embed = new EmbedBuilder()
+        .setTitle(t(locale, 'render_droid.done_title'))
+        .setDescription(describeJob(job, locale, 'render_droid.done_desc'))
+        .addFields(
+            { name: t(locale, 'render_droid.field_id'), value: `\`#${shortId(job.id)}\``, inline: true },
+            { name: t(locale, 'render_droid.res'), value: `\`${options.resolution || '1280x720'}\``, inline: true },
+            { name: t(locale, 'render_droid.size'), value: `\`${sizeMb}\``, inline: true }
+        )
+        .setColor(getEmbedColor(message))
+        .setFooter({ text: `Sengo • osu!droid • #${shortId(job.id)}`, iconURL: FOOTER_ICON })
+        .setTimestamp();
+
+    let components = [];
+    if (videoUrl) {
+        const row = new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+                .setLabel(t(locale, 'render_droid.done_btn'))
+                .setStyle(ButtonStyle.Link)
+                .setURL(videoUrl)
+        );
+        components = [row];
+    }
+    return { embed, components };
+}
+
+/**
+ * Embed de error.
+ * @param {object} message Mensaje de Discord
+ * @param {object} job Fila de droid_render_jobs (o { id })
+ * @param {string} errorMessage
+ * @param {string} locale
+ */
+function doDroidErrorEmbed(message, job, errorMessage, locale = 'es') {
+    return new EmbedBuilder()
+        .setTitle(t(locale, 'render_droid.error_title'))
+        .setDescription(`${t(locale, 'render_droid.error_desc')}\n\n> ❌ **${errorMessage || 'Error desconocido'}**`)
+        .setColor(0xff0000)
+        .setFooter({ text: `Sengo • osu!droid • #${shortId(job?.id)}`, iconURL: FOOTER_ICON })
+        .setTimestamp();
+}
+
+module.exports = {
+    doDroidQueueEmbed,
+    doDroidProgressEmbed,
+    doDroidDoneEmbed,
+    doDroidErrorEmbed,
+    translateStage
+};

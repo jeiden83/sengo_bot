@@ -1,0 +1,167 @@
+// models/DroidRenderModel.js
+// Cola de renders de osu!droid: el bot sube el replay (.odr/.edr) a Supabase Storage y crea
+// un job en `droid_render_jobs`. Un worker local (worker/worker.js del proyecto del renderer)
+// lo reclama, renderiza el MP4 y lo sube al mismo bucket. El bot hace polling del job y
+// genera una URL firmada para entregar el vídeo en Discord.
+
+const crypto = require('crypto');
+const { getSupabaseClient } = require('../db/database.js');
+
+const TABLE = 'droid_render_jobs';
+const BUCKET = 'bot_db';
+const REPLAY_PREFIX = 'droid_renders/replays';
+const VIDEO_PREFIX = 'droid_renders/videos';
+
+/**
+ * Crea un job de render de osu!droid.
+ * @param {object} params
+ * @param {string} params.discordId
+ * @param {string} params.channelId
+ * @param {string} [params.guildId]
+ * @param {Buffer} params.replayBuffer Contenido del .odr/.edr
+ * @param {string} params.replayName Nombre original del archivo
+ * @param {object} [params.options] { width, height, fps, skin, preset: {...} }
+ * @param {string} [params.locale]
+ * @returns {Promise<object>} fila del job creado
+ */
+async function createJob({ discordId, channelId, guildId, replayBuffer, replayName, options = {}, locale = 'es' }) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Base de datos no disponible');
+
+    const id = crypto.randomUUID();
+    const ext = /\.edr$/i.test(replayName || '') ? 'edr' : 'odr';
+    const replayPath = `${REPLAY_PREFIX}/${id}.${ext}`;
+
+    const up = await supabase.storage
+        .from(BUCKET)
+        .upload(replayPath, replayBuffer, { contentType: 'application/octet-stream', upsert: true });
+    if (up.error) {
+        throw new Error(`No se pudo subir el replay: ${up.error.message}`);
+    }
+
+    const { data, error } = await supabase
+        .from(TABLE)
+        .insert({
+            id,
+            status: 'queued',
+            stage: 'queued',
+            progress: 0,
+            discord_id: discordId || null,
+            channel_id: channelId || null,
+            guild_id: guildId || null,
+            locale: locale || 'es',
+            replay_name: replayName || `replay.${ext}`,
+            replay_path: replayPath,
+            options
+        })
+        .select()
+        .single();
+
+    if (error) {
+        await supabase.storage.from(BUCKET).remove([replayPath]).catch(() => {});
+        throw new Error(`No se pudo crear el trabajo de render: ${error.message}`);
+    }
+
+    return data;
+}
+
+/**
+ * Lee el estado actual de un job.
+ * @param {string} id
+ */
+async function getJob(id) {
+    const supabase = getSupabaseClient();
+    if (!supabase || !id) return null;
+    const { data, error } = await supabase.from(TABLE).select('*').eq('id', id).maybeSingle();
+    if (error) {
+        console.error('[DroidRenderModel] Error al leer job:', error.message);
+        return null;
+    }
+    return data;
+}
+
+/**
+ * Cuenta cuántos jobs 'queued' hay por delante de uno (para mostrar la posición en cola).
+ * @param {object} job
+ * @returns {Promise<number>} 0 = siguiente
+ */
+async function getQueueAhead(job) {
+    const supabase = getSupabaseClient();
+    if (!supabase || !job?.created_at) return 0;
+    try {
+        const { count, error } = await supabase
+            .from(TABLE)
+            .select('id', { count: 'exact', head: true })
+            .eq('status', 'queued')
+            .lt('created_at', job.created_at);
+        if (error) return 0;
+        return count || 0;
+    } catch {
+        return 0;
+    }
+}
+
+/**
+ * Obtiene una URL pública/firmada del vídeo de un job terminado.
+ * @param {object} job
+ * @param {number} [expiresSeconds]
+ * @returns {Promise<string|null>}
+ */
+async function getVideoUrl(job, expiresSeconds = 60 * 60 * 24 * 14) {
+    if (!job) return null;
+    if (job.video_url) return job.video_url;
+    if (!job.video_path) return null;
+    const supabase = getSupabaseClient();
+    if (!supabase) return null;
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(job.video_path, expiresSeconds);
+    if (error || !data?.signedUrl) {
+        console.error('[DroidRenderModel] Error al firmar la URL del vídeo:', error?.message || 'sin URL');
+        return null;
+    }
+    return data.signedUrl;
+}
+
+/**
+ * Borra el replay subido (libera espacio en Storage una vez procesado).
+ * @param {object} job
+ */
+async function removeReplay(job) {
+    const supabase = getSupabaseClient();
+    if (!supabase || !job?.replay_path) return;
+    try {
+        await supabase.storage.from(BUCKET).remove([job.replay_path]);
+    } catch (err) {
+        console.warn('[DroidRenderModel] No se pudo borrar el replay:', err.message || err);
+    }
+}
+
+/**
+ * Cancela jobs que lleven demasiado en cola/procesando (limpieza manual opcional).
+ * @param {string} id
+ * @param {string} [reason]
+ */
+async function cancelJob(id, reason = 'cancelado') {
+    const supabase = getSupabaseClient();
+    if (!supabase || !id) return;
+    try {
+        await supabase
+            .from(TABLE)
+            .update({ status: 'error', stage: 'error', error: reason, finished_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+            .eq('id', id)
+            .in('status', ['queued', 'processing']);
+    } catch (err) {
+        console.warn('[DroidRenderModel] Error al cancelar job:', err.message || err);
+    }
+}
+
+module.exports = {
+    TABLE,
+    BUCKET,
+    VIDEO_PREFIX,
+    createJob,
+    getJob,
+    getQueueAhead,
+    getVideoUrl,
+    removeReplay,
+    cancelJob
+};

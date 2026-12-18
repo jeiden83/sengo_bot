@@ -394,9 +394,9 @@
       "usage": "s.recommend [-std|-taiko|-catch|-mania] [-pp range] [-mods mod] [-aim|-speed|-length] [-played] [-force]\nExamples:\n- s.recommend\n- s.recommend -taiko -pp 350\n- s.recommend -pp 250-300 -mods HDDT\n- s.recommend -aim -played\n- s.recommend -force"
     },
     "render": {
-      "header": "Renders an osu!standard replay (.osr)",
-      "body": "Sends an osu!standard replay to [o!rdr](https://ordr.issou.best/) to be rendered to video. Upload an `.osr` file with the command or reply to a message containing one. You can customize the skin and resolution with arguments.",
-      "usage": "s.render [attaching .osr file]\ns.render -skin [skin_name] -res [1280x720|1920x1080]"
+      "header": "Renders osu!standard (.osr) and osu!droid (.odr/.edr) replays",
+      "body": "Sends an osu!standard replay to [o!rdr](https://ordr.issou.best/) (`.osr`) or an osu!droid replay (`.odr`/`.edr`), which is rendered with Sengo's own renderer. Upload the file with the command or reply to a message containing one. You can customize the skin, resolution and FPS with arguments.",
+      "usage": "s.render [attaching .osr | .odr | .edr file]\ns.render -skin [skin_name] -res [1280x720|1920x1080] [-fps 60]"
     },
     "blacklist": {
       "header": "Blacklist Management",
@@ -1881,6 +1881,32 @@
       "51": "The beatmap difficulty is blacklisted.",
       "default": "Unknown error in o!rdr renderer (Code {code})"
     }
+  },
+  "render_droid": {
+    "queued_title": "🎬 osu!droid render queued",
+    "queued_desc": "The replay was queued and will be rendered as soon as a worker is free.",
+    "progress_title": "🎬 Rendering osu!droid replay",
+    "progress_desc": "A local worker is processing your replay.",
+    "done_title": "✅ osu!droid render finished",
+    "done_desc": "Your play video is ready!",
+    "done_btn": "Watch video",
+    "error_title": "❌ osu!droid render error",
+    "error_desc": "An issue occurred while rendering your play:",
+    "err_timeout": "The render took too long and was cancelled.",
+    "field_id": "Render ID",
+    "field_position": "Queue position",
+    "res": "Resolution",
+    "status": "Status",
+    "size": "Size",
+    "bar": "Progress",
+    "stage_queued": "Queued",
+    "stage_starting": "Starting",
+    "stage_downloading": "Downloading replay",
+    "stage_preparing": "Preparing render",
+    "stage_rendering": "Rendering",
+    "stage_uploading": "Uploading video",
+    "stage_done": "Done",
+    "stage_error": "Error"
   },
   "blacklist": {
     "user_blacklisted": "❌ You are not allowed to use Sengo or execute this command because you are in the blacklist.",

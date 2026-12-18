@@ -3,15 +3,15 @@ const renderChatCommand = require("../chat/osu/render.js");
 
 const data = new SlashCommandBuilder()
     .setName("render")
-    .setDescription("Renderiza un replay (.osr) de osu!standard a video a través de o!rdr")
+    .setDescription("Renderiza un replay (.osr de osu!standard vía o!rdr o .odr/.edr de osu!droid)")
     .addAttachmentOption(option =>
         option.setName("file")
-            .setDescription("Archivo de repetición de osu! (.osr)")
+            .setDescription("Archivo de repetición (.osr, .odr o .edr)")
             .setRequired(true)
     )
     .addStringOption(option =>
         option.setName("skin")
-            .setDescription("Nombre de la skin a utilizar en el render")
+            .setDescription("Nombre de la skin a utilizar en el render (en osu!droid, skin local del worker)")
             .setRequired(false)
     )
     .addStringOption(option =>
@@ -60,5 +60,5 @@ async function run(interaction, res) {
 module.exports = {
     data,
     run,
-    description: "Renderiza un replay (.osr) de osu!standard a video a través de o!rdr"
+    description: "Renderiza un replay (.osr de osu!standard vía o!rdr o .odr/.edr de osu!droid)"
 };
