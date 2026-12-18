@@ -19,8 +19,11 @@ function generateSkillsBarChart({
     activeMode = "osu",
     stars = 0,
     skillsData = {},
+    isDroid = false,
     locale = "es"
 }) {
+    const ppUnit = isDroid ? 'dpp' : 'pp';
+    const ppUnitUpper = isDroid ? 'dpp' : 'PP';
     const width = 750;
     const height = 290;
     const scale = 2; // Renderizado 2x para máxima nitidez (Retina / HiDPI)
@@ -66,7 +69,7 @@ function generateSkillsBarChart({
     ctx.save();
     ctx.font = 'bold 13px sans-serif';
     ctx.fillStyle = '#ff66aa';
-    ctx.fillText('⚡ SENGO PP ENGINE', panelX + 20, panelY + 28);
+    ctx.fillText(isDroid ? '⚡ OSU!DROID DPP ENGINE' : '⚡ SENGO PP ENGINE', panelX + 20, panelY + 28);
 
     ctx.font = 'bold 12px sans-serif';
     ctx.fillStyle = '#ffd700';
@@ -92,28 +95,28 @@ function generateSkillsBarChart({
     if (mode === 'osu') {
         pills.push({
             label: 'AIM',
-            value: `${Number(topRow.aimPP || 0).toFixed(1)} pp`,
+            value: `${Number(topRow.aimPP || 0).toFixed(1)} ${ppUnit}`,
             stars: aimStars > 0 ? `${aimStars.toFixed(2)}★` : null,
             color: '#ff66aa',
             bg: 'rgba(255, 102, 170, 0.12)'
         });
         pills.push({
-            label: 'SPEED',
-            value: `${Number(topRow.speedPP || 0).toFixed(1)} pp`,
+            label: isDroid ? 'TAP' : 'SPEED',
+            value: `${Number(topRow.speedPP || 0).toFixed(1)} ${ppUnit}`,
             stars: speedStars > 0 ? `${speedStars.toFixed(2)}★` : null,
             color: '#44aaff',
             bg: 'rgba(68, 170, 255, 0.12)'
         });
         pills.push({
             label: 'ACCURACY',
-            value: `${Number(topRow.accPP || 0).toFixed(1)} pp`,
+            value: `${Number(topRow.accPP || 0).toFixed(1)} ${ppUnit}`,
             stars: accBadge,
             color: '#4ade80',
             bg: 'rgba(74, 222, 128, 0.12)'
         });
         pills.push({
             label: 'READING',
-            value: `${Number(topRow.readingPP || 0).toFixed(1)} pp`,
+            value: `${Number(topRow.readingPP || 0).toFixed(1)} ${ppUnit}`,
             stars: readingStars > 0 ? `${readingStars.toFixed(2)}★` : null,
             color: '#a855f7',
             bg: 'rgba(168, 85, 247, 0.12)'
@@ -122,7 +125,7 @@ function generateSkillsBarChart({
         if (flashlightStars > 0.05 || (topRow.flPP && topRow.flPP > 0.5)) {
             pills.push({
                 label: 'FLASHLIGHT',
-                value: `${Number(topRow.flPP || 0).toFixed(1)} pp`,
+                value: `${Number(topRow.flPP || 0).toFixed(1)} ${ppUnit}`,
                 stars: flashlightStars > 0 ? `${flashlightStars.toFixed(2)}★` : null,
                 color: '#facc15',
                 bg: 'rgba(250, 204, 21, 0.12)'
@@ -290,7 +293,7 @@ function generateSkillsBarChart({
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${Number(row.pp || 0).toFixed(1)} pp`, barAreaX + barAreaW + 12, yCenter);
+        ctx.fillText(`${Number(row.pp || 0).toFixed(1)} ${ppUnit}`, barAreaX + barAreaW + 12, yCenter);
         ctx.restore();
     });
 
@@ -299,12 +302,12 @@ function generateSkillsBarChart({
     let legendItems = [];
 
     if (mode === 'osu') {
-        legendItems.push({ label: 'Aim PP', color: '#ff66aa' });
-        legendItems.push({ label: 'Speed PP', color: '#44aaff' });
-        legendItems.push({ label: 'Acc PP', color: '#4ade80' });
-        legendItems.push({ label: 'Reading PP', color: '#a855f7' });
+        legendItems.push({ label: `Aim ${ppUnitUpper}`, color: '#ff66aa' });
+        legendItems.push({ label: `${isDroid ? 'Tap' : 'Speed'} ${ppUnitUpper}`, color: '#44aaff' });
+        legendItems.push({ label: `Acc ${ppUnitUpper}`, color: '#4ade80' });
+        legendItems.push({ label: `Reading ${ppUnitUpper}`, color: '#a855f7' });
         if (skillsByAcc.some(s => (s.flPP || 0) > 0.5) || flashlightStars > 0.05) {
-            legendItems.push({ label: 'FL PP', color: '#facc15' });
+            legendItems.push({ label: `FL ${ppUnitUpper}`, color: '#facc15' });
         }
     } else if (mode === 'taiko') {
         legendItems.push({ label: 'Difficulty PP', color: '#ff5555' });

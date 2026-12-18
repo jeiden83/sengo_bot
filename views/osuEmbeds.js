@@ -1078,6 +1078,7 @@ function doOsuMapEmbed({
     attributes,
     objectsValue,
     userTags,
+    isDroid = false,
     locale = 'es'
 }) {
     const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
@@ -1109,10 +1110,13 @@ function doOsuMapEmbed({
         }
     }
 
-    const ppSSColor = `\u001b[1;32m${ppValues.ppSS}pp\u001b[0m`;
-    const pp99Color = `\u001b[1;33m${ppValues.pp99}pp\u001b[0m`;
-    const pp98Color = `\u001b[1;36m${ppValues.pp98}pp\u001b[0m`;
-    const pp95Color = ppValues.pp95 ? `\u001b[1;35m${ppValues.pp95}pp\u001b[0m` : null;
+    const ppUnit = isDroid ? 'dpp' : 'pp';
+    const modeDisplay = isDroid ? 'osu!droid' : (mode_names[activeMode] || activeMode);
+
+    const ppSSColor = `\u001b[1;32m${ppValues.ppSS}${ppUnit}\u001b[0m`;
+    const pp99Color = `\u001b[1;33m${ppValues.pp99}${ppUnit}\u001b[0m`;
+    const pp98Color = `\u001b[1;36m${ppValues.pp98}${ppUnit}\u001b[0m`;
+    const pp95Color = ppValues.pp95 ? `\u001b[1;35m${ppValues.pp95}${ppUnit}\u001b[0m` : null;
 
     const ppEntries = [
         `${ppSSColor} / 100%`,
@@ -1136,7 +1140,7 @@ function doOsuMapEmbed({
     }
 
     const descLines = [
-        `▸ **${t(locale, 'map.status')}:** \`${statusName}\`  •  **${t(locale, 'map.mode')}:** \`${mode_names[activeMode] || activeMode}\`${isConverted ? t(locale, 'map.converted') : ''}  •  **${t(locale, 'map.difficulty')}:** \`${formatDecimal(stars, locale, 2)}★\`${Math.abs(stars - baseStars) > 0.01 ? ` *(${formatDecimal(baseStars, locale, 2)}★)*` : ''}`,
+        `▸ **${t(locale, 'map.status')}:** \`${statusName}\`  •  **${t(locale, 'map.mode')}:** \`${modeDisplay}\`${isConverted ? t(locale, 'map.converted') : ''}  •  **${t(locale, 'map.difficulty')}:** \`${formatDecimal(stars, locale, 2)}★\`${Math.abs(stars - baseStars) > 0.01 ? ` *(${formatDecimal(baseStars, locale, 2)}★)*` : ''}`,
         `▸ **BPM:** \`${attributes.bpm}\`${attributes.speedMultiplier !== 1.0 ? ` *(${attributes.baseBpm})*` : ''}  •  **${t(locale, 'map.length')}:** \`${formatLength(attributes.totalLength)}\`${attributes.totalLength !== attributes.hitLength ? ` *(Drain: ${formatLength(attributes.hitLength)})*` : ''}  •  **${t(locale, 'map.combo')}:** \`x${attributes.maxCombo}\``,
         `▸ ${attributes.csLabel}: \`${activeMode === 'mania' ? formatDecimal(attributes.cs, locale, 0) : formatDecimal(attributes.cs, locale, 1)}\`${Math.abs(attributes.cs - attributes.baseCs) > 0.01 ? ` *(${activeMode === 'mania' ? formatDecimal(attributes.baseCs, locale, 0) : formatDecimal(attributes.baseCs, locale, 1)})*` : ''}  •  AR: \`${formatDecimal(attributes.ar, locale, 1)}\`${Math.abs(attributes.ar - attributes.baseAr) > 0.01 ? ` *(${formatDecimal(attributes.baseAr, locale, 1)})*` : ''}  •  OD: \`${formatDecimal(attributes.od, locale, 1)}\`${Math.abs(attributes.od - attributes.baseOd) > 0.01 ? ` *(${formatDecimal(attributes.baseOd, locale, 1)})*` : ''}  •  HP: \`${formatDecimal(attributes.hp, locale, 1)}\`${Math.abs(attributes.hp - attributes.baseHp) > 0.01 ? ` *(${formatDecimal(attributes.baseHp, locale, 1)})*` : ''}`,
         `\n▸ **${t(locale, 'map.objects')}:** ${objectsValue}`
@@ -1169,7 +1173,7 @@ function doOsuMapEmbed({
         })
         .setTimestamp();
 
-    return { embed, components: buildMapButtonsRows({ beatmap, locale, activeView: 'overview' }) };
+    return { embed, components: buildMapButtonsRows({ beatmap, locale, activeView: 'overview', isDroid }) };
 }
 
 /**
@@ -1187,8 +1191,11 @@ function doOsuStrainEmbed({ embedColor }) {
  * Fila 1: Botones para alternar entre la vista de Información y la de Skills (PP).
  * Fila 2: Enlaces de descarga directos (Launch, osu.direct, Nerinyan, Sayobot).
  */
-function buildMapButtonsRows({ beatmap, locale = 'es', activeView = 'overview', disabled = false }) {
+function buildMapButtonsRows({ beatmap, locale = 'es', activeView = 'overview', disabled = false, isDroid = false }) {
     const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+
+    const baseSkillsLabel = t(locale, 'map.btn_skills') || '⚡ Skills (PP)';
+    const skillsLabel = isDroid ? baseSkillsLabel.replace(/PP/g, 'dpp') : baseSkillsLabel;
 
     const rowViews = new ActionRowBuilder().addComponents(
         new ButtonBuilder()
@@ -1198,7 +1205,7 @@ function buildMapButtonsRows({ beatmap, locale = 'es', activeView = 'overview', 
             .setDisabled(disabled),
         new ButtonBuilder()
             .setCustomId('map_view_skills')
-            .setLabel(t(locale, 'map.btn_skills') || '⚡ Skills (PP)')
+            .setLabel(skillsLabel)
             .setStyle(activeView === 'skills' ? ButtonStyle.Primary : ButtonStyle.Secondary)
             .setDisabled(disabled)
     );
@@ -1206,11 +1213,16 @@ function buildMapButtonsRows({ beatmap, locale = 'es', activeView = 'overview', 
     const redirectBase = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'https://stoppable-passcode-riot.ngrok-free.dev';
     const osuDirectPCUrl = `${redirectBase}/osu/${beatmap.beatmapset_id}`;
 
-    const rowDownloads = new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-            .setLabel(t(locale, 'map.btn_launch'))
-            .setStyle(ButtonStyle.Link)
-            .setURL(osuDirectPCUrl),
+    const downloadButtons = [];
+    if (!isDroid) {
+        downloadButtons.push(
+            new ButtonBuilder()
+                .setLabel(t(locale, 'map.btn_launch'))
+                .setStyle(ButtonStyle.Link)
+                .setURL(osuDirectPCUrl)
+        );
+    }
+    downloadButtons.push(
         new ButtonBuilder()
             .setLabel('osu.direct (Web)')
             .setStyle(ButtonStyle.Link)
@@ -1224,6 +1236,8 @@ function buildMapButtonsRows({ beatmap, locale = 'es', activeView = 'overview', 
             .setStyle(ButtonStyle.Link)
             .setURL(`https://txy1.sayobot.cn/beatmaps/download/novideo/${beatmap.beatmapset_id}`)
     );
+
+    const rowDownloads = new ActionRowBuilder().addComponents(...downloadButtons);
 
     return [rowViews, rowDownloads];
 }
@@ -1241,6 +1255,7 @@ function doOsuMapSkillsEmbed({
     embedColor,
     attributes,
     skillsData,
+    isDroid = false,
     locale = 'es'
 }) {
     let modsStr = attributes.modsStr || "";
@@ -1255,16 +1270,18 @@ function doOsuMapSkillsEmbed({
         'fruits': 'osu!catch',
         'mania': 'osu!mania'
     };
+    const modeDisplay = isDroid ? 'osu!droid' : (mode_names[activeMode] || activeMode);
 
     const descLines = [
-        `▸ **${t(locale, 'map.status')}:** \`${statusName}\`  •  **${t(locale, 'map.mode')}:** \`${mode_names[activeMode] || activeMode}\`${isConverted ? t(locale, 'map.converted') : ''}  •  **${t(locale, 'map.difficulty')}:** \`${formatDecimal(stars, locale, 2)}★\`${Math.abs(stars - baseStars) > 0.01 ? ` *(${formatDecimal(baseStars, locale, 2)}★)*` : ''}`,
+        `▸ **${t(locale, 'map.status')}:** \`${statusName}\`  •  **${t(locale, 'map.mode')}:** \`${modeDisplay}\`${isConverted ? t(locale, 'map.converted') : ''}  •  **${t(locale, 'map.difficulty')}:** \`${formatDecimal(stars, locale, 2)}★\`${Math.abs(stars - baseStars) > 0.01 ? ` *(${formatDecimal(baseStars, locale, 2)}★)*` : ''}`,
         `▸ **BPM:** \`${attributes.bpm}\`  •  **AR:** \`${formatDecimal(attributes.ar, locale, 1)}\`  •  **OD:** \`${formatDecimal(attributes.od, locale, 1)}\`  •  **${attributes.csLabel || 'CS'}:** \`${formatDecimal(attributes.cs, locale, 1)}\`  •  **Max Combo:** \`x${attributes.maxCombo}\``
     ];
 
     if (activeMode === 'osu') {
         const aimStarsStr = formatDecimal(skillsData.aimStars || 0, locale, 2);
         const speedStarsStr = formatDecimal(skillsData.speedStars || 0, locale, 2);
-        let starBreakdown = `▸ 🎯 **Aim:** \`${aimStarsStr}★\`  •  ⚡ **Speed:** \`${speedStarsStr}★\``;
+        const speedLabel = isDroid ? 'Tap' : 'Speed';
+        let starBreakdown = `▸ 🎯 **Aim:** \`${aimStarsStr}★\`  •  ⚡ **${speedLabel}:** \`${speedStarsStr}★\``;
         if (skillsData.readingStars && skillsData.readingStars > 0.05) {
             starBreakdown += `  •  📖 **Reading:** \`${formatDecimal(skillsData.readingStars, locale, 2)}★\``;
         }
@@ -1287,7 +1304,7 @@ function doOsuMapSkillsEmbed({
         .setImage('attachment://skills.png')
         .setColor(embedColor)
         .setFooter({
-            text: `${t(locale, 'map.footer_map', { id: beatmap.id })} • Skills & PP`,
+            text: `${t(locale, 'map.footer_map', { id: beatmap.id })} • Skills & ${isDroid ? 'dpp' : 'PP'}`,
             iconURL: "https://jeiden.s-ul.eu/3ssHl9Gd",
         })
         .setTimestamp();

@@ -110,6 +110,7 @@ async function run(messages, args) {
     let requestedMode = parsed_args.gamemode; // 'osu', 'taiko', 'fruits', 'mania' o ''
     let activeMode = beatmap.mode; // 'osu', 'taiko', 'fruits', 'mania'
     let isConverted = false;
+    const isDroidServer = parsed_args.server === 'droid';
     let stars, baseStars, maxCombo, difficulty, cs, baseCs, ar, baseAr, od, baseOd, hp, baseHp, speedMultiplier, bpm, baseBpm, totalLength, hitLength, ppSS, pp99, pp98, pp95, skillsData, statusName, embedColor, csLabel, objectsValue;
 
     try {
@@ -164,7 +165,6 @@ async function run(messages, args) {
         hitLength = Math.floor(beatmap.hit_length / speedMultiplier);
 
         // 6. Calcular PP y desglose de skills para diferentes precisiones
-        const isDroidServer = parsed_args.server === 'droid';
         let skillsByAcc;
         if (isDroidServer) {
             const fs = require("fs");
@@ -254,7 +254,7 @@ async function run(messages, args) {
             'graveyard': '#4b5563'
         };
 
-        statusName = (status_names[beatmap.status] || beatmap.status.toUpperCase()) + (isDroidServer ? ' • osu!droid' : '');
+        statusName = status_names[beatmap.status] || beatmap.status.toUpperCase();
         const roleColor = message.member?.roles?.highest?.color || '#ffffff';
         embedColor = roleColor !== 0 && roleColor !== undefined ? roleColor : (status_colors[beatmap.status] || '#ffffff');
 
@@ -329,6 +329,7 @@ async function run(messages, args) {
         },
         objectsValue,
         userTags,
+        isDroid: isDroidServer,
         locale
     });
 
@@ -354,6 +355,7 @@ async function run(messages, args) {
             modsStr
         },
         skillsData,
+        isDroid: isDroidServer,
         locale
     });
 
@@ -365,6 +367,7 @@ async function run(messages, args) {
         activeMode,
         stars,
         skillsData,
+        isDroid: isDroidServer,
         locale
     });
 
@@ -435,7 +438,7 @@ async function run(messages, args) {
             if (currentView === 'skills') {
                 await sentMessage.edit({
                     embeds: [skillsEmbed, strainEmbed],
-                    components: buildMapButtonsRows({ beatmap, locale, activeView: 'skills' }),
+                    components: buildMapButtonsRows({ beatmap, locale, activeView: 'skills', isDroid: isDroidServer }),
                     files: [new AttachmentBuilder(skillsBuffer, { name: 'skills.png' }), strainsAttachment]
                 });
             }
@@ -487,7 +490,7 @@ async function run(messages, args) {
                         ? [new AttachmentBuilder(skillsBuffer, { name: 'skills.png' }), strainsAttachment]
                         : [new AttachmentBuilder(skillsBuffer, { name: 'skills.png' })];
                 }
-                const rows = buildMapButtonsRows({ beatmap, locale, activeView: currentView });
+                const rows = buildMapButtonsRows({ beatmap, locale, activeView: currentView, isDroid: isDroidServer });
 
                 await i.update({
                     embeds,
@@ -502,7 +505,7 @@ async function run(messages, args) {
         collector.on('end', async () => {
             try {
                 // Deshabilitar botones de vista pero mantener los links de descarga intactos
-                const disabledRows = buildMapButtonsRows({ beatmap, locale, activeView: currentView, disabled: true });
+                const disabledRows = buildMapButtonsRows({ beatmap, locale, activeView: currentView, disabled: true, isDroid: isDroidServer });
                 await sentMessage.edit({ components: disabledRows });
             } catch {}
         });

@@ -370,8 +370,42 @@ async function run(messages, args, options = {}) {
 
     // 4c. Filtrar por Star Rating / Dificultad (-sr / -diff)
     if (srFilters && srFilters.length > 0) {
+        // En osu!droid el SR de la DB/API es el base de Bancho sin mods; calcular SR real de droid antes de filtrar
+        const droidForSr = filtered_scores.filter(
+            s => (s.user?.server === 'droid' || parser_res.parsed_args.server === 'droid') && s.beatmap?.beatmapset_id && s.beatmap?.id
+        );
+        if (droidForSr.length > 0) {
+            const droidEngine = require("../../../utils/droidDifficultyEngine.js");
+            const BeatmapModel = require("../../../models/BeatmapModel.js");
+            const fs = require("fs");
+            const BATCH_SIZE = 8;
+            for (let i = 0; i < droidForSr.length; i += BATCH_SIZE) {
+                const batch = droidForSr.slice(i, i + BATCH_SIZE);
+                await Promise.all(batch.map(async (score) => {
+                    try {
+                        const bInfo = score.beatmap;
+                        const filePath = await BeatmapModel.downloadBeatmapOsuFile(bInfo.beatmapset_id, bInfo.id, bInfo);
+                        if (filePath && fs.existsSync(filePath)) {
+                            const osuContent = fs.readFileSync(filePath, 'utf8');
+                            const resStars = droidEngine.calculateDroidStars(osuContent, score, String(bInfo.id));
+                            if (resStars && resStars.stars > 0) {
+                                score._droidStars = resStars.stars;
+                                score.beatmap.difficulty_rating = resStars.stars;
+                                if (resStars.maxCombo) {
+                                    score.beatmap_max_combo = resStars.maxCombo;
+                                    score.beatmap.max_combo = resStars.maxCombo;
+                                }
+                            }
+                        }
+                    } catch (_) {}
+                }));
+            }
+        }
+
         filtered_scores = filtered_scores.filter(score => {
-            const stars = score.beatmap?.difficulty_rating ? parseFloat(score.beatmap.difficulty_rating) : 0;
+            const stars = score._droidStars != null
+                ? score._droidStars
+                : (score.beatmap?.difficulty_rating ? parseFloat(score.beatmap.difficulty_rating) : 0);
             return srFilters.every(cond => matchCondition(stars, cond));
         });
     }
@@ -735,6 +769,7 @@ async function run(messages, args, options = {}) {
             }
 
             if (isDroid) {
+                if (score._droidStars != null) return score._droidStars;
                 try {
                     const droidEngine = require("../../../utils/droidDifficultyEngine.js");
                     const BeatmapModel = require("../../../models/BeatmapModel.js");

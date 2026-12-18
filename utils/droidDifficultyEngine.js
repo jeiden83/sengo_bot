@@ -351,10 +351,27 @@ function calculateDroidMapPerformance(osuContent, modsInput = null, options = {}
     };
 }
 
+/**
+ * Calcula únicamente el Star Rating nativo de osu!droid con los mods aplicados (sin PP).
+ * Útil para filtrar listas grandes por -sr sin recalcular performance completa.
+ */
+function calculateDroidStars(osuContent, score, cacheKey = null) {
+    const { osuDifficulty } = loadDroidModules();
+    const contentStr = Buffer.isBuffer(osuContent) ? osuContent.toString('utf8') : String(osuContent);
+    const beatmap = getDecodedBeatmap(contentStr, cacheKey);
+    const mods = parseMods(score.droid_mods || score.mods);
+    const diffAttrs = new osuDifficulty.DroidDifficultyCalculator().calculate(beatmap, mods);
+    return {
+        stars: Number(diffAttrs.starRating || 0),
+        maxCombo: diffAttrs.maxCombo || 0
+    };
+}
+
 module.exports = {
     loadDroidModules,
     calculateDroidScoreSkills,
     calculateDroidPlayAttributes,
     calculateDroidMapPerformance,
+    calculateDroidStars,
     parseMods
 };

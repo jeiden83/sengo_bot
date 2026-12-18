@@ -219,7 +219,7 @@ function doOsuLbContent(beatmap_metadata, targetGamemode, countryCode = null, fr
     const starsFormatted = formatDecimal(difficulty_rating || 0, locale, 2);
     const mapa = `[${title} [${version}] - ${starsFormatted + '★'} ](${url})`;
     let titleText = "";
-    if (serverName) {
+    if (serverName && serverKey !== 'droid') {
         titleText = t(locale, 'leaderboard.content_server', {
             serverName,
             suffix,

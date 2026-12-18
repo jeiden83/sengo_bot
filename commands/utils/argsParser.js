@@ -544,7 +544,7 @@ function argsParserNoCommand(args, options = {}) {
     };
     const server_set = {
         'gatari': 'gatari', 'bancho': 'bancho', 'mameosu': 'mameosu', 'mamesosu': 'mameosu', 'mosu': 'mameosu',
-        'droid': 'droid', 'osudroid': 'droid', 'odroid': 'droid'
+        'droid': 'droid', 'osudroid': 'droid', 'odroid': 'droid', 'dpp': 'droid'
     };
 
     const args_commands = [
