@@ -365,9 +365,12 @@ async function startRenderFlow(messages, replayBuffer, fileName, options = {}, l
 async function startDroidRenderFlow(messages, replayBuffer, fileName, options = {}, locale = 'es') {
     const { message } = messages;
     const userId = message?.author?.id;
+    // El dev (OWNER_ID en .env) no tiene cooldown en renders de osu!droid.
+    const ownerId = process.env.OWNER_ID || require("../../../config.js").OWNER_ID;
+    const isDev = !!userId && !!ownerId && String(userId) === String(ownerId);
 
-    // Cooldown compartido con o!rdr (1 render cada 5 minutos)
-    if (userId) {
+    // Cooldown compartido con o!rdr (1 render cada 5 minutos), salvo para el dev
+    if (userId && !isDev) {
         try {
             const lastRenderMs = await OrdrModel.getRenderCooldown(userId);
             if (lastRenderMs) {
@@ -406,7 +409,7 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
         locale
     });
 
-    if (userId) {
+    if (userId && !isDev) {
         try {
             await OrdrModel.setRenderCooldown(userId);
         } catch (err) {
