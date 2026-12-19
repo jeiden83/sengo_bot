@@ -293,6 +293,37 @@ function getReplayUrl(scoreId) {
 }
 
 /**
+ * Comprueba (con caché en memoria) si el replay .odr existe en osudroid.moe usando HEAD.
+ * @param {number|string} scoreId
+ * @returns {Promise<boolean>}
+ */
+async function checkReplayExists(scoreId) {
+    const url = getReplayUrl(scoreId);
+    if (!url) return false;
+
+    const cacheKey = `droid_replay_exists_${scoreId}`;
+    const cached = getFromCache(cacheKey);
+    if (cached !== null) return cached;
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4000);
+    try {
+        const res = await fetch(url, {
+            method: 'HEAD',
+            signal: controller.signal,
+            headers: { 'User-Agent': 'SengoBot/2.9 (+https://github.com/jeiden83/sengo_bot)' }
+        });
+        const exists = res.ok;
+        setInCache(cacheKey, exists);
+        return exists;
+    } catch {
+        return false;
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
+/**
  * Descarga el archivo binario del replay (.odr) de osu!droid
  * @param {number|string} scoreId
  * @returns {Promise<Buffer>}
@@ -467,6 +498,7 @@ module.exports = {
     searchScore,
     formatDroidMods,
     getReplayUrl,
+    checkReplayExists,
     downloadReplay,
     getAvatarUrl,
     getBannerUrl,

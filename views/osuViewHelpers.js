@@ -321,11 +321,8 @@ function isDroidScore(score) {
 }
 
 function canRenderScore(score, isDroid = isDroidScore(score)) {
-    return Boolean(score && (score.id !== undefined && score.id !== null) && (
-        isDroid || (
-            (score.mode === 'osu' || score.ruleset_id === 0) &&
-            score.replay === true
-        )
+    return Boolean(score && (score.id !== undefined && score.id !== null) && score.replay === true && (
+        isDroid || score.mode === 'osu' || score.ruleset_id === 0
     ));
 }
 

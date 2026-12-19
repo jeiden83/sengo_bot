@@ -208,6 +208,10 @@ async function run(messages, args) {
             setChannelRecentPlayType(message.channel.id, beatmap_metadata.id, currentScoreMode === 'lazer');
 
             const score = filtered_scores[scoreIndex - 1];
+            if (isDroidScore(score) && score.replay === undefined) {
+                const { checkReplayExists } = require("../../../models/osuDroidModel.js");
+                score.replay = await checkReplayExists(score.id);
+            }
             const { great = 0, ok = 0, meh = 0, miss = 0 } = score.statistics;
             const total_hits = great + ok + meh + miss;
             const { getBeatmap_osu, calculatePP, calculateIfFcPP, calculateMapCompletion } = require("../../utils/osu.js");

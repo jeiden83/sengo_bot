@@ -329,6 +329,10 @@ async function run(messages, args) {
     // Función auxiliar para procesar y construir el embed de un score determinado
     async function processScore(scoreIndex) {
         const recent_scores = parser_res.fn_response[scoreIndex - 1];
+        if (isDroidScore(recent_scores) && recent_scores.replay === undefined) {
+            const { checkReplayExists } = require("../../../models/osuDroidModel.js");
+            recent_scores.replay = await checkReplayExists(recent_scores.id);
+        }
         const isLazer = currentScoreMode === 'lazer';
         const { setChannelRecentPlayType } = require("../../utils/channelPlayCache.js");
         if (recent_scores.beatmap?.id) {
