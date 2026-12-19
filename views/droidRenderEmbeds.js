@@ -29,10 +29,23 @@ function describeJob(job, locale, fallbackKey) {
 }
 
 /**
+ * Construye los campos de opciones (resolución, FPS y skin si fue indicada).
+ * @param {object} options { resolution, fps, skin }
+ * @param {string} locale
+ */
+function optionFields(options, locale) {
+    return [
+        { name: t(locale, 'render_droid.res'), value: `\`${options.resolution || '1280x720'}\``, inline: true },
+        { name: t(locale, 'render_droid.fps'), value: `\`${options.fps || 30}\``, inline: true },
+        { name: t(locale, 'render_droid.skin'), value: `\`${options.skin || 'default'}\``, inline: true }
+    ];
+}
+
+/**
  * Embed inicial cuando el job entra en la cola.
  * @param {object} message Mensaje de Discord
  * @param {object} job Fila de droid_render_jobs
- * @param {object} options { resolution, queueAhead }
+ * @param {object} options { resolution, fps, skin, queueAhead }
  * @param {string} locale
  */
 function doDroidQueueEmbed(message, job, options = {}, locale = 'es') {
@@ -43,8 +56,8 @@ function doDroidQueueEmbed(message, job, options = {}, locale = 'es') {
         .addFields(
             { name: t(locale, 'render_droid.field_id'), value: `\`#${shortId(job.id)}\``, inline: true },
             { name: t(locale, 'render_droid.field_position'), value: `\`${ahead + 1}\``, inline: true },
-            { name: t(locale, 'render_droid.res'), value: `\`${options.resolution || '1280x720'}\``, inline: true },
-            { name: t(locale, 'render_droid.status'), value: `\`${translateStage('queued', locale)}\``, inline: true }
+            { name: t(locale, 'render_droid.status'), value: `\`${translateStage('queued', locale)}\``, inline: true },
+            ...optionFields(options, locale)
         )
         .setColor(getEmbedColor(message))
         .setFooter({ text: "Sengo • osu!droid", iconURL: FOOTER_ICON })
@@ -55,7 +68,7 @@ function doDroidQueueEmbed(message, job, options = {}, locale = 'es') {
  * Embed de progreso durante el render.
  * @param {object} message Mensaje de Discord
  * @param {object} job Fila de droid_render_jobs
- * @param {object} options { resolution, queueAhead }
+ * @param {object} options { resolution, fps, skin, queueAhead }
  * @param {string} locale
  */
 function doDroidProgressEmbed(message, job, options = {}, locale = 'es') {
@@ -69,7 +82,7 @@ function doDroidProgressEmbed(message, job, options = {}, locale = 'es') {
     }
     fields.push(
         { name: t(locale, 'render_droid.status'), value: `\`${translateStage(job.stage, locale)}\``, inline: true },
-        { name: t(locale, 'render_droid.res'), value: `\`${options.resolution || '1280x720'}\``, inline: true },
+        ...optionFields(options, locale),
         { name: t(locale, 'render_droid.bar'), value: makeProgressBar(queued ? 0 : (job.progress || 0)), inline: false }
     );
     return new EmbedBuilder()
@@ -86,7 +99,7 @@ function doDroidProgressEmbed(message, job, options = {}, locale = 'es') {
  * @param {object} message Mensaje de Discord
  * @param {object} job Fila de droid_render_jobs
  * @param {string} videoUrl URL firmada del vídeo
- * @param {object} options { resolution }
+ * @param {object} options { resolution, fps, skin }
  * @param {string} locale
  * @returns {{ embed: EmbedBuilder, components: ActionRowBuilder[] }}
  */
@@ -98,7 +111,7 @@ function doDroidDoneEmbed(message, job, videoUrl, options = {}, locale = 'es') {
         .setDescription(desc)
         .addFields(
             { name: t(locale, 'render_droid.field_id'), value: `\`#${shortId(job.id)}\``, inline: true },
-            { name: t(locale, 'render_droid.res'), value: `\`${options.resolution || '1280x720'}\``, inline: true },
+            ...optionFields(options, locale),
             { name: t(locale, 'render_droid.size'), value: `\`${sizeMb}\``, inline: true }
         )
         .setColor(getEmbedColor(message))

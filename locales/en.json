@@ -396,7 +396,7 @@
     "render": {
       "header": "Renders osu!standard (.osr) and osu!droid (.odr/.edr) replays",
       "body": "Sends an osu!standard replay to [o!rdr](https://ordr.issou.best/) (`.osr`) or an osu!droid replay (`.odr`/`.edr`), which is rendered with Sengo's own renderer. Upload the file with the command or reply to a message containing one. You can customize the skin, resolution and FPS with arguments.",
-      "usage": "s.render [attaching .osr | .odr | .edr file]\ns.render -skin [skin_name] -res [1280x720|1920x1080] [-fps 60]"
+      "usage": "s.render [attaching .osr | .odr | .edr file]\ns.render -skin [skin_name] -res [1280x720|1920x1080] [-fps 30|60|120] (droid default: skin default, 720p, 30 fps)"
     },
     "blacklist": {
       "header": "Blacklist Management",
@@ -1897,6 +1897,8 @@
     "field_id": "Render ID",
     "field_position": "Queue position",
     "res": "Resolution",
+    "fps": "FPS",
+    "skin": "Skin",
     "status": "Status",
     "size": "Size",
     "bar": "Progress",

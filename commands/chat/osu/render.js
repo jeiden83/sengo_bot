@@ -396,10 +396,10 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
     const [w, h] = resolution.split('x').map(n => parseInt(n, 10));
     const width = w || 1280;
     const height = h || 720;
-    const fps = options.fps || 60;
+    const fps = options.fps || 30;
+    const skin = options.skin || 'default';
 
-    const jobOptions = { width, height, fps };
-    if (options.skin) jobOptions.skin = options.skin;
+    const jobOptions = { width, height, fps, skin };
     if (options.no_cache) jobOptions.bypass_cache = true;
 
     const job = await DroidRenderModel.createJob({
@@ -420,7 +420,7 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
         }
     }
 
-    const ctx = { resolution: `${width}x${height}` };
+    const ctx = { resolution: `${width}x${height}`, fps, skin };
     const ahead = await DroidRenderModel.getQueueAhead(job);
     const sentMessage = await message.channel.send({
         embeds: [doDroidQueueEmbed(message, job, { ...ctx, queueAhead: ahead }, locale)]
@@ -507,6 +507,8 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
 run.alias = {
     "render": { "args": "" }
 };
+
+run.flags = ['-skin', '-res', '-resolution', '-fps', '-nocache', '-config'];
 
 run.description = {
     'header': t('es', 'commands.render.header'),

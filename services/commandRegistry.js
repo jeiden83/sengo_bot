@@ -243,6 +243,7 @@ const FLAG_HANDLERS = {
         const args = [];
         if (entities.renderSkin) args.push('-skin', entities.renderSkin);
         if (entities.renderResolution) args.push('-res', entities.renderResolution);
+        if (entities.renderFps) args.push('-fps', String(entities.renderFps));
         if (entities.cleanText.match(/\b(?:config|configuraci[oó]n|preset)\b/i)) args.push('-config');
         if (entities.cleanText.match(/\bskip\b/i)) args.push('-skip');
         return args.length > 0 ? args : null;

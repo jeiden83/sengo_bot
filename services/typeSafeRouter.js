@@ -598,6 +598,14 @@ function extractEntities(rawText) {
         renderSkin = skinMatch[1];
     }
 
+    // 13b. Extraer FPS para render (ej: "a 120 fps", "60fps", "30 fps")
+    let renderFps = null;
+    const fpsMatch = cleanText.match(/\b(\d{2,3})\s*fps\b/i);
+    if (fpsMatch) {
+        const parsedFps = parseInt(fpsMatch[1], 10);
+        if (parsedFps >= 30 && parsedFps <= 120) renderFps = parsedFps;
+    }
+
     // 14. Extraer consulta de rework específica (ej: "rework combo scaling")
     let reworkQuery = null;
     const rewMatch = cleanText.match(/\brework\s+([a-zA-Z0-9_\- ]+)/i);
@@ -718,6 +726,7 @@ function extractEntities(rawText) {
         targetVictim,
         renderResolution,
         renderSkin,
+        renderFps,
         reworkQuery,
         userTag,
         comparePlayers,

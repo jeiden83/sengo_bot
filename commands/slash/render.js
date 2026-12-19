@@ -11,16 +11,26 @@ const data = new SlashCommandBuilder()
     )
     .addStringOption(option =>
         option.setName("skin")
-            .setDescription("Nombre de la skin a utilizar en el render (en osu!droid, skin local del worker)")
+            .setDescription("Skin del render (en osu!droid: default por defecto)")
             .setRequired(false)
     )
     .addStringOption(option =>
         option.setName("resolution")
-            .setDescription("Resolución del video a renderizar")
+            .setDescription("Resolución del video (por defecto: 720p)")
             .setRequired(false)
             .addChoices(
                 { name: "720p (1280x720)", value: "1280x720" },
                 { name: "1080p (1920x1080)", value: "1920x1080" }
+            )
+    )
+    .addIntegerOption(option =>
+        option.setName("fps")
+            .setDescription("FPS del video en osu!droid (por defecto: 30 FPS)")
+            .setRequired(false)
+            .addChoices(
+                { name: "30 FPS", value: 30 },
+                { name: "60 FPS", value: 60 },
+                { name: "120 FPS", value: 120 }
             )
     );
 
@@ -28,6 +38,7 @@ async function run(interaction, res) {
     const archivo = interaction.options.getAttachment("file");
     const skin = interaction.options.getString("skin");
     const resolucion = interaction.options.getString("resolution");
+    const fps = interaction.options.getInteger("fps");
 
     const attachments = new Collection();
     if (archivo) {
@@ -40,6 +51,9 @@ async function run(interaction, res) {
     }
     if (resolucion) {
         args.push("-res", resolucion);
+    }
+    if (fps) {
+        args.push("-fps", String(fps));
     }
 
     const { createSlashMessagesContext } = require("../utils/slashUtils.js");
