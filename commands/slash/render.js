@@ -11,7 +11,7 @@ const data = new SlashCommandBuilder()
     )
     .addStringOption(option =>
         option.setName("skin")
-            .setDescription("Skin del render (en osu!droid: default por defecto)")
+            .setDescription("Nombre de la skin a utilizar en el render (solo o!rdr)")
             .setRequired(false)
     )
     .addStringOption(option =>

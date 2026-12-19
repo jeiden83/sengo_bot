@@ -19,9 +19,9 @@ const DROID_MAX_WAIT_MS = 45 * 60 * 1000;
 
 /**
  * Extrae opciones del render de osu!droid desde los argumentos del comando.
- * Solo -res/-resolution, -fps y -skin (skin local del worker, opcional).
+ * Solo -res/-resolution y -fps (y -nocache opcional).
  * @param {string[]} args
- * @returns {{ resolution?: string, fps?: number, skin?: string }}
+ * @returns {{ resolution?: string, fps?: number, no_cache?: boolean }}
  */
 function parseDroidArgs(args = []) {
     const options = {};
@@ -34,9 +34,6 @@ function parseDroidArgs(args = []) {
         } else if (arg === '-fps' && i + 1 < args.length) {
             const fps = parseInt(args[i + 1], 10);
             if (fps >= 30 && fps <= 120) options.fps = fps;
-            i++;
-        } else if (arg === '-skin' && i + 1 < args.length) {
-            options.skin = String(args[i + 1]);
             i++;
         } else if (arg === '-nocache' || arg === '--no-cache') {
             options.no_cache = true;
@@ -397,9 +394,8 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
     const width = w || 1280;
     const height = h || 720;
     const fps = options.fps || 30;
-    const skin = options.skin || 'default';
 
-    const jobOptions = { width, height, fps, skin };
+    const jobOptions = { width, height, fps };
     if (options.no_cache) jobOptions.bypass_cache = true;
 
     const job = await DroidRenderModel.createJob({
@@ -420,7 +416,7 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
         }
     }
 
-    const ctx = { resolution: `${width}x${height}`, fps, skin };
+    const ctx = { resolution: `${width}x${height}`, fps };
     const ahead = await DroidRenderModel.getQueueAhead(job);
     const sentMessage = await message.channel.send({
         embeds: [doDroidQueueEmbed(message, job, { ...ctx, queueAhead: ahead }, locale)]

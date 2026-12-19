@@ -29,15 +29,14 @@ function describeJob(job, locale, fallbackKey) {
 }
 
 /**
- * Construye los campos de opciones (resolución, FPS y skin si fue indicada).
- * @param {object} options { resolution, fps, skin }
+ * Construye los campos de opciones (resolución y FPS).
+ * @param {object} options { resolution, fps }
  * @param {string} locale
  */
 function optionFields(options, locale) {
     return [
         { name: t(locale, 'render_droid.res'), value: `\`${options.resolution || '1280x720'}\``, inline: true },
-        { name: t(locale, 'render_droid.fps'), value: `\`${options.fps || 30}\``, inline: true },
-        { name: t(locale, 'render_droid.skin'), value: `\`${options.skin || 'default'}\``, inline: true }
+        { name: t(locale, 'render_droid.fps'), value: `\`${options.fps || 30}\``, inline: true }
     ];
 }
 
