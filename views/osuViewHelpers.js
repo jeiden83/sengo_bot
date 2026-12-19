@@ -316,17 +316,27 @@ function getDifficultyEmoji(stars, mode = 'osu') {
     return modeEmojis[key] || emoji_difficulties[key] || "";
 }
 
+function isDroidScore(score) {
+    return Boolean(score && (score.user?.server === 'droid' || score.server === 'droid' || score.droid_mods !== undefined));
+}
+
+function canRenderScore(score, isDroid = isDroidScore(score)) {
+    return Boolean(score && (score.id !== undefined && score.id !== null) && (
+        isDroid || (
+            (score.mode === 'osu' || score.ruleset_id === 0) &&
+            score.replay === true
+        )
+    ));
+}
+
 /**
  * Genera la fila de botones de paginación para Recent Score, añadiendo el botón de renderizar si procede.
  */
 function buildRecentButtonsRow(current, total, score, renderDisabled = false, scoreMode = 'classic') {
     const row1 = buildPaginationRow({ prefix: 'rs', current, total, oneIndexed: true });
 
-    const isDroid = Boolean(score && (score.user?.server === 'droid' || score.server === 'droid' || score.droid_mods !== undefined));
-    const canRender = !isDroid && score &&
-        (score.mode === 'osu' || score.ruleset_id === 0) &&
-        (score.id !== undefined && score.id !== null) &&
-        score.replay === true;
+    const isDroid = isDroidScore(score);
+    const canRender = canRenderScore(score, isDroid);
 
     const row2 = new ActionRowBuilder();
     if (canRender) {
@@ -365,11 +375,8 @@ function buildCompareSingleButtonsRow(current, total, score, renderDisabled = fa
         customSuffixes: { first: 'first', prev: 'prev', next: 'next', last: 'last' }
     });
 
-    const isDroid = Boolean(score && (score.user?.server === 'droid' || score.server === 'droid' || score.droid_mods !== undefined));
-    const canRender = !isDroid && score &&
-        (score.mode === 'osu' || score.ruleset_id === 0) &&
-        (score.id !== undefined && score.id !== null) &&
-        score.replay === true;
+    const isDroid = isDroidScore(score);
+    const canRender = canRenderScore(score, isDroid);
 
     const row2 = new ActionRowBuilder();
     if (canRender) {
@@ -408,11 +415,8 @@ function buildTopSingleButtonsRow(current, total, score, renderDisabled = false,
         customSuffixes: { first: 'first', prev: 'prev', next: 'next', last: 'last' }
     });
 
-    const isDroid = Boolean(score && (score.user?.server === 'droid' || score.server === 'droid' || score.droid_mods !== undefined));
-    const canRender = !isDroid && score &&
-        (score.mode === 'osu' || score.ruleset_id === 0) &&
-        (score.id !== undefined && score.id !== null) &&
-        score.replay === true;
+    const isDroid = isDroidScore(score);
+    const canRender = canRenderScore(score, isDroid);
 
     const row2 = new ActionRowBuilder();
     if (canRender) {
@@ -615,6 +619,7 @@ module.exports = {
     formatDecimal,
     getActiveSortFilter,
     getSortAttributeBadge,
-    isLazerScore
+    isLazerScore,
+    isDroidScore
 };
 

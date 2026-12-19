@@ -1906,7 +1906,9 @@
     "stage_rendering": "Renderizando",
     "stage_uploading": "Subiendo vídeo",
     "stage_done": "Listo",
-    "stage_error": "Error"
+    "stage_error": "Error",
+    "preparing": "📥 **[osu!droid]** Preparando renderizado para la jugada de **{username}**...",
+    "err_fetch_replay": "No se pudo descargar el replay `.odr` de esta jugada desde osu!droid."
   },
   "blacklist": {
     "user_blacklisted": "❌ No tienes permitido usar este comando o ejecutar Sengo porque te encuentras en la lista negra.",

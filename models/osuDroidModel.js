@@ -293,6 +293,41 @@ function getReplayUrl(scoreId) {
 }
 
 /**
+ * Descarga el archivo binario del replay (.odr) de osu!droid
+ * @param {number|string} scoreId
+ * @returns {Promise<Buffer>}
+ */
+async function downloadReplay(scoreId) {
+    const url = getReplayUrl(scoreId);
+    if (!url) throw new Error('DROID_INVALID_SCORE_ID');
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+        const res = await fetch(url, {
+            signal: controller.signal,
+            headers: { 'User-Agent': 'SengoBot/2.9 (+https://github.com/jeiden83/sengo_bot)' }
+        });
+        if (res.status === 404) {
+            const err = new Error('DROID_REPLAY_NOT_FOUND');
+            err.status = 404;
+            err.is404 = true;
+            throw err;
+        }
+        if (!res.ok) {
+            const err = new Error(`DROID_REPLAY_HTTP_${res.status}`);
+            err.status = res.status;
+            throw err;
+        }
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.length === 0) throw new Error('DROID_REPLAY_EMPTY');
+        return buf;
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
+/**
  * Obtiene la URL del avatar del usuario de osu!droid
  * @param {number|string} userId 
  */
@@ -432,6 +467,7 @@ module.exports = {
     searchScore,
     formatDroidMods,
     getReplayUrl,
+    downloadReplay,
     getAvatarUrl,
     getBannerUrl,
     getLinkedDroidUid,

@@ -1,4 +1,4 @@
-const { buildPaginationRow, buildCompareSingleButtonsRow, formatMods } = require("../../../views/osuViewHelpers.js");
+const { buildPaginationRow, buildCompareSingleButtonsRow, formatMods, isDroidScore } = require("../../../views/osuViewHelpers.js");
 const { getUnrankedBeatmapUserAllScores, argsParser, getBeatmapUserAllScores, findBeatmapInChannel, getBeatmap, getOsuUser, argsParserNoCommand } = require("../../utils/osu.js");
 const { doOsuCompareSingleEmbed, doOsuCompareListEmbed, getOsuCompareContent } = require("../../../views/osuEmbeds.js");
 const { t } = require("../../../utils/i18n.js");
@@ -305,6 +305,7 @@ async function run(messages, args) {
             try {
                 if (i.customId === 'c_single_render') {
                     const targetScore = filtered_scores[index - 1];
+                    const isDroid = isDroidScore(targetScore);
                     
                     // Deshabilitar botón de render en el mensaje original para evitar flood
                     try {
@@ -317,6 +318,36 @@ async function run(messages, args) {
                     } catch (err) {
                         console.error("Error al deshabilitar el botón de render en compare:", err);
                         try { await i.deferUpdate(); } catch {}
+                    }
+
+                    if (isDroid) {
+                        const username = targetScore.user?.username || parsed_args.username?.[0] || 'Usuario';
+                        const infoMsg = await i.channel.send(t(locale, 'render_droid.preparing', { username }));
+                        try {
+                            const osuDroidModel = require('../../../models/osuDroidModel.js');
+                            const renderCmd = require('./render.js');
+                            const replayBuffer = await osuDroidModel.downloadReplay(targetScore.id);
+                            const mockMessages = {
+                                message: {
+                                    author: i.user,
+                                    guild: i.guild,
+                                    locale,
+                                    channel: {
+                                        id: i.channel?.id,
+                                        send: async (options) => {
+                                            try { await infoMsg.delete(); } catch {}
+                                            return await i.channel.send(options);
+                                        },
+                                        sendTyping: async () => {}
+                                    }
+                                }
+                            };
+                            await renderCmd.startDroidRenderFlow(mockMessages, replayBuffer, `droid_${targetScore.id}.odr`, {}, locale);
+                        } catch (err) {
+                            console.error("Error al encolar render de osu!droid desde compare:", err);
+                            await infoMsg.edit(err.isCooldownError ? `⏳ ${err.message}` : `❌ **Error:** ${t(locale, 'render_droid.err_fetch_replay')}`).catch(() => {});
+                        }
+                        return;
                     }
                     
                     const infoMsg = await i.channel.send(`📥 **[o!rdr]** Preparando renderizado para la jugada de **${targetScore.user?.username || 'Usuario'}**...`);

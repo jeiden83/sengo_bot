@@ -3,7 +3,7 @@ const { estimateDroidRankByPP } = require("../../../models/osuDroidModel.js");
 const { sortScores, hasCustomSort } = require("../../../models/OsuScoreModel.js");
 
 const { doOsuTopSingleEmbed, doOsuTopListEmbed, doOsuTopProgressEmbed } = require("../../../views/osuEmbeds.js");
-const { buildPaginationRow, buildTopSingleButtonsRow, formatMods } = require("../../../views/osuViewHelpers.js");
+const { buildPaginationRow, buildTopSingleButtonsRow, formatMods, isDroidScore } = require("../../../views/osuViewHelpers.js");
 const { t } = require("../../../utils/i18n.js");
 
 function matchCondition(stars, cond) {
@@ -618,6 +618,7 @@ async function run(messages, args, options = {}) {
             try {
                 if (i.customId === 'top_render') {
                     const currentScore = filtered_scores[index - 1];
+                    const isDroid = isDroidScore(currentScore);
                     try {
                         const updatedComponents = getSingleButtonsRow(index, total_plays, currentScore, true);
                         if (typeof i.update === 'function') {
@@ -629,6 +630,37 @@ async function run(messages, args, options = {}) {
                         console.error("Error al deshabilitar el botón de render en top:", err);
                         try { await i.deferUpdate(); } catch {}
                     }
+
+                    if (isDroid) {
+                        const username = currentScore.user?.username || parser_res.parsed_args.username?.[0] || 'Usuario';
+                        const infoMsg = await i.channel.send(t(locale, 'render_droid.preparing', { username }));
+                        try {
+                            const osuDroidModel = require('../../../models/osuDroidModel.js');
+                            const renderCmd = require('./render.js');
+                            const replayBuffer = await osuDroidModel.downloadReplay(currentScore.id);
+                            const mockMessages = {
+                                message: {
+                                    author: i.user,
+                                    guild: i.guild,
+                                    locale,
+                                    channel: {
+                                        id: i.channel?.id,
+                                        send: async (options) => {
+                                            try { await infoMsg.delete(); } catch {}
+                                            return await i.channel.send(options);
+                                        },
+                                        sendTyping: async () => {}
+                                    }
+                                }
+                            };
+                            await renderCmd.startDroidRenderFlow(mockMessages, replayBuffer, `droid_${currentScore.id}.odr`, {}, locale);
+                        } catch (err) {
+                            console.error("Error al encolar render de osu!droid desde top:", err);
+                            await infoMsg.edit(err.isCooldownError ? `⏳ ${err.message}` : `❌ **Error:** ${t(locale, 'render_droid.err_fetch_replay')}`).catch(() => {});
+                        }
+                        return;
+                    }
+
                     const infoMsg = await i.channel.send(`📥 **[o!rdr]** Preparando renderizado para la jugada de **${currentScore.user?.username || 'Usuario'}**...`);
                     
                     try {

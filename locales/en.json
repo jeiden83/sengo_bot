@@ -1906,7 +1906,9 @@
     "stage_rendering": "Rendering",
     "stage_uploading": "Uploading video",
     "stage_done": "Done",
-    "stage_error": "Error"
+    "stage_error": "Error",
+    "preparing": "📥 **[osu!droid]** Preparing render for **{username}**'s play...",
+    "err_fetch_replay": "Could not download the `.odr` replay for this play from osu!droid."
   },
   "blacklist": {
     "user_blacklisted": "❌ You are not allowed to use Sengo or execute this command because you are in the blacklist.",
