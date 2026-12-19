@@ -76,22 +76,37 @@ async function run(messages, args) {
         if (logger) logger.process('Configurando canal de tracking para el creador...');
         await BotSettingsModel.setSetting('owner_friends_tracker_channel', message.channel.id);
 
-        const OsuWebSessionModel = require('../../../models/OsuWebSessionModel.js');
-        const webData = await OsuWebSessionModel.fetchWebFriends({ bypassCache: true });
+        const meDetails = await OsuUserModel.fetchMeDetails(ownerId).catch(() => null);
+        const rawFriends = await OsuUserModel.getFriendsList(ownerId).catch(() => null);
 
         let followers = 0;
         let friendsCount = 0;
         let mutualsCount = 0;
 
-        if (webData) {
-            friendsCount = webData.totalFriends;
-            mutualsCount = webData.totalMutuals;
-            const ownerOsuId = String(webData.currentUser.id);
+        if (meDetails && Array.isArray(rawFriends)) {
+            const friendsSnapshot = rawFriends.map(f => {
+                const isMutual = Boolean(f.mutual || f.is_mutual);
+                return {
+                    id: f.id,
+                    username: f.username || `User_${f.id}`,
+                    country_code: f.country_code || (f.country ? f.country.code : null),
+                    country: f.country?.name || f.country_code || '??',
+                    avatar_url: f.avatar_url || `https://a.ppy.sh/${f.id}`,
+                    is_online: Boolean(f.is_online),
+                    is_supporter: Boolean(f.is_supporter),
+                    mutual: isMutual ? 'yes' : 'no',
+                    is_mutual: isMutual,
+                    last_visit: f.last_visit || null
+                };
+            });
+            friendsCount = friendsSnapshot.length;
+            mutualsCount = friendsSnapshot.filter(f => f.is_mutual).length;
+            const ownerOsuId = String(meDetails.id);
             const ownerProfile = await OsuUserModel.getOsuUser({ username: [ownerOsuId], gamemode: 'osu' }).catch(() => null);
-            followers = ownerProfile?.follower_count ?? 0;
+            followers = ownerProfile?.follower_count ?? meDetails.follower_count ?? 0;
             await BotSettingsModel.setSetting('owner_friends_tracker_osu_id', ownerOsuId);
             await BotSettingsModel.setSetting('owner_friends_tracker_followers', followers.toString());
-            await BotSettingsModel.setSetting('owner_friends_tracker_snapshot', JSON.stringify(webData.friends));
+            await BotSettingsModel.setSetting('owner_friends_tracker_snapshot', JSON.stringify(friendsSnapshot));
             await BotSettingsModel.setSetting('owner_friends_tracker_last_check', new Date().toISOString());
         }
 

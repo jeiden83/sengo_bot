@@ -1,6 +1,6 @@
 const Logger = require('../utils/logger.js');
 const BotSettingsModel = require('../models/BotSettingsModel.js');
-const OsuWebSessionModel = require('../models/OsuWebSessionModel.js');
+const OsuUserModel = require('../models/OsuUserModel.js');
 const { doOsuFriendsTrackerEmbed } = require('../views/osuUserViews.js');
 const { osuApiQueue } = require('../utils/OsuApiQueue.js');
 
@@ -26,17 +26,16 @@ async function runOwnerFriendsCheck(client, { force = false, targetChannelId = n
         return { changed: false, reason: 'no_channel' };
     }
 
-    const session = process.env.OSU_SESSION;
-    if (!session) {
-        Logger.system('[FRIENDS-TRACKER] Omitido: No hay OSU_SESSION en las variables de entorno.');
-        return { changed: false, reason: 'no_session' };
+    const ownerDiscordId = process.env.OWNER_ID;
+    if (!ownerDiscordId) {
+        Logger.system('[FRIENDS-TRACKER] Omitido: No hay OWNER_ID en las variables de entorno.');
+        return { changed: false, reason: 'no_owner_id' };
     }
 
     try {
         const lastFollowersStr = await BotSettingsModel.getSetting('owner_friends_tracker_followers');
         const prevSnapshotStr = await BotSettingsModel.getSetting('owner_friends_tracker_snapshot');
 
-        const OsuUserModel = require('../models/OsuUserModel.js');
         let ownerOsuId = await BotSettingsModel.getSetting('owner_friends_tracker_osu_id');
         let ownerProfile = null;
         if (ownerOsuId) {
@@ -48,24 +47,50 @@ async function runOwnerFriendsCheck(client, { force = false, targetChannelId = n
 
         // Si ya había registro previo y no es forzado, verificar si cambiaron los seguidores
         if (!force && lastFollowersStr !== null && currentFollowers !== null && currentFollowers === oldFollowers) {
-            Logger.system(`[FRIENDS-TRACKER] Seguidores del creador sin cambios (${currentFollowers}). No se requiere scraping web.`);
+            Logger.system(`[FRIENDS-TRACKER] Seguidores del creador sin cambios (${currentFollowers}). No se requiere consultar amigos.`);
             return { changed: false, followers: currentFollowers };
         }
 
-        // Consultar lista web actual con sesión
-        const webData = await OsuWebSessionModel.fetchWebFriends({ bypassCache: true });
-        if (!webData || !webData.currentUser) {
-            Logger.system('[FRIENDS-TRACKER] No se pudieron obtener los datos de /home/friends.');
+        // Consultar perfil y lista de amigos vía API oficial OAuth (sin scraping web)
+        const meDetails = await OsuUserModel.fetchMeDetails(ownerDiscordId);
+        const rawFriends = await OsuUserModel.getFriendsList(ownerDiscordId);
+        if (!meDetails || !Array.isArray(rawFriends)) {
+            Logger.system('[FRIENDS-TRACKER] No se pudieron obtener los datos de amigos vía OAuth (verifica vinculación y scope friends.read).');
             return { changed: false, followers: currentFollowers, error: 'fetch_failed' };
         }
 
-        if (!ownerOsuId && webData.currentUser.id) {
-            ownerOsuId = String(webData.currentUser.id);
+        if (!ownerOsuId && meDetails.id) {
+            ownerOsuId = String(meDetails.id);
             await BotSettingsModel.setSetting('owner_friends_tracker_osu_id', ownerOsuId);
         }
 
-        const freshProfile = ownerProfile || await OsuUserModel.getOsuUser({ username: [String(webData.currentUser.id)], gamemode: 'osu' }).catch(() => null);
-        const effectiveFollowers = freshProfile?.follower_count ?? oldFollowers;
+        const supportsMutuals = rawFriends.some(f => Object.prototype.hasOwnProperty.call(f, 'mutual') || Object.prototype.hasOwnProperty.call(f, 'is_mutual'));
+        const friends = rawFriends.map(f => {
+            const isMutual = Boolean(f.mutual || f.is_mutual);
+            return {
+                id: f.id,
+                username: f.username || `User_${f.id}`,
+                country_code: f.country_code || (f.country ? f.country.code : null),
+                country: f.country?.name || f.country_code || '??',
+                avatar_url: f.avatar_url || `https://a.ppy.sh/${f.id}`,
+                is_online: Boolean(f.is_online),
+                is_supporter: Boolean(f.is_supporter),
+                mutual: isMutual ? 'yes' : 'no',
+                is_mutual: isMutual,
+                last_visit: f.last_visit || null
+            };
+        });
+        const totalMutuals = supportsMutuals ? friends.filter(f => f.is_mutual).length : 0;
+
+        const freshProfile = ownerProfile || await OsuUserModel.getOsuUser({ username: [String(meDetails.id)], gamemode: 'osu' }).catch(() => null);
+        const effectiveFollowers = freshProfile?.follower_count ?? meDetails.follower_count ?? oldFollowers;
+
+        const currentUser = {
+            id: meDetails.id,
+            username: meDetails.username,
+            avatar_url: meDetails.avatar_url,
+            follower_count: effectiveFollowers
+        };
 
         let newMutuals = [];
         let lostMutuals = [];
@@ -77,24 +102,25 @@ async function runOwnerFriendsCheck(client, { force = false, targetChannelId = n
             try {
                 const prevFriends = JSON.parse(prevSnapshotStr);
                 const prevMap = new Map(prevFriends.map(f => [f.id, f]));
-                const currMap = new Map(webData.friends.map(f => [f.id, f]));
+                const currMap = new Map(friends.map(f => [f.id, f]));
 
-                // Detectar nuevos mutuals (antes no eran mutual y ahora sí)
-                newMutuals = webData.friends.filter(c => {
-                    const isNowMutual = c.mutual === 'yes' || c.is_mutual;
-                    const wasPrevMutual = prevMap.has(c.id) && (prevMap.get(c.id).mutual === 'yes' || prevMap.get(c.id).is_mutual);
-                    return isNowMutual && !wasPrevMutual;
-                });
+                // ponytail: /api/v2/friends no expone mutual; evitar falsos positivos contra snapshots web antiguos.
+                if (supportsMutuals) {
+                    newMutuals = friends.filter(c => {
+                        const isNowMutual = c.mutual === 'yes' || c.is_mutual;
+                        const wasPrevMutual = prevMap.has(c.id) && (prevMap.get(c.id).mutual === 'yes' || prevMap.get(c.id).is_mutual);
+                        return isNowMutual && !wasPrevMutual;
+                    });
 
-                // Detectar mutuals perdidos (antes eran mutual y ahora no o ya no están en amigos)
-                lostMutuals = prevFriends.filter(p => {
-                    const wasPrevMutual = p.mutual === 'yes' || p.is_mutual;
-                    const isNowMutual = currMap.has(p.id) && (currMap.get(p.id).mutual === 'yes' || currMap.get(p.id).is_mutual);
-                    return wasPrevMutual && !isNowMutual;
-                });
+                    lostMutuals = prevFriends.filter(p => {
+                        const wasPrevMutual = p.mutual === 'yes' || p.is_mutual;
+                        const isNowMutual = currMap.has(p.id) && (currMap.get(p.id).mutual === 'yes' || currMap.get(p.id).is_mutual);
+                        return wasPrevMutual && !isNowMutual;
+                    });
+                }
 
                 // Detectar amigos añadidos y eliminados
-                newFriends = webData.friends.filter(c => !prevMap.has(c.id));
+                newFriends = friends.filter(c => !prevMap.has(c.id));
                 removedFriends = prevFriends.filter(p => !currMap.has(p.id));
 
                 hasChanges = (effectiveFollowers !== oldFollowers) ||
@@ -120,9 +146,9 @@ async function runOwnerFriendsCheck(client, { force = false, targetChannelId = n
                         lostMutuals,
                         newFriends,
                         removedFriends,
-                        totalFriends: webData.totalFriends,
-                        totalMutuals: webData.totalMutuals,
-                        user: webData.currentUser
+                        totalFriends: friends.length,
+                        totalMutuals,
+                        user: currentUser
                     });
 
                     await channel.send({ embeds: [embed] });
@@ -137,7 +163,7 @@ async function runOwnerFriendsCheck(client, { force = false, targetChannelId = n
 
         // Guardar snapshot actualizado en Supabase (bot_settings)
         await BotSettingsModel.setSetting('owner_friends_tracker_followers', effectiveFollowers.toString());
-        await BotSettingsModel.setSetting('owner_friends_tracker_snapshot', JSON.stringify(webData.friends));
+        await BotSettingsModel.setSetting('owner_friends_tracker_snapshot', JSON.stringify(friends));
         await BotSettingsModel.setSetting('owner_friends_tracker_last_check', new Date().toISOString());
 
         return {
