@@ -92,9 +92,10 @@ function doDroidProgressEmbed(message, job, options = {}, locale = 'es') {
  */
 function doDroidDoneEmbed(message, job, videoUrl, options = {}, locale = 'es') {
     const sizeMb = job?.video_size ? `${(Number(job.video_size) / 1048576).toFixed(1)} MB` : 'N/A';
+    const desc = describeJob(job, locale, 'render_droid.done_desc') + (job?.cached ? `\n\n${t(locale, 'render_droid.cached_note')}` : '');
     const embed = new EmbedBuilder()
         .setTitle(t(locale, 'render_droid.done_title'))
-        .setDescription(describeJob(job, locale, 'render_droid.done_desc'))
+        .setDescription(desc)
         .addFields(
             { name: t(locale, 'render_droid.field_id'), value: `\`#${shortId(job.id)}\``, inline: true },
             { name: t(locale, 'render_droid.res'), value: `\`${options.resolution || '1280x720'}\``, inline: true },

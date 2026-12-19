@@ -38,6 +38,8 @@ function parseDroidArgs(args = []) {
         } else if (arg === '-skin' && i + 1 < args.length) {
             options.skin = String(args[i + 1]);
             i++;
+        } else if (arg === '-nocache' || arg === '--no-cache') {
+            options.no_cache = true;
         }
     }
     return options;
@@ -398,6 +400,7 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
 
     const jobOptions = { width, height, fps };
     if (options.skin) jobOptions.skin = options.skin;
+    if (options.no_cache) jobOptions.bypass_cache = true;
 
     const job = await DroidRenderModel.createJob({
         discordId: userId,

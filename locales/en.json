@@ -1890,6 +1890,7 @@
     "done_title": "✅ osu!droid render finished",
     "done_desc": "Your play video is ready!",
     "done_btn": "Watch video",
+    "cached_note": "⚡ Result reused from cache (same replay and options).",
     "error_title": "❌ osu!droid render error",
     "error_desc": "An issue occurred while rendering your play:",
     "err_timeout": "The render took too long and was cancelled.",
