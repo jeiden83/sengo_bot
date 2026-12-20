@@ -454,6 +454,19 @@ async function chat_command_listener(chat_commands, client, config, res) {
 
 async function slash_command_listener(chat_commands, slash_commands, client, res) {
     currentSlashListener = async (interaction) => {
+        if (interaction.isAutocomplete?.()) {
+            const slash_commands_map = slash_commands.get('slash_commands_map');
+            const cmdObj = slash_commands_map ? slash_commands_map.get(interaction.commandName) : null;
+            if (cmdObj && typeof cmdObj.autocomplete === 'function') {
+                try {
+                    await cmdObj.autocomplete(interaction, res);
+                } catch (err) {
+                    console.error(`[AUTOCOMPLETE] Error en /${interaction.commandName}:`, err.message);
+                }
+            }
+            return;
+        }
+
         if (!interaction.isCommand() && !interaction.isContextMenuCommand?.()) return;
 
         const message_command = interaction.commandName;

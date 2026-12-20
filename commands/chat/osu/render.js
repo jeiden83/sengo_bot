@@ -3,11 +3,13 @@ const { t } = require("../../../utils/i18n.js");
 const OrdrModel = require("../../../models/OrdrModel.js");
 const { doQueueEmbed, doProgressEmbed, doDoneEmbed, doErrorEmbed } = require("../../../views/ordrEmbeds.js");
 const DroidRenderModel = require("../../../models/DroidRenderModel.js");
+const DroidSkinModel = require("../../../models/DroidSkinModel.js");
 const {
     doDroidQueueEmbed,
     doDroidProgressEmbed,
     doDroidDoneEmbed,
-    doDroidErrorEmbed
+    doDroidErrorEmbed,
+    doDroidSkinsListEmbed
 } = require("../../../views/droidRenderEmbeds.js");
 
 // Constante de cooldown: 5 minutos en milisegundos
@@ -19,9 +21,9 @@ const DROID_MAX_WAIT_MS = 45 * 60 * 1000;
 
 /**
  * Extrae opciones del render de osu!droid desde los argumentos del comando.
- * Solo -res/-resolution y -fps (y -nocache opcional).
+ * Soporta -res/-resolution, -fps, -skin, -default/-setskin y -nocache.
  * @param {string[]} args
- * @returns {{ resolution?: string, fps?: number, no_cache?: boolean }}
+ * @returns {{ resolution?: string, fps?: number, skin?: string, saveDefault?: boolean, no_cache?: boolean }}
  */
 function parseDroidArgs(args = []) {
     const options = {};
@@ -35,6 +37,15 @@ function parseDroidArgs(args = []) {
             const fps = parseInt(args[i + 1], 10);
             if (fps >= 30 && fps <= 120) options.fps = fps;
             i++;
+        } else if (arg === '-skin' && i + 1 < args.length) {
+            options.skin = String(args[i + 1]).trim();
+            i++;
+        } else if (arg === '-setskin' && i + 1 < args.length) {
+            options.skin = String(args[i + 1]).trim();
+            options.saveDefault = true;
+            i++;
+        } else if (arg === '-default') {
+            options.saveDefault = true;
         } else if (arg === '-nocache' || arg === '--no-cache') {
             options.no_cache = true;
         }
@@ -42,9 +53,41 @@ function parseDroidArgs(args = []) {
     return options;
 }
 
+/**
+ * Formatea un error de validación de skin (no encontrada o ambigua) en el idioma del usuario.
+ */
+function formatSkinResolutionError(query, matches, locale) {
+    if (matches && matches.length > 1) {
+        const list = matches.slice(0, 8).map(s => `• \`${s.slug}\` — ${s.name}`).join('\n');
+        return t(locale, 'render_droid.err_skin_ambiguous', { query, list });
+    }
+    return t(locale, 'render_droid.err_skin_not_found', { query });
+}
+
 async function run(messages, args) {
     const { message, reply } = messages;
     const locale = message.locale || 'es';
+
+    // Comprobar si se solicitó listar las skins publicadas de osu!droid (-skins)
+    const hasSkinsFlag = args.some(arg => String(arg).toLowerCase() === '-skins');
+    if (hasSkinsFlag) {
+        try {
+            try {
+                await message.channel.sendTyping();
+            } catch (err) {
+                console.error("[S.RENDER] Error al enviar sendTyping (-skins):", err.message);
+            }
+            const [skins, currentDefault] = await Promise.all([
+                DroidSkinModel.listSkins({ forceRefresh: true }),
+                DroidSkinModel.getUserDefaultSkin(message.author?.id)
+            ]);
+            const embed = doDroidSkinsListEmbed(message, skins, currentDefault, locale);
+            return { embeds: [embed] };
+        } catch (err) {
+            console.error("[S.RENDER] Error al listar skins de osu!droid:", err);
+            return t(locale, 'render_droid.err_skins_fetch');
+        }
+    }
 
     // Comprobar si se solicitó el flag -config
     const hasConfigFlag = args.some(arg => arg.toLowerCase() === '-config');
@@ -107,6 +150,28 @@ async function run(messages, args) {
             const droidOptions = parseDroidArgs(args);
             await startDroidRenderFlow(messages, droidBuffer, droidAttachment.name, droidOptions, locale);
             return;
+        }
+
+        // Configurar skin predeterminada de osu!droid sin adjuntar replay:
+        // s.render -skin <slug|nombre|default> -default   o   s.render -setskin <slug|nombre|default>
+        const parsedDroid = parseDroidArgs(args);
+        if (parsedDroid.saveDefault) {
+            if (!parsedDroid.skin) {
+                return t(locale, 'render_droid.err_setskin_usage');
+            }
+            const resolved = await DroidSkinModel.resolveSkin(parsedDroid.skin, { forceRefresh: true });
+            if (resolved.isDefault) {
+                await DroidSkinModel.setUserDefaultSkin(message.author?.id, null);
+                return t(locale, 'render_droid.default_skin_cleared');
+            }
+            if (!resolved.skin) {
+                return formatSkinResolutionError(parsedDroid.skin, resolved.matches, locale);
+            }
+            await DroidSkinModel.setUserDefaultSkin(message.author?.id, resolved.skin.slug);
+            return t(locale, 'render_droid.default_skin_saved', {
+                name: resolved.skin.name,
+                slug: resolved.skin.slug
+            });
         }
 
         let attachment = message.attachments?.find(a => a.name?.endsWith('.osr'));
@@ -182,9 +247,12 @@ async function run(messages, args) {
         return;
 
     } catch (err) {
-        // Los errores de cooldown son esperados, no se loguean como error
+        // Los errores de cooldown o validación son esperados, no se loguean como error
         if (err.isCooldownError) {
             return `⏳ ${err.message}`;
+        }
+        if (err.isValidationError) {
+            return err.message;
         }
         console.error("Error en s.render:", err);
         if (err.message && !err.message.includes('Unexpected token') && !err.message.includes('fetch')) {
@@ -364,6 +432,33 @@ async function startRenderFlow(messages, replayBuffer, fileName, options = {}, l
 async function startDroidRenderFlow(messages, replayBuffer, fileName, options = {}, locale = 'es') {
     const { message } = messages;
     const userId = message?.author?.id;
+
+    // 1. Resolver skin antes del cooldown y de subir el replay (fallo rápido si el slug no existe)
+    let selectedSkin = null;
+    if (options.skin) {
+        const resolved = await DroidSkinModel.resolveSkin(options.skin);
+        if (!resolved.isDefault && !resolved.skin) {
+            const skinErr = new Error(formatSkinResolutionError(options.skin, resolved.matches, locale));
+            skinErr.isValidationError = true;
+            throw skinErr;
+        }
+        selectedSkin = resolved.skin;
+        if (options.saveDefault && userId) {
+            DroidSkinModel.setUserDefaultSkin(userId, selectedSkin ? selectedSkin.slug : null).catch(err => {
+                console.warn(`[DroidRender] No se pudo guardar la skin predeterminada para ${userId}:`, err.message);
+            });
+        }
+    } else if (userId) {
+        const savedSlug = await DroidSkinModel.getUserDefaultSkin(userId);
+        if (savedSlug) {
+            try {
+                selectedSkin = await DroidSkinModel.findSkinBySlug(savedSlug);
+            } catch (err) {
+                console.warn(`[DroidRender] Error al resolver skin predeterminada "${savedSlug}":`, err.message);
+            }
+        }
+    }
+
     // El dev (OWNER_ID en .env) no tiene cooldown en renders de osu!droid.
     const ownerId = process.env.OWNER_ID || require("../../../config.js").OWNER_ID;
     const isDev = !!userId && !!ownerId && String(userId) === String(ownerId);
@@ -397,6 +492,10 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
 
     const jobOptions = { width, height, fps };
     if (options.no_cache) jobOptions.bypass_cache = true;
+    if (selectedSkin) {
+        jobOptions.skin_id = selectedSkin.id;
+        jobOptions.skin = selectedSkin.slug;
+    }
 
     const job = await DroidRenderModel.createJob({
         discordId: userId,
@@ -416,7 +515,12 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
         }
     }
 
-    const ctx = { resolution: `${width}x${height}`, fps };
+    const ctx = {
+        resolution: `${width}x${height}`,
+        fps,
+        skin: selectedSkin?.slug || null,
+        skinName: selectedSkin?.name || null
+    };
     const ahead = await DroidRenderModel.getQueueAhead(job);
     const sentMessage = await message.channel.send({
         embeds: [doDroidQueueEmbed(message, job, { ...ctx, queueAhead: ahead }, locale)]
@@ -504,7 +608,7 @@ run.alias = {
     "render": { "args": "" }
 };
 
-run.flags = ['-skin', '-res', '-resolution', '-fps', '-nocache', '-config'];
+run.flags = ['-skin', '-skins', '-setskin', '-default', '-res', '-resolution', '-fps', '-nocache', '-config'];
 
 run.description = {
     'header': t('es', 'commands.render.header'),

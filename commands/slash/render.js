@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, Collection } = require("discord.js");
 const renderChatCommand = require("../chat/osu/render.js");
+const DroidSkinModel = require("../../models/DroidSkinModel.js");
 
 const data = new SlashCommandBuilder()
     .setName("render")
@@ -11,8 +12,9 @@ const data = new SlashCommandBuilder()
     )
     .addStringOption(option =>
         option.setName("skin")
-            .setDescription("Nombre de la skin a utilizar en el render (solo o!rdr)")
+            .setDescription("Skin a utilizar (o!rdr o slug/nombre de osu!droid)")
             .setRequired(false)
+            .setAutocomplete(true)
     )
     .addStringOption(option =>
         option.setName("resolution")
@@ -71,8 +73,50 @@ async function run(interaction, res) {
     return true;
 }
 
+/**
+ * Autocompletado para la opción `skin` de `/render` (catálogo `droid_skins`).
+ * @param {import('discord.js').AutocompleteInteraction} interaction
+ */
+async function autocomplete(interaction) {
+    const focused = interaction.options.getFocused(true);
+    if (focused.name !== "skin") {
+        return interaction.respond([]);
+    }
+
+    try {
+        const query = String(focused.value || "").trim().toLowerCase();
+        const skins = await DroidSkinModel.listSkins();
+        const choices = [];
+
+        if (!query || "default".includes(query)) {
+            choices.push({ name: "Default (osu!droid)", value: "default" });
+        }
+
+        for (const s of skins) {
+            if (choices.length >= 25) break;
+            const slug = String(s.slug || "");
+            const name = String(s.name || slug);
+            if (!query || slug.toLowerCase().includes(query) || name.toLowerCase().includes(query)) {
+                const label = `${name} (${slug})`;
+                choices.push({
+                    name: label.length > 100 ? `${label.slice(0, 97)}...` : label,
+                    value: slug
+                });
+            }
+        }
+
+        await interaction.respond(choices.slice(0, 25));
+    } catch (err) {
+        console.error("[/render autocomplete] Error al listar skins:", err.message);
+        try {
+            await interaction.respond([]);
+        } catch {}
+    }
+}
+
 module.exports = {
     data,
     run,
+    autocomplete,
     description: "Renderiza un replay (.osr de osu!standard vía o!rdr o .odr/.edr de osu!droid)"
 };

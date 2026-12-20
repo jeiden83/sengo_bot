@@ -396,7 +396,7 @@
     "render": {
       "header": "Renderiza replays de osu!standard (.osr) y osu!droid (.odr/.edr)",
       "body": "Envía un replay de osu!standard a [o!rdr](https://ordr.issou.best/) (`.osr`) o un replay de osu!droid (`.odr`/`.edr`), que se renderizará con el renderer propio de Sengo. Sube el archivo con el comando o responde a un mensaje que lo contenga. Puedes personalizar la skin, la resolución y los FPS con los argumentos.",
-      "usage": "s.render [adjuntando archivo .osr | .odr | .edr]\ns.render -skin [nombre_skin] -res [1280x720|1920x1080] [-fps 30|60|120] (droid por defecto: 720p, 30 fps)"
+      "usage": "s.render [adjuntando archivo .osr | .odr | .edr]\ns.render -skin [slug|nombre] -res [1280x720|1920x1080] [-fps 30|60|120]\ns.render -skins (lista skins de osu!droid)\ns.render -setskin [slug|nombre|default] (guarda skin predeterminada de droid)"
     },
     "blacklist": {
       "header": "Gestión de Lista Negra (Blacklist)",
@@ -1898,6 +1898,8 @@
     "field_position": "Posición en cola",
     "res": "Resolución",
     "fps": "FPS",
+    "skin": "Skin",
+    "skin_default": "Default",
     "status": "Estado",
     "size": "Tamaño",
     "bar": "Progreso",
@@ -1910,7 +1912,17 @@
     "stage_done": "Listo",
     "stage_error": "Error",
     "preparing": "📥 **[osu!droid]** Preparando renderizado para la jugada de **{username}**...",
-    "err_fetch_replay": "No se pudo descargar el replay `.odr` de esta jugada desde osu!droid."
+    "err_fetch_replay": "No se pudo descargar el replay `.odr` de esta jugada desde osu!droid.",
+    "skins_title": "🎨 Skins publicadas para osu!droid",
+    "skins_empty": "No hay skins publicadas todavía.",
+    "skins_usage": "Usa `s.render -skin <slug|nombre>` al renderizar, o `s.render -setskin <slug|nombre>` para guardarla como predeterminada (`default` para restablecer).",
+    "skins_current_default": "⭐ Tu skin predeterminada actual: `{slug}`",
+    "err_skins_fetch": "❌ No se pudo consultar el catálogo de skins de osu!droid en este momento.",
+    "err_skin_not_found": "❌ No existe ninguna skin publicada que coincida con `{query}`. Usa `s.render -skins` para ver las disponibles.",
+    "err_skin_ambiguous": "⚠️ Varias skins coinciden con `{query}`. Especifica el slug exacto:\n{list}",
+    "err_setskin_usage": "❌ Indica la skin que quieres guardar como predeterminada: `s.render -setskin <slug|nombre>` o `s.render -setskin default` para restablecer.",
+    "default_skin_saved": "✅ Skin predeterminada de osu!droid guardada: **{name}** (`{slug}`). Se usará automáticamente en tus renders y botones de `.rs`/`.top`/`.c`.",
+    "default_skin_cleared": "✅ Skin predeterminada de osu!droid restablecida a la **Default**."
   },
   "blacklist": {
     "user_blacklisted": "❌ No tienes permitido usar este comando o ejecutar Sengo porque te encuentras en la lista negra.",

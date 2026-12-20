@@ -29,14 +29,17 @@ function describeJob(job, locale, fallbackKey) {
 }
 
 /**
- * Construye los campos de opciones (resolución y FPS).
- * @param {object} options { resolution, fps }
+ * Construye los campos de opciones (resolución, FPS y skin).
+ * @param {object} options { resolution, fps, skin, skinName }
  * @param {string} locale
  */
 function optionFields(options, locale) {
+    const rawSkin = options.skinName || options.skin || t(locale, 'render_droid.skin_default');
+    const skinLabel = String(rawSkin).length > 42 ? `${String(rawSkin).slice(0, 39)}...` : String(rawSkin);
     return [
         { name: t(locale, 'render_droid.res'), value: `\`${options.resolution || '1280x720'}\``, inline: true },
-        { name: t(locale, 'render_droid.fps'), value: `\`${options.fps || 30}\``, inline: true }
+        { name: t(locale, 'render_droid.fps'), value: `\`${options.fps || 30}\``, inline: true },
+        { name: t(locale, 'render_droid.skin'), value: `\`${skinLabel}\``, inline: true }
     ];
 }
 
@@ -146,10 +149,43 @@ function doDroidErrorEmbed(message, job, errorMessage, locale = 'es') {
         .setTimestamp();
 }
 
+/**
+ * Embed con el listado de skins publicadas para renders de osu!droid.
+ * @param {object} message Mensaje de Discord
+ * @param {Array<object>} skins Lista de filas de droid_skins
+ * @param {string|null} currentDefaultSlug Slug de la skin predeterminada del usuario (si tiene)
+ * @param {string} locale
+ */
+function doDroidSkinsListEmbed(message, skins = [], currentDefaultSlug = null, locale = 'es') {
+    const lines = skins.map((s) => {
+        const isCurrent = currentDefaultSlug && s.slug === currentDefaultSlug;
+        const badge = isCurrent ? ' ⭐' : '';
+        const author = s.author ? ` (${s.author})` : '';
+        return `• \`${s.slug}\` — ${s.name}${author}${badge}`;
+    });
+
+    const listBody = lines.length
+        ? lines.join('\n').slice(0, 3500)
+        : t(locale, 'render_droid.skins_empty');
+
+    const footerHint = t(locale, 'render_droid.skins_usage');
+    const defaultNote = currentDefaultSlug
+        ? `\n\n${t(locale, 'render_droid.skins_current_default', { slug: currentDefaultSlug })}`
+        : '';
+
+    return new EmbedBuilder()
+        .setTitle(t(locale, 'render_droid.skins_title'))
+        .setDescription(`${listBody}${defaultNote}\n\n${footerHint}`)
+        .setColor(getEmbedColor(message))
+        .setFooter({ text: `Sengo • osu!droid (${skins.length})`, iconURL: FOOTER_ICON })
+        .setTimestamp();
+}
+
 module.exports = {
     doDroidQueueEmbed,
     doDroidProgressEmbed,
     doDroidDoneEmbed,
     doDroidErrorEmbed,
+    doDroidSkinsListEmbed,
     translateStage
 };
