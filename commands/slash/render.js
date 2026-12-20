@@ -1,72 +1,129 @@
 const { SlashCommandBuilder, Collection } = require("discord.js");
 const renderChatCommand = require("../chat/osu/render.js");
 const DroidSkinModel = require("../../models/DroidSkinModel.js");
+const { t } = require("../../utils/i18n.js");
+const { createSlashMessagesContext } = require("../utils/slashUtils.js");
 
 const data = new SlashCommandBuilder()
     .setName("render")
-    .setDescription("Renderiza un replay (.osr de osu!standard vía o!rdr o .odr/.edr de osu!droid)")
-    .addAttachmentOption(option =>
-        option.setName("file")
-            .setDescription("Archivo de repetición (.osr, .odr o .edr)")
-            .setRequired(true)
-    )
-    .addStringOption(option =>
-        option.setName("skin")
-            .setDescription("Skin a utilizar (o!rdr o slug/nombre de osu!droid)")
-            .setRequired(false)
-            .setAutocomplete(true)
-    )
-    .addStringOption(option =>
-        option.setName("resolution")
-            .setDescription("Resolución del video (por defecto: 720p)")
-            .setRequired(false)
-            .addChoices(
-                { name: "720p (1280x720)", value: "1280x720" },
-                { name: "1080p (1920x1080)", value: "1920x1080" }
+    .setDescription("Renderiza replays de osu!standard (Bancho vía o!rdr) o osu!droid (renderer de Sengo)")
+    .addSubcommand(sub =>
+        sub.setName("osu")
+            .setDescription("Renderiza un replay .osr de osu!standard (Bancho) vía o!rdr")
+            .addAttachmentOption(option =>
+                option.setName("file")
+                    .setDescription("Archivo de repetición (.osr)")
+                    .setRequired(true)
+            )
+            .addStringOption(option =>
+                option.setName("skin")
+                    .setDescription("Nombre de la skin en o!rdr (si se omite usa tu preset)")
+                    .setRequired(false)
+            )
+            .addStringOption(option =>
+                option.setName("resolution")
+                    .setDescription("Resolución del vídeo (por defecto: 720p)")
+                    .setRequired(false)
+                    .addChoices(
+                        { name: "720p (1280x720)", value: "1280x720" },
+                        { name: "1080p (1920x1080)", value: "1920x1080" }
+                    )
             )
     )
-    .addIntegerOption(option =>
-        option.setName("fps")
-            .setDescription("FPS del video en osu!droid (por defecto: 30 FPS)")
-            .setRequired(false)
-            .addChoices(
-                { name: "30 FPS", value: 30 },
-                { name: "60 FPS", value: 60 },
-                { name: "120 FPS", value: 120 }
+    .addSubcommand(sub =>
+        sub.setName("droid")
+            .setDescription("Renderiza un replay .odr/.edr de osu!droid con el renderer de Sengo")
+            .addAttachmentOption(option =>
+                option.setName("file")
+                    .setDescription("Archivo de repetición (.odr o .edr)")
+                    .setRequired(true)
             )
+            .addStringOption(option =>
+                option.setName("skin")
+                    .setDescription("Skin publicada de osu!droid (si se omite usa tu skin predeterminada)")
+                    .setRequired(false)
+                    .setAutocomplete(true)
+            )
+            .addStringOption(option =>
+                option.setName("resolution")
+                    .setDescription("Resolución del vídeo (por defecto: 720p)")
+                    .setRequired(false)
+                    .addChoices(
+                        { name: "720p (1280x720)", value: "1280x720" },
+                        { name: "1080p (1920x1080)", value: "1920x1080" }
+                    )
+            )
+            .addIntegerOption(option =>
+                option.setName("fps")
+                    .setDescription("FPS del vídeo (por defecto: 30 FPS)")
+                    .setRequired(false)
+                    .addChoices(
+                        { name: "30 FPS", value: 30 },
+                        { name: "60 FPS", value: 60 },
+                        { name: "120 FPS", value: 120 }
+                    )
+            )
+    )
+    .addSubcommand(sub =>
+        sub.setName("skins")
+            .setDescription("Lista las skins publicadas de osu!droid o guarda tu skin predeterminada")
+            .addStringOption(option =>
+                option.setName("set")
+                    .setDescription("Elige una skin para guardarla como predeterminada (o 'default' para restablecer)")
+                    .setRequired(false)
+                    .setAutocomplete(true)
+            )
+    )
+    .addSubcommand(sub =>
+        sub.setName("config")
+            .setDescription("Consulta tu configuración y preset actual de o!rdr (Bancho)")
     );
 
 async function run(interaction, res) {
-    const archivo = interaction.options.getAttachment("file");
-    const skin = interaction.options.getString("skin");
-    const resolucion = interaction.options.getString("resolution");
-    const fps = interaction.options.getInteger("fps");
-
-    const attachments = new Collection();
-    if (archivo) {
-        attachments.set(archivo.id, archivo);
-    }
-
-    const args = [];
-    if (skin) {
-        args.push("-skin", skin);
-    }
-    if (resolucion) {
-        args.push("-res", resolucion);
-    }
-    if (fps) {
-        args.push("-fps", String(fps));
-    }
-
-    const { createSlashMessagesContext } = require("../utils/slashUtils.js");
+    const subcommand = interaction.options.getSubcommand();
+    const locale = interaction.resolvedLocale || 'es';
     const messages = createSlashMessagesContext(interaction, res);
+
+    let args = [];
+    const attachments = new Collection();
+
+    if (subcommand === "osu") {
+        const archivo = interaction.options.getAttachment("file");
+        if (!archivo?.name?.toLowerCase().endsWith(".osr")) {
+            await interaction.editReply(t(locale, "render.err_expected_osr"));
+            return true;
+        }
+        attachments.set(archivo.id, archivo);
+        args.push("osu");
+        const skin = interaction.options.getString("skin");
+        const resolucion = interaction.options.getString("resolution");
+        if (skin) args.push("-skin", skin);
+        if (resolucion) args.push("-res", resolucion);
+    } else if (subcommand === "droid") {
+        const archivo = interaction.options.getAttachment("file");
+        if (!/\.(odr|edr)$/i.test(archivo?.name || "")) {
+            await interaction.editReply(t(locale, "render_droid.err_expected_droid"));
+            return true;
+        }
+        attachments.set(archivo.id, archivo);
+        args.push("droid");
+        const skin = interaction.options.getString("skin");
+        const resolucion = interaction.options.getString("resolution");
+        const fps = interaction.options.getInteger("fps");
+        if (skin) args.push("-skin", skin);
+        if (resolucion) args.push("-res", resolucion);
+        if (fps) args.push("-fps", String(fps));
+    } else if (subcommand === "skins") {
+        const setSkin = interaction.options.getString("set");
+        args = setSkin ? ["setskin", setSkin] : ["skins"];
+    } else if (subcommand === "config") {
+        args = ["config"];
+    }
+
     messages.message.attachments = attachments;
 
-    // Invocar al comando de chat original
     const result = await renderChatCommand.run(messages, args);
-
     if (result) {
-        // Si devolvió un string de error o un embed inicial directamente (ej: validaciones fallidas antes del WebSocket)
         await interaction.editReply(result);
     }
 
@@ -74,12 +131,16 @@ async function run(interaction, res) {
 }
 
 /**
- * Autocompletado para la opción `skin` de `/render` (catálogo `droid_skins`).
+ * Autocompletado para `/render droid skin` y `/render skins set` (catálogo `droid_skins`).
  * @param {import('discord.js').AutocompleteInteraction} interaction
  */
 async function autocomplete(interaction) {
+    const subcommand = interaction.options.getSubcommand(false);
     const focused = interaction.options.getFocused(true);
-    if (focused.name !== "skin") {
+
+    const isDroidSkin = subcommand === "droid" && focused.name === "skin";
+    const isSkinsSet = subcommand === "skins" && focused.name === "set";
+    if (!isDroidSkin && !isSkinsSet) {
         return interaction.respond([]);
     }
 
@@ -118,5 +179,5 @@ module.exports = {
     data,
     run,
     autocomplete,
-    description: "Renderiza un replay (.osr de osu!standard vía o!rdr o .odr/.edr de osu!droid)"
+    description: "Renderiza replays de osu!standard (Bancho vía o!rdr) o osu!droid (renderer de Sengo)"
 };

@@ -237,15 +237,10 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
   * *Flags:* `-m <mods>` para sobrescribir o forzar mods detectados (ej: `-m HDDT`, `-m NM`).
 * **`s.replay`**
   Analizador técnico de archivos `.osr` adjuntos.
-* **`s.render`**
-  Renderiza a vídeo una replay de osu! estándar (`.osr`, vía [o!rdr](https://ordr.issou.best/)) o de osu!droid (`.odr`/`.edr`, con el renderer propio de Sengo).
-  * *Flags:*
-    * `-skin [slug|nombre]`: Utiliza una skin específica del catálogo (en osu!droid admite slug exacto o búsqueda parcial).
-    * `-skins`: Lista las skins publicadas disponibles para renders de osu!droid.
-    * `-setskin [slug|nombre|default]` / `-default`: Guarda tu skin predeterminada de osu!droid (usada también en los botones de `.rs`/`.top`/`.c`).
-    * `-res [1280x720|1920x1080]`: Configura la resolución del vídeo.
-    * `-fps [30|60|120]`: Configura los FPS del vídeo en osu!droid (por defecto: 30 FPS).
-    * `-config`: Consulta o configura tu preset predeterminado de renderizado en o!rdr.
+* **`s.render`** / **`/render`**
+  Renderiza a vídeo replays de **osu!standard (Bancho)** vía [o!rdr](https://ordr.issou.best/) (`.osr`) o de **osu!droid** con el renderer propio de Sengo (`.odr`/`.edr`), separados por subcomando en slash y con autodetección en chat.
+  * *Bancho (o!rdr):* `/render osu`, `/render config` o `s.render [.osr] [-skin nombre] [-res 1280x720|1920x1080]` / `s.render config` (`-config`).
+  * *osu!droid (Sengo):* `/render droid`, `/render skins [set]` o `s.render [.odr/.edr] [-skin slug|nombre] [-res ...] [-fps 30|60|120]` / `s.render skins` (`-skins`) / `s.render setskin <slug|default>` (`-setskin`).
 * **`s.card [usuario]`**
   Genera una tarjeta de perfil visual en Canvas con estadísticas, pilares de habilidades (Aim, Speed, Acc, Reading) y títulos dinámicos.
   * *Flags:*

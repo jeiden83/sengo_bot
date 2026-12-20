@@ -395,8 +395,8 @@
     },
     "render": {
       "header": "Renders osu!standard (.osr) and osu!droid (.odr/.edr) replays",
-      "body": "Sends an osu!standard replay to [o!rdr](https://ordr.issou.best/) (`.osr`) or an osu!droid replay (`.odr`/`.edr`), which is rendered with Sengo's own renderer. Upload the file with the command or reply to a message containing one. You can customize the skin, resolution and FPS with arguments.",
-      "usage": "s.render [attaching .osr | .odr | .edr file]\ns.render -skin [slug|name] -res [1280x720|1920x1080] [-fps 30|60|120]\ns.render -skins (list osu!droid skins)\ns.render -setskin [slug|name|default] (save default droid skin)"
+      "body": "Renders **osu!standard (Bancho)** replays via [o!rdr](https://ordr.issou.best/) (`.osr`) or **osu!droid** replays via Sengo's own renderer (`.odr`/`.edr`). Attach the file or reply to a message containing one.\n\n• **Bancho (o!rdr)**: `/render osu`, `/render config` or `s.render [.osr file] [-skin name] [-res 1280x720|1920x1080]`\n• **osu!droid (Sengo)**: `/render droid`, `/render skins` or `s.render [.odr/.edr file] [-skin slug] [-res 1280x720|1920x1080] [-fps 30|60|120]`",
+      "usage": "Bancho (o!rdr): s.render [.osr] [-skin <name>] [-res 1280x720|1920x1080] | s.render config\nosu!droid (Sengo): s.render [.odr/.edr] [-skin <slug|name>] [-res ...] [-fps 30|60|120] | s.render skins | s.render setskin <slug|default>"
     },
     "blacklist": {
       "header": "Blacklist Management",
@@ -1813,6 +1813,7 @@
     "error_title": "❌ Render Failed",
     "error_desc": "An issue occurred while rendering your play:",
     "err_no_attachment": "Please attach an `.osr` replay file or reply to a message containing one.",
+    "err_expected_osr": "❌ Please attach an osu!standard `.osr` file. For osu!droid replays (`.odr`/`.edr`), use `/render droid`.",
     "err_only_std": "This replay is not an osu!standard replay. o!rdr and Sengo only support standard mode.",
     "err_too_many_requests": "You have exceeded the o!rdr rate limit (429 Too Many Requests). Please wait a few minutes or use a valid API key.",
     "err_cooldown": "You must wait until {time} before requesting another render.",
@@ -1922,7 +1923,8 @@
     "err_skin_ambiguous": "⚠️ Multiple skins match `{query}`. Please specify the exact slug:\n{list}",
     "err_setskin_usage": "❌ Specify the skin to save as default: `s.render -setskin <slug|name>` or `s.render -setskin default` to reset.",
     "default_skin_saved": "✅ Default osu!droid skin saved: **{name}** (`{slug}`). It will be used automatically in your renders and `.rs`/`.top`/`.c` buttons.",
-    "default_skin_cleared": "✅ Default osu!droid skin reset to **Default**."
+    "default_skin_cleared": "✅ Default osu!droid skin reset to **Default**.",
+    "err_expected_droid": "❌ Please attach an osu!droid `.odr` or `.edr` file (or reply to a message containing one)."
   },
   "blacklist": {
     "user_blacklisted": "❌ You are not allowed to use Sengo or execute this command because you are in the blacklist.",
