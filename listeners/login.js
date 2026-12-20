@@ -71,7 +71,8 @@ async function login(client, config) {
             });
 
             client.rest.on('restDebug', (info) => {
-                if (typeof info === 'string' && info.includes('429')) {
+                // Evitar falsos positivos de hashSweep/handlerSweep cuyo hash o ID contiene "429"
+                if (typeof info === 'string' && info.includes('Encountered unexpected 429 rate limit')) {
                     const retryMatch = info.match(/Retry After\s*:\s*(\d+)ms/i);
                     const urlMatch = info.match(/URL\s*:\s*([^\n\r]+)/i);
                     const retryMs = retryMatch ? Number(retryMatch[1]) : null;
@@ -85,8 +86,8 @@ async function login(client, config) {
                     try {
                         const { notifyExternalServiceIssue } = require('../services/errorNotifier.js');
                         notifyExternalServiceIssue(
-                            'Discord / Cloudflare 429 (IP Compartida Render)',
-                            `Discord o Cloudflare aplicaron un HTTP 429 sobre la IP compartida de Render en ${targetUrl}.${retrySec !== null ? ` Tiempo de espera exigido: ${retrySec}s (~${(retrySec / 60).toFixed(1)} min). El bot pausará los intentos hasta que expire.` : ''}`
+                            'Discord / Cloudflare 429 (IP Compartida Wispbyte)',
+                            `Discord o Cloudflare aplicaron un HTTP 429 sobre la IP compartida de Wispbyte en ${targetUrl}.${retrySec !== null ? ` Tiempo de espera exigido: ${retrySec}s (~${(retrySec / 60).toFixed(1)} min). El bot pausará los intentos hasta que expire.` : ''}`
                         );
                     } catch {}
                 }
