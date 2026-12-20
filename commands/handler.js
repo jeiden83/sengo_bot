@@ -805,22 +805,30 @@ async function loadSlashCommands(chat_commands, config) {
 				localizeSlashOptions(opt.options, commandName, subKey);
 				continue;
 			}
+			const subSpecificKey = subPrefix ? `slash_options.${commandName}.${subPrefix}_${opt.name}` : null;
 			const specificKey = `slash_options.${commandName}.${opt.name}`;
 			const commonKey = `slash_options._common.${opt.name}`;
-			let esDesc = t('es', specificKey);
-			let enDesc = t('en', specificKey);
-			if (esDesc === specificKey && enDesc === specificKey) {
+			let esDesc = subSpecificKey ? t('es', subSpecificKey) : specificKey;
+			let enDesc = subSpecificKey ? t('en', subSpecificKey) : specificKey;
+			let matchedKey = subSpecificKey;
+			if (!subSpecificKey || (esDesc === subSpecificKey && enDesc === subSpecificKey)) {
+				esDesc = t('es', specificKey);
+				enDesc = t('en', specificKey);
+				matchedKey = specificKey;
+			}
+			if (esDesc === matchedKey && enDesc === matchedKey) {
 				esDesc = t('es', commonKey);
 				enDesc = t('en', commonKey);
+				matchedKey = commonKey;
 				if (esDesc === commonKey && enDesc === commonKey) continue;
 			}
 			const locs = { ...(opt.description_localizations || {}) };
-			if (esDesc !== specificKey && esDesc !== commonKey) {
+			if (esDesc !== matchedKey) {
 				const trunc = esDesc.length > 100 ? esDesc.slice(0, 97) + '...' : esDesc;
 				locs['es-ES'] = trunc;
 				locs['es-419'] = trunc;
 			}
-			if (enDesc !== specificKey && enDesc !== commonKey) {
+			if (enDesc !== matchedKey) {
 				const trunc = enDesc.length > 100 ? enDesc.slice(0, 97) + '...' : enDesc;
 				locs['en-US'] = trunc;
 				locs['en-GB'] = trunc;

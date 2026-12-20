@@ -2740,6 +2740,15 @@
     },
     "language": {
       "scope": "Language scope (personal or server)"
+    },
+    "render": {
+      "osu_file": "Replay file (.osr)",
+      "osu_skin": "Skin name on o!rdr (uses your preset if omitted)",
+      "droid_file": "Replay file (.odr or .edr)",
+      "droid_skin": "Published osu!droid skin (uses your default skin if omitted)",
+      "resolution": "Video resolution (default: 720p)",
+      "fps": "Video FPS (default: 30 FPS)",
+      "skins_set": "Pick a skin to save as default (or 'default' to reset)"
     }
   },
   "slash_subcommands": {
@@ -2792,6 +2801,12 @@
       "colocar": "Link your own osu! skin (must be a valid download link)",
       "nombre": "Change or edit the name of your linked skin",
       "borrar": "Remove your linked skin from the database"
+    },
+    "render": {
+      "osu": "Render an osu!standard (Bancho) .osr replay via o!rdr",
+      "droid": "Render an osu!droid .odr/.edr replay with Sengo's renderer",
+      "skins": "List published osu!droid skins or save your default skin",
+      "config": "View your current o!rdr (Bancho) preset and configuration"
     },
     "track": {
       "canal": "Set or disable the plays announcement channel",
