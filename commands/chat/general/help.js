@@ -113,13 +113,29 @@ function getCommandHelpData(cmdName, commandsMap, mainCommandsSet, locale = 'es'
             name: t(locale, 'help.fields.description'),
             value: bodyText,
             inline: false
-        },
-        {
-            name: t(locale, 'help.fields.usage'),
-            value: `\`\`\`\n${usageText}\n\`\`\``,
-            inline: false
         }
     ];
+
+    if (mainName === 'render') {
+        fields.push(
+            {
+                name: t(locale, 'commands.render.bancho_title'),
+                value: t(locale, 'commands.render.bancho_body'),
+                inline: false
+            },
+            {
+                name: t(locale, 'commands.render.droid_title'),
+                value: t(locale, 'commands.render.droid_body'),
+                inline: false
+            }
+        );
+    }
+
+    fields.push({
+        name: t(locale, 'help.fields.usage'),
+        value: `\`\`\`\n${usageText}\n\`\`\``,
+        inline: false
+    });
 
     if (aliases.length > 0) {
         fields.push({

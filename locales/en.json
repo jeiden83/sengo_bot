@@ -394,9 +394,13 @@
       "usage": "s.recommend [-std|-taiko|-catch|-mania] [-pp range] [-mods mod] [-aim|-speed|-length] [-played] [-force]\nExamples:\n- s.recommend\n- s.recommend -taiko -pp 350\n- s.recommend -pp 250-300 -mods HDDT\n- s.recommend -aim -played\n- s.recommend -force"
     },
     "render": {
-      "header": "Renders osu!standard (.osr) and osu!droid (.odr/.edr) replays",
-      "body": "Renders **osu!standard (Bancho)** replays via [o!rdr](https://ordr.issou.best/) (`.osr`) or **osu!droid** replays via Sengo's own renderer (`.odr`/`.edr`). Attach the file or reply to a message containing one.\n\n• **Bancho (o!rdr)**: `/render osu`, `/render config` or `s.render [.osr file] [-skin name] [-res 1280x720|1920x1080]`\n• **osu!droid (Sengo)**: `/render droid`, `/render skins` or `s.render [.odr/.edr file] [-skin slug] [-res 1280x720|1920x1080] [-fps 30|60|120]`",
-      "usage": "Bancho (o!rdr): s.render [.osr] [-skin <name>] [-res 1280x720|1920x1080] | s.render config\nosu!droid (Sengo): s.render [.odr/.edr] [-skin <slug|name>] [-res ...] [-fps 30|60|120] | s.render skins | s.render setskin <slug|default>"
+      "header": "Renders osu!standard (Bancho) and osu!droid replays to video",
+      "body": "Sengo splits rendering into two independent engines depending on the attachment or subcommand: **o!rdr** for Bancho (`.osr`) and **Sengo's own renderer** for osu!droid (`.odr`/`.edr`). Attach the file or reply to a message containing one.",
+      "bancho_title": "🖥️ Bancho / osu!standard (o!rdr)",
+      "bancho_body": "• **Slash:** `/render osu` (`.osr` file, o!rdr skin, resolution) and `/render config` (view your preset).\n• **Chat:** `.render [.osr] [-skin name] [-res 1280x720|1920x1080]` and `.render config` (`-config`).\n• *Tip:* Replying to a Top Global play embed will automatically try to download the `.osr`.",
+      "droid_title": "📱 osu!droid (Sengo Renderer)",
+      "droid_body": "• **Slash:** `/render droid` (`.odr`/`.edr`, skin with autocomplete, resolution and FPS) and `/render skins [set]` (list or save default skin).\n• **Chat:** `.render [.odr/.edr] [-skin slug|name] [-res ...] [-fps 30|60|120]`, `.render skins` (`-skins`) and `.render setskin <slug|default>` (`-setskin`).\n• *Tip:* Your default skin is also automatically used by the render buttons on `.rs -droid`, `.top -droid` and `.c -droid`.",
+      "usage": "s.render osu [.osr] [-skin <name>] [-res 720p|1080p] : Bancho render via o!rdr\ns.render config : View your o!rdr preset\ns.render droid [.odr/.edr] [-skin <slug>] [-fps 30|60|120] : osu!droid render\ns.render skins : List published osu!droid skins\ns.render setskin <slug|name|default> : Save default droid skin"
     },
     "blacklist": {
       "header": "Blacklist Management",

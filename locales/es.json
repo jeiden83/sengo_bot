@@ -394,9 +394,13 @@
       "usage": "s.recommend [-std|-taiko|-catch|-mania] [-pp rango] [-mods mod] [-aim|-speed|-length] [-jugados] [-force]\nEjemplos:\n- s.recommend\n- s.recommend -taiko -pp 350\n- s.recommend -pp 250-300 -mods HDDT\n- s.recommend -aim -jugados\n- s.recommend -force"
     },
     "render": {
-      "header": "Renderiza replays de osu!standard (.osr) y osu!droid (.odr/.edr)",
-      "body": "Renderiza replays de **osu!standard (Bancho)** mediante [o!rdr](https://ordr.issou.best/) (`.osr`) o replays de **osu!droid** mediante el renderer propio de Sengo (`.odr`/`.edr`). Adjunta el archivo o responde a un mensaje que lo contenga.\n\n• **Bancho (o!rdr)**: `/render osu`, `/render config` o `s.render [archivo .osr] [-skin nombre] [-res 1280x720|1920x1080]`\n• **osu!droid (Sengo)**: `/render droid`, `/render skins` o `s.render [archivo .odr/.edr] [-skin slug] [-res 1280x720|1920x1080] [-fps 30|60|120]`",
-      "usage": "Bancho (o!rdr): s.render [.osr] [-skin <nombre>] [-res 1280x720|1920x1080] | s.render config\nosu!droid (Sengo): s.render [.odr/.edr] [-skin <slug|nombre>] [-res ...] [-fps 30|60|120] | s.render skins | s.render setskin <slug|default>"
+      "header": "Renderiza replays de osu!standard (Bancho) y osu!droid en vídeo",
+      "body": "Sengo separa el renderizado en dos motores independientes según el archivo adjunto o subcomando: **o!rdr** para Bancho (`.osr`) y el **renderer propio de Sengo** para osu!droid (`.odr`/`.edr`). Adjunta el archivo o responde a un mensaje que lo contenga.",
+      "bancho_title": "🖥️ Bancho / osu!standard (o!rdr)",
+      "bancho_body": "• **Slash:** `/render osu` (archivo `.osr`, skin de o!rdr, resolución) y `/render config` (ver tu preset).\n• **Chat:** `.render [.osr] [-skin nombre] [-res 1280x720|1920x1080]` y `.render config` (`-config`).\n• *Tip:* Si respondes a un embed de una jugada Top Global, Sengo intentará descargar el `.osr` automáticamente.",
+      "droid_title": "📱 osu!droid (Renderer de Sengo)",
+      "droid_body": "• **Slash:** `/render droid` (`.odr`/`.edr`, skin con autocomplete, resolución y FPS) y `/render skins [set]` (listar o guardar predeterminada).\n• **Chat:** `.render [.odr/.edr] [-skin slug|nombre] [-res ...] [-fps 30|60|120]`, `.render skins` (`-skins`) y `.render setskin <slug|default>` (`-setskin`).\n• *Tip:* Tu skin predeterminada también se usa automáticamente en los botones de render de `.rs -droid`, `.top -droid` y `.c -droid`.",
+      "usage": "s.render osu [.osr] [-skin <nombre>] [-res 720p|1080p] : Render Bancho vía o!rdr\ns.render config : Ver tu preset de o!rdr\ns.render droid [.odr/.edr] [-skin <slug>] [-fps 30|60|120] : Render osu!droid\ns.render skins : Listar skins publicadas de osu!droid\ns.render setskin <slug|nombre|default> : Guardar skin predeterminada de droid"
     },
     "blacklist": {
       "header": "Gestión de Lista Negra (Blacklist)",

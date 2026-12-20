@@ -61,9 +61,10 @@ TURSO_DATABASE_URL=libsql://tu_base_de_datos.turso.io
 TURSO_AUTH_TOKEN=tu_token_de_turso_aqui
 
 # ==========================================
-# Renderizado de Replays (o!rdr)
+# Renderizado de Replays (Bancho o!rdr y osu!droid)
 # ==========================================
-# Opcional: Si no se provee o es 'true'/'false', se usará el modo simulado de desarrollo
+# Bancho (.osr): Si no se provee ORDR_API_KEY o ORDR_DEV_MODE=true, se usará el modo simulado de desarrollo
+# osu!droid (.odr/.edr): Usa la cola en Supabase (droid_render_jobs y droid_skins)
 ORDR_API_KEY=tu_api_key_de_ordr_aqui
 ORDR_DEV_MODE=false
 
@@ -238,9 +239,16 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
 * **`s.replay`**
   Analizador técnico de archivos `.osr` adjuntos.
 * **`s.render`** / **`/render`**
-  Renderiza a vídeo replays de **osu!standard (Bancho)** vía [o!rdr](https://ordr.issou.best/) (`.osr`) o de **osu!droid** con el renderer propio de Sengo (`.odr`/`.edr`), separados por subcomando en slash y con autodetección en chat.
-  * *Bancho (o!rdr):* `/render osu`, `/render config` o `s.render [.osr] [-skin nombre] [-res 1280x720|1920x1080]` / `s.render config` (`-config`).
-  * *osu!droid (Sengo):* `/render droid`, `/render skins [set]` o `s.render [.odr/.edr] [-skin slug|nombre] [-res ...] [-fps 30|60|120]` / `s.render skins` (`-skins`) / `s.render setskin <slug|default>` (`-setskin`).
+  Renderiza replays a vídeo mediante dos motores independientes (separados por subcomandos en Slash y con autodetección por extensión en Chat):
+  * **🖥️ Bancho / osu!standard ([o!rdr](https://ordr.issou.best/)) — archivos `.osr`:**
+    * *Slash:* `/render osu [file] [skin] [resolution]` y `/render config`.
+    * *Chat:* `s.render [.osr]` (o respondiendo a un embed Top Global), `s.render osu ...`, `s.render config` (`-config`).
+    * *Flags:* `-skin <nombre>` (skin de o!rdr; si se omite usa tu preset), `-res <1280x720|1920x1080>`.
+  * **📱 osu!droid (Renderer propio de Sengo) — archivos `.odr` / `.edr`:**
+    * *Slash:* `/render droid [file] [skin] [resolution] [fps]` (con autocomplete de skins publicadas) y `/render skins [set]`.
+    * *Chat:* `s.render [.odr/.edr]`, `s.render droid ...`, `s.render skins` (`-skins`) y `s.render setskin <slug|nombre|default>` (`-setskin` / `-default`).
+    * *Flags:* `-skin <slug|nombre>` (búsqueda exacta o parcial en `droid_skins`), `-res <1280x720|1920x1080>`, `-fps <30|60|120>` (por defecto: 30 FPS), `-nocache`.
+    * *Skin predeterminada:* al guardarla con `/render skins set` o `s.render setskin`, se aplica automáticamente a los botones de render en `.rs -droid`, `.top -droid` y `.c -droid`.
 * **`s.card [usuario]`**
   Genera una tarjeta de perfil visual en Canvas con estadísticas, pilares de habilidades (Aim, Speed, Acc, Reading) y títulos dinámicos.
   * *Flags:*
@@ -300,6 +308,7 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
   * Perfil, jugadas y tablas: `s.osu -droid`, `s.rs -droid`, `s.top -droid`, `s.lb -droid` (con filtros `-m`, `-mx` y `-friends` de servidor), `s.c -droid`, `s.gap -droid`, `s.nacional -droid`, `s.entre -droid`, `s.card -droid`, `s.skills -droid` (incluyendo `-server` y `-nacional`), `s.antiskills -droid`, `s.recommend -droid` y `s.matchcost -droid`.
   * Mapas y simulación: `s.m -droid`, `s.sim -droid` (soporta `+CS(1.25x)` / `+HDCS(1.6x)`), y `s.puedo -droid`.
   * Todos los equivalentes Slash (`/osu`, `/rs`, `/recent`, `/top`, `/lb`, `/c`, `/gap`, `/nacional`, `/entre`, `/card`, `/skills`, `/antiskills`, `/recommend`, `/recomendar`, `/matchcost`, `/m`, `/sim`, `/puedo`) con `server: osu!droid`, soporte User-Installable y paridad en lenguaje natural (`@Sengo`).
+  * Renderizado de replays y skins: `/render droid`, `/render skins [set]` (con autocomplete), `s.render [.odr/.edr]`, `s.render skins`, `s.render setskin <slug|default>` y botones de render directos en `.rs -droid`, `.top -droid` y `.c -droid`.
   * Vinculación: `s.link -droid <nombre_o_uid>` / `s.link -droid unlink` (o `/link server:osu!droid user:<nombre_o_uid|unlink>`).
 
 ---
