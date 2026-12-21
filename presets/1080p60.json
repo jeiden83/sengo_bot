@@ -1,0 +1,43 @@
+﻿{
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60,
+    "crf": 20,
+    "preset": "slow",
+    "audio_bitrate": "128k",
+    "threads": "auto",
+    "encoder": "auto"
+  },
+  "gameplay": {
+    "bg_brightness": 0.25,
+    "cursor_size": 0.5,
+    "show_cursor_trail": true,
+    "hit_lighting": true,
+    "hit_effects": true,
+    "circle_radius_scale": 1.0,
+    "fade_ms": 300
+  },
+  "hud": {
+    "results": true,
+    "results_duration": 10,
+    "enabled": true,
+    "scale": 1.0,
+    "score": true,
+    "accuracy": true,
+    "combo": true,
+    "progress": true,
+    "ur": true,
+    "avg_offset": true,
+    "hit_error": true,
+    "pp": true,
+    "health": true
+  },
+  "audio": {
+    "offset": 0,
+    "volume": 1.0,
+    "bitrate": "192k",
+    "hitsounds": true,
+    "hitsound_volume": 1.0
+  }
+}

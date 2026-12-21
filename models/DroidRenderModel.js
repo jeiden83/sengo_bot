@@ -66,6 +66,58 @@ async function createJob({ discordId, channelId, guildId, replayBuffer, replayNa
 }
 
 /**
+ * Crea un job en `droid_render_jobs` reutilizando un replay ya subido en Storage (ej. Sengo Studio).
+ * @param {object} params
+ */
+async function createJobFromReplayPath({
+    discordId = null,
+    channelId = null,
+    guildId = null,
+    replayPath,
+    replayName,
+    options = {},
+    locale = 'es',
+    source = 'studio',
+    studioReplayId = null,
+    studioOwnerId = null,
+    version = null,
+    presetName = null
+}) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Base de datos no disponible');
+    if (!replayPath) throw new Error('replayPath requerido');
+
+    const id = crypto.randomUUID();
+    const { data, error } = await supabase
+        .from(TABLE)
+        .insert({
+            id,
+            status: 'queued',
+            stage: 'queued',
+            progress: 0,
+            discord_id: discordId || null,
+            channel_id: channelId || null,
+            guild_id: guildId || null,
+            locale: locale || 'es',
+            replay_name: replayName || 'replay.odr',
+            replay_path: replayPath,
+            options,
+            source: source || 'studio',
+            studio_replay_id: studioReplayId || null,
+            studio_owner_id: studioOwnerId || null,
+            version: version || null,
+            preset_name: presetName || null
+        })
+        .select()
+        .single();
+
+    if (error) {
+        throw new Error(`No se pudo crear el trabajo de render: ${error.message}`);
+    }
+    return data;
+}
+
+/**
  * Lee el estado actual de un job.
  * @param {string} id
  */
@@ -159,6 +211,7 @@ module.exports = {
     BUCKET,
     VIDEO_PREFIX,
     createJob,
+    createJobFromReplayPath,
     getJob,
     getQueueAhead,
     getVideoUrl,

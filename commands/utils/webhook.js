@@ -14,6 +14,7 @@ const OsuScoreModel = require('../../models/OsuScoreModel.js');
 const { osuApiQueue } = require('../../utils/OsuApiQueue.js');
 const { getWebhookChannels } = require('../../db/database.js');
 const { handleWatchRequest } = require('../../services/watchService.js');
+const { handleStudioRequest, handleStudioOAuthCallback } = require('../../services/studioWebService.js');
 
 // Caché en memoria para plantillas estáticas de Sengo Card / Mapper Studio
 const TEMPLATE_CACHE = new Map();
@@ -326,6 +327,20 @@ function startServer(client, dbRes, port, config) {
         const parsedUrl = url.parse(req.url, true);
         const pathname = parsedUrl.pathname;
 
+        // Rutas de Sengo Studio online (/studio y /studio/api/*)
+        try {
+            if (await handleStudioRequest(req, res, pathname)) return;
+        } catch (err) {
+            console.error('[Studio] Error al procesar petición:', err.message);
+            if (!res.headersSent) {
+                res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('Error interno en Sengo Studio');
+            } else {
+                res.destroy();
+            }
+            return;
+        }
+
         // Rutas públicas de Watch para renders de osu!droid (/watch/:id, /embed/:id, /api/watch/:id)
         try {
             if (await handleWatchRequest(req, res, pathname)) return;
@@ -469,6 +484,12 @@ function startServer(client, dbRes, port, config) {
         if (req.method === 'GET' && pathname === '/oauth/callback') {
             const code = parsedUrl.query.code;
             const rawState = parsedUrl.query.state;
+            // Diferenciar flujo OAuth web de Sengo Studio (prefijo studio_) del flujo Discord.
+            if (typeof rawState === 'string' && rawState.startsWith('studio_')) {
+                const redirectUri = getRedirectUri(req);
+                await handleStudioOAuthCallback(req, res, code, rawState, redirectUri);
+                return;
+            }
             const discordId = verifyAuthState(rawState);
 
             if (!code || !discordId) {

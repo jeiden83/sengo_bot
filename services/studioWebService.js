@@ -1,0 +1,882 @@
+// services/studioWebService.js
+// Backend HTTP de Sengo Studio online montado en /studio y /studio/api/* dentro de webhook.js.
+// No renderiza vídeo: sirve estáticos, gestiona sesiones/OAuth osu!, encola renders/tareas en Supabase
+// y hace fan-out SSE con un único poller hacia los clientes conectados.
+
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const url = require('url');
+const StudioModel = require('../models/StudioModel.js');
+const DroidRenderModel = require('../models/DroidRenderModel.js');
+const OsuUserModel = require('../models/OsuUserModel.js');
+const osuAuth = require('../utils/osuAuth.js');
+const watchService = require('./watchService.js');
+const opt = require('../vendor/studio/options.js');
+const { getSupabaseClient } = require('../db/database.js');
+const { TABLE: JOBS_TABLE } = require('../models/DroidRenderModel.js');
+
+const WEB_ROOT = path.resolve(process.cwd(), 'studio-web');
+const COOKIE_NAME = 'sengo_studio_sid';
+const MAX_REPLAY_UPLOAD_BYTES = Math.min(25, Math.max(5, Number(process.env.STUDIO_MAX_REPLAY_MB || 15))) * 1024 * 1024;
+const MAX_ACTIVE_GLOBAL = 12;
+const MAX_ACTIVE_PER_OWNER = 3;
+const RATE_WINDOW_MS = 5 * 60 * 1000;
+const SSE_POLL_MS = 2500;
+const CLEANUP_INTERVAL_MS = 6 * 3600 * 1000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const MIME_TYPES = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.ico': 'image/x-icon',
+    '.woff2': 'font/woff2'
+};
+
+const BASE_HEADERS = {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer'
+};
+
+const CSP_STUDIO =
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://a.ppy.sh https://osu.ppy.sh; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+
+const rateBuckets = new Map();
+const sseClients = new Set(); // { res, ownerId, isAdmin, ip }
+let sseTimer = null;
+let sseInFlight = false;
+let lastRendersSnapshot = new Map(); // id -> updated_at|status|progress
+let cleanupTimerStarted = false;
+
+function startCleanupLoop() {
+    if (cleanupTimerStarted) return;
+    cleanupTimerStarted = true;
+    const timer = setInterval(() => {
+        StudioModel.cleanupExpiredReplays()
+            .then((n) => {
+                if (n) console.log(`[Studio] TTL replays: ${n} replay(s) expirados limpiados`);
+            })
+            .catch((err) => console.warn('[Studio] Error en limpieza TTL de replays:', err.message));
+    }, CLEANUP_INTERVAL_MS);
+    if (typeof timer.unref === 'function') timer.unref();
+}
+
+function getClientIp(req) {
+    const fwd = req.headers['x-forwarded-for'];
+    if (fwd && typeof fwd === 'string') return fwd.split(',')[0].trim();
+    return req.socket?.remoteAddress || 'unknown';
+}
+
+function isSecureReq(req) {
+    const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    return proto === 'https' || !!req.socket?.encrypted;
+}
+
+function checkRate(key, limit, windowMs = RATE_WINDOW_MS) {
+    const now = Date.now();
+    if (rateBuckets.size > 3000) {
+        for (const [k, v] of rateBuckets) {
+            if (v.resetAt <= now) rateBuckets.delete(k);
+        }
+    }
+    let b = rateBuckets.get(key);
+    if (!b || b.resetAt <= now) {
+        b = { count: 0, resetAt: now + windowMs };
+        rateBuckets.set(key, b);
+    }
+    b.count++;
+    return b.count > limit ? Math.max(1, Math.ceil((b.resetAt - now) / 1000)) : 0;
+}
+
+function parseCookies(req) {
+    const raw = String(req.headers.cookie || '');
+    const out = {};
+    for (const part of raw.split(';')) {
+        const eq = part.indexOf('=');
+        if (eq <= 0) continue;
+        const k = part.slice(0, eq).trim();
+        const v = part.slice(eq + 1).trim();
+        try {
+            out[k] = decodeURIComponent(v);
+        } catch {
+            out[k] = v;
+        }
+    }
+    return out;
+}
+
+function buildSessionCookie(token, req, maxAgeSec = 30 * 86400) {
+    const parts = [
+        `${COOKIE_NAME}=${encodeURIComponent(token)}`,
+        'Path=/',
+        'HttpOnly',
+        'SameSite=Lax',
+        `Max-Age=${maxAgeSec}`
+    ];
+    if (isSecureReq(req)) parts.push('Secure');
+    return parts.join('; ');
+}
+
+function sendJson(res, status, data, headers = {}) {
+    res.writeHead(status, {
+        ...BASE_HEADERS,
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        ...headers
+    });
+    res.end(JSON.stringify(data));
+}
+
+function sendText(res, status, text, headers = {}) {
+    res.writeHead(status, {
+        ...BASE_HEADERS,
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        ...headers
+    });
+    res.end(text);
+}
+
+function readBodyBuffer(req, maxBytes) {
+    return new Promise((resolve, reject) => {
+        const chunks = [];
+        let size = 0;
+        req.on('data', (chunk) => {
+            size += chunk.length;
+            if (size > maxBytes) {
+                reject(Object.assign(new Error('archivo demasiado grande'), { status: 413 }));
+                req.destroy();
+                return;
+            }
+            chunks.push(chunk);
+        });
+        req.on('end', () => resolve(Buffer.concat(chunks)));
+        req.on('error', reject);
+    });
+}
+
+async function readJsonBody(req, maxBytes = 512 * 1024) {
+    const buf = await readBodyBuffer(req, maxBytes);
+    if (!buf.length) return {};
+    try {
+        return JSON.parse(buf.toString('utf8'));
+    } catch {
+        throw Object.assign(new Error('JSON inválido'), { status: 400 });
+    }
+}
+
+/** Valida X-Studio / Origin en mutaciones para mitigar CSRF. */
+function checkCsrf(req) {
+    const method = req.method || 'GET';
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+    if (req.headers['x-studio'] === '1') return true;
+    const origin = req.headers.origin;
+    const host = req.headers.host;
+    if (origin && host) {
+        try {
+            return new URL(origin).host === host;
+        } catch {
+            return false;
+        }
+    }
+    const secFetch = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+    return secFetch === 'same-origin';
+}
+
+/** Resuelve o crea la sesión (anónima o usuario osu!) y adjunta Set-Cookie si es nueva. */
+async function resolveSession(req, res, createIfMissing = true) {
+    const cookies = parseCookies(req);
+    const token = cookies[COOKIE_NAME];
+    if (token) {
+        const session = await StudioModel.getSessionByToken(token);
+        if (session) {
+            let profile = null;
+            if (session.kind === 'user' && session.owner_id.startsWith('user:')) {
+                profile = await StudioModel.getProfileById(session.owner_id.slice(5));
+            }
+            return {
+                session,
+                ownerId: session.owner_id,
+                profile,
+                isAdmin: StudioModel.isAdminProfile(profile),
+                setCookie: null
+            };
+        }
+    }
+    if (!createIfMissing) return null;
+    const anonOwner = `anon:${crypto.randomUUID()}`;
+    const { token: newToken, session } = await StudioModel.createSession({ ownerId: anonOwner, kind: 'anon' });
+    const setCookie = buildSessionCookie(newToken, req);
+    if (res && !res.headersSent) {
+        res.setHeader('Set-Cookie', setCookie);
+    }
+    return {
+        session,
+        ownerId: anonOwner,
+        profile: null,
+        isAdmin: false,
+        setCookie
+    };
+}
+
+// ---------------------------------------------------------------------------
+// SSE: Poller único Supabase -> fan-out por owner
+// ---------------------------------------------------------------------------
+
+function broadcastRenderEvent(row) {
+    if (!sseClients.size || !row) return;
+    const mapped = StudioModel.mapJobToStudioRender(row);
+    const payload = `event: render\ndata: ${JSON.stringify(mapped)}\n\n`;
+    for (const c of sseClients) {
+        if (!c.isAdmin && row.studio_owner_id !== c.ownerId) continue;
+        try {
+            c.res.write(payload);
+        } catch {
+            sseClients.delete(c);
+        }
+    }
+}
+
+async function pollActiveRendersForSse() {
+    if (sseInFlight || sseClients.size === 0) return;
+    sseInFlight = true;
+    try {
+        const supabase = getSupabaseClient();
+        if (!supabase) return;
+        const owners = [...new Set([...sseClients].map((c) => c.ownerId).filter(Boolean))];
+        if (!owners.length) return;
+        const { data } = await supabase
+            .from(JOBS_TABLE)
+            .select('*')
+            .in('studio_owner_id', owners)
+            .order('updated_at', { ascending: false })
+            .limit(40);
+        for (const row of data || []) {
+            const sig = `${row.updated_at}|${row.status}|${row.stage}|${row.progress}`;
+            if (lastRendersSnapshot.get(row.id) !== sig) {
+                lastRendersSnapshot.set(row.id, sig);
+                broadcastRenderEvent(row);
+            }
+        }
+        if (lastRendersSnapshot.size > 400) {
+            const keys = [...lastRendersSnapshot.keys()].slice(0, 200);
+            for (const k of keys) lastRendersSnapshot.delete(k);
+        }
+    } catch {
+        /* silencioso */
+    } finally {
+        sseInFlight = false;
+    }
+}
+
+function ensureSseLoop() {
+    if (sseTimer || sseClients.size === 0) return;
+    sseTimer = setInterval(() => {
+        if (sseClients.size === 0) {
+            clearInterval(sseTimer);
+            sseTimer = null;
+            return;
+        }
+        pollActiveRendersForSse();
+    }, SSE_POLL_MS);
+    if (typeof sseTimer.unref === 'function') sseTimer.unref();
+}
+
+// ---------------------------------------------------------------------------
+// Estimación pura desde metadatos del replay
+// ---------------------------------------------------------------------------
+
+function estimateRender(replayRow, rawOptions) {
+    const o = opt.normalize(rawOptions || {}, { strict: false });
+    const meta = replayRow?.meta && typeof replayRow.meta === 'object' ? replayRow.meta : {};
+    const mapMeta = meta.map || null;
+    const rate = Number(o.rate) || 1;
+    let durationMs = 120000;
+    if (mapMeta && mapMeta.end_ms > mapMeta.start_ms) {
+        durationMs = Math.max(5000, (mapMeta.end_ms - mapMeta.start_ms) / Math.max(0.25, rate));
+    } else if (meta.cursor_end_ms > 0) {
+        durationMs = Math.max(5000, meta.cursor_end_ms / Math.max(0.25, rate));
+    }
+    const fps = Number(o.fps) || 60;
+    const frames = Math.round((durationMs / 1000) * fps);
+    const px = (Number(o.width) || 1280) * (Number(o.height) || 720);
+    // Heurística conservadora basada en 1280x720@60 (~180 frames/s típicos en laptop worker).
+    const pxFactor = Math.max(0.5, px / (1280 * 720));
+    const estRenderSec = Math.max(8, Math.round((frames / 160) * pxFactor * 1.15));
+    return {
+        duration_ms: Math.round(durationMs),
+        frames,
+        fps,
+        width: o.width,
+        height: o.height,
+        estimated_seconds: estRenderSec,
+        confidence: mapMeta ? 'medium' : 'low'
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Subida multipart simple para .odr/.edr (sin dependencias externas)
+// ---------------------------------------------------------------------------
+
+function parseReplayUpload(req, bodyBuf) {
+    const ct = String(req.headers['content-type'] || '');
+    const mBound = ct.match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
+    if (!mBound) {
+        // Subida binaria directa con ?name=... o cabecera X-Filename
+        const parsed = url.parse(req.url || '', true);
+        const name = String(req.headers['x-filename'] || parsed.query.name || 'replay.odr');
+        return { name, buffer: bodyBuf };
+    }
+    const boundary = Buffer.from(`--${mBound[1] || mBound[2]}`);
+    let pos = bodyBuf.indexOf(boundary);
+    while (pos !== -1) {
+        const next = bodyBuf.indexOf(boundary, pos + boundary.length);
+        if (next === -1) break;
+        const part = bodyBuf.slice(pos + boundary.length, next);
+        const hdrEnd = part.indexOf(Buffer.from('\r\n\r\n'));
+        if (hdrEnd !== -1) {
+            const headers = part.slice(0, hdrEnd).toString('utf8');
+            if (/filename=/i.test(headers)) {
+                const nameMatch = headers.match(/filename="([^"]+)"/i);
+                const filename = nameMatch ? nameMatch[1] : 'replay.odr';
+                // Quitar el \r\n final antes del siguiente boundary
+                let data = part.slice(hdrEnd + 4);
+                if (data.length >= 2 && data[data.length - 2] === 13 && data[data.length - 1] === 10) {
+                    data = data.slice(0, -2);
+                }
+                return { name: filename, buffer: data };
+            }
+        }
+        pos = next;
+    }
+    throw Object.assign(new Error('no se encontró archivo en el multipart'), { status: 400 });
+}
+
+// ---------------------------------------------------------------------------
+// Callback OAuth osu! para Studio (invocado desde webhook.js /oauth/callback)
+// ---------------------------------------------------------------------------
+
+async function handleStudioOAuthCallback(req, res, code, state, redirectUri) {
+    const verified = osuAuth.verifyStudioAuthState(state);
+    if (!code || !verified) {
+        res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end('<h1>Error 403: Estado de OAuth inválido o expirado</h1><p><a href="/studio">Volver a Sengo Studio</a></p>');
+        return;
+    }
+    try {
+        const tokenData = await osuAuth.exchangeCode(code, redirectUri);
+        const osuUser = await osuAuth.fetchOsuMe(tokenData.access_token);
+        const discordId = await OsuUserModel.findDiscordIdByOsuId(osuUser.id);
+        const profile = await StudioModel.upsertProfile({
+            osuId: osuUser.id,
+            osuUsername: osuUser.username,
+            osuAvatar: osuUser.avatar_url || null,
+            discordId
+        });
+
+        // Migrar datos de la sesión anónima actual si existe.
+        const current = await resolveSession(req, null, false);
+        if (current && current.session.kind === 'anon') {
+            await StudioModel.migrateAnonOwner(current.ownerId, profile.id);
+            await StudioModel.revokeSession(current.session.id);
+        }
+
+        const { token: userToken } = await StudioModel.createSession({
+            ownerId: `user:${profile.id}`,
+            kind: 'user'
+        });
+        res.writeHead(302, {
+            ...BASE_HEADERS,
+            'Set-Cookie': buildSessionCookie(userToken, req),
+            Location: '/studio/#/render'
+        });
+        res.end();
+    } catch (err) {
+        console.error('[Studio] Error en OAuth callback:', err.message);
+        res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end('<h1>Error iniciando sesión en Sengo Studio</h1><p><a href="/studio">Volver</a></p>');
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Estáticos /studio/*
+// ---------------------------------------------------------------------------
+
+function serveStatic(req, res, pathname) {
+    let rel = pathname === '/studio' || pathname === '/studio/' ? 'index.html' : pathname.slice('/studio/'.length);
+    if (rel === 'views/docs.js' || rel.includes('..')) {
+        sendText(res, 404, 'no encontrado');
+        return true;
+    }
+    const target = path.resolve(WEB_ROOT, rel);
+    if (!target.startsWith(WEB_ROOT + path.sep) && target !== WEB_ROOT) {
+        sendText(res, 403, 'prohibido');
+        return true;
+    }
+    if (!fs.existsSync(target) || !fs.statSync(target).isFile()) {
+        sendText(res, 404, 'no encontrado');
+        return true;
+    }
+    const ext = path.extname(target).toLowerCase();
+    const buf = fs.readFileSync(target);
+    const headers = {
+        ...BASE_HEADERS,
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Content-Length': buf.length,
+        'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300'
+    };
+    if (ext === '.html') {
+        headers['Content-Security-Policy'] = CSP_STUDIO;
+        headers['X-Frame-Options'] = 'DENY';
+    }
+    res.writeHead(200, headers);
+    res.end(req.method === 'HEAD' ? undefined : buf);
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Router principal /studio y /studio/api/*
+// ---------------------------------------------------------------------------
+
+async function handleStudioRequest(req, res, pathname) {
+    if (!pathname || (pathname !== '/studio' && !pathname.startsWith('/studio/'))) return false;
+    startCleanupLoop();
+
+    // Estáticos
+    if (!pathname.startsWith('/studio/api/')) {
+        if (pathname === '/studio') {
+            res.writeHead(302, { Location: '/studio/' });
+            res.end();
+            return true;
+        }
+        return serveStatic(req, res, pathname);
+    }
+
+    const method = req.method || 'GET';
+    const ip = getClientIp(req);
+    const apiPath = pathname.slice('/studio/api'.length); // ej. /me, /replays/uuid
+    const parsedUrl = url.parse(req.url || '', true);
+
+    if (!checkCsrf(req)) {
+        sendJson(res, 403, { error: 'solicitud rechazada (CSRF)' });
+        return true;
+    }
+
+    const retry = checkRate(`studio:${ip}`, 600);
+    if (retry) {
+        sendJson(res, 429, { error: 'demasiadas peticiones', retry_after: retry });
+        return true;
+    }
+
+    try {
+        // 1. Auth osu! web
+        if (method === 'GET' && apiPath === '/auth/osu') {
+            const ctx = await resolveSession(req, res, true);
+            const state = osuAuth.generateStudioAuthState(ctx.session.id);
+            const redirectUri = osuAuth.getRedirectUri(req);
+            res.writeHead(302, { Location: osuAuth.getStudioAuthUrl(state, redirectUri) });
+            res.end();
+            return true;
+        }
+
+        if (method === 'POST' && apiPath === '/auth/logout') {
+            const current = await resolveSession(req, null, false);
+            if (current) await StudioModel.revokeSession(current.session.id);
+            const anonOwner = `anon:${crypto.randomUUID()}`;
+            const { token } = await StudioModel.createSession({ ownerId: anonOwner, kind: 'anon' });
+            sendJson(res, 200, { ok: true }, { 'Set-Cookie': buildSessionCookie(token, req) });
+            return true;
+        }
+
+        // Resolver sesión para el resto de la API
+        const ctx = await resolveSession(req, res, true);
+        const { ownerId, profile, isAdmin } = ctx;
+
+        // 2. Schema / Me / Health / Settings
+        if (method === 'GET' && apiPath === '/schema') {
+            const [allPresets, ws] = await Promise.all([
+                StudioModel.listPresets(ownerId),
+                StudioModel.getWorkersStatus()
+            ]);
+            const presets = {
+                builtin: allPresets.filter((p) => p.builtin),
+                user: allPresets.filter((p) => !p.builtin)
+            };
+            sendJson(res, 200, {
+                defaults: opt.DEFAULT_OPTIONS,
+                schema: opt.SCHEMA,
+                resolution_presets: opt.RESOLUTION_PRESETS,
+                presets,
+                skins: [],
+                engine: {
+                    mode: 'remote',
+                    exe: { exists: ws.online, version: ws.latest?.version || null },
+                    hardware: ws.latest?.hardware || null,
+                    worker: { running: ws.online, count: ws.workers.length, active_jobs: ws.activeJobs }
+                },
+                cooldown: { seconds: 0, remaining_s: 0, exempt: isAdmin },
+                retention_days: StudioModel.REPLAY_TTL_DAYS,
+                mode: 'online',
+                docs_enabled: false,
+                map_upload_enabled: false,
+                delete_render_enabled: false,
+                replay_ttl_days: StudioModel.REPLAY_TTL_DAYS
+            });
+            return true;
+        }
+
+        if (method === 'GET' && apiPath === '/me') {
+            sendJson(res, 200, {
+                owner_id: ownerId,
+                user: profile
+                    ? {
+                          id: profile.id,
+                          osu_id: profile.osu_id,
+                          username: profile.osu_username,
+                          avatar_url: profile.osu_avatar,
+                          discord_linked: !!profile.discord_id,
+                          is_admin: isAdmin
+                      }
+                    : null,
+                authenticated: !!profile,
+                anonymous: !profile,
+                is_admin: isAdmin,
+                cooldown_s: 0
+            });
+            return true;
+        }
+
+        if (method === 'GET' && apiPath === '/health') {
+            const ws = await StudioModel.getWorkersStatus();
+            const activeGlobal = await StudioModel.countActiveRendersGlobal();
+            sendJson(res, 200, {
+                ok: true,
+                mode: 'online',
+                engine: {
+                    mode: 'remote',
+                    exe: {
+                        exists: ws.online,
+                        version: ws.latest?.version || null
+                    },
+                    ffmpeg: true,
+                    ffprobe: true
+                },
+                hardware: ws.latest?.hardware || null,
+                worker: {
+                    running: ws.online,
+                    count: ws.workers.length,
+                    active_jobs: ws.activeJobs,
+                    queue_global: activeGlobal,
+                    last_seen: ws.latest?.last_seen || null
+                }
+            });
+            return true;
+        }
+
+        if (method === 'PUT' && apiPath === '/settings') {
+            sendJson(res, 200, { ok: true, mode: 'online' });
+            return true;
+        }
+
+        // 3. SSE Events (poller único)
+        if (method === 'GET' && apiPath === '/events') {
+            const ipCount = [...sseClients].filter((c) => c.ip === ip).length;
+            if (ipCount >= 5) {
+                sendText(res, 429, 'demasiadas conexiones SSE');
+                return true;
+            }
+            res.writeHead(200, {
+                ...BASE_HEADERS,
+                'Content-Type': 'text/event-stream',
+                'Cache-Control': 'no-cache, no-transform',
+                Connection: 'keep-alive',
+                'X-Accel-Buffering': 'no'
+            });
+            res.write(': connected\n\n');
+            const client = { res, ownerId, isAdmin, ip };
+            sseClients.add(client);
+            ensureSseLoop();
+            const ping = setInterval(() => {
+                try {
+                    res.write(': ping\n\n');
+                } catch {
+                    clearInterval(ping);
+                    sseClients.delete(client);
+                }
+            }, 25000);
+            req.on('close', () => {
+                clearInterval(ping);
+                sseClients.delete(client);
+            });
+            return true;
+        }
+
+        // 4. Replays
+        if (apiPath === '/replays' && method === 'GET') {
+            const replays = await StudioModel.listReplays(ownerId);
+            sendJson(res, 200, { replays });
+            return true;
+        }
+
+        if (apiPath === '/replays' && method === 'POST') {
+            const rLimit = checkRate(`studio-up:${ip}`, 30);
+            if (rLimit) {
+                sendJson(res, 429, { error: 'demasiadas subidas, espera un poco', retry_after: rLimit });
+                return true;
+            }
+            const bodyBuf = await readBodyBuffer(req, MAX_REPLAY_UPLOAD_BYTES);
+            const { name, buffer } = parseReplayUpload(req, bodyBuf);
+            if (!buffer || buffer.length < 32) {
+                sendJson(res, 400, { error: 'archivo de replay vacío o inválido' });
+                return true;
+            }
+            const { replay, deduped } = await StudioModel.createReplay({ ownerId, name, buffer });
+            sendJson(res, deduped ? 200 : 201, { replay, deduped });
+            return true;
+        }
+
+        const mReplay = /^\/replays\/([0-9a-fA-F-]{36})$/.exec(apiPath);
+        if (mReplay && method === 'DELETE') {
+            const ok = await StudioModel.deleteReplay(ownerId, mReplay[1]);
+            sendJson(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'replay no encontrado' });
+            return true;
+        }
+
+        // 5. Presets
+        if (apiPath === '/presets' && method === 'GET') {
+            const allPresets = await StudioModel.listPresets(ownerId);
+            sendJson(res, 200, {
+                builtin: allPresets.filter((p) => p.builtin),
+                user: allPresets.filter((p) => !p.builtin),
+                presets: allPresets
+            });
+            return true;
+        }
+
+        if (apiPath === '/presets' && method === 'POST') {
+            const body = await readJsonBody(req);
+            const preset = await StudioModel.createPreset(ownerId, body);
+            sendJson(res, 201, { preset });
+            return true;
+        }
+
+        const mPreset = /^\/presets\/([0-9a-fA-F-]{36})$/.exec(apiPath);
+        if (mPreset && method === 'PUT') {
+            const body = await readJsonBody(req);
+            const preset = await StudioModel.updatePreset(ownerId, mPreset[1], body);
+            sendJson(res, preset ? 200 : 404, preset ? { preset } : { error: 'preset no encontrado' });
+            return true;
+        }
+        if (mPreset && method === 'DELETE') {
+            const ok = await StudioModel.deletePreset(ownerId, mPreset[1]);
+            sendJson(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'preset no encontrado' });
+            return true;
+        }
+
+        // 6. Estimate
+        if (apiPath === '/estimate' && method === 'POST') {
+            const body = await readJsonBody(req);
+            const replayRow = body.replay_id && UUID_RE.test(body.replay_id)
+                ? await StudioModel.getReplay(ownerId, body.replay_id)
+                : null;
+            sendJson(res, 200, estimateRender(replayRow, body.options || {}));
+            return true;
+        }
+
+        // 7. Renders
+        if (apiPath === '/renders' && method === 'GET') {
+            const limit = Math.min(200, Math.max(1, Number(parsedUrl.query.limit) || 100));
+            const renders = await StudioModel.listRenders(ownerId, limit);
+            sendJson(res, 200, { renders });
+            return true;
+        }
+
+        if (apiPath === '/renders' && method === 'POST') {
+            const ws = await StudioModel.getWorkersStatus();
+            if (!ws.online) {
+                sendJson(res, 503, { error: 'no hay worker disponible en este momento; intenta más tarde' });
+                return true;
+            }
+            const [mineActive, globalActive] = await Promise.all([
+                StudioModel.countActiveRendersByOwner(ownerId),
+                StudioModel.countActiveRendersGlobal()
+            ]);
+            if (mineActive >= MAX_ACTIVE_PER_OWNER) {
+                sendJson(res, 429, { error: `máximo ${MAX_ACTIVE_PER_OWNER} renders activos por usuario` });
+                return true;
+            }
+            if (globalActive >= MAX_ACTIVE_GLOBAL) {
+                sendJson(res, 429, { error: 'cola llena temporalmente, intenta en un momento' });
+                return true;
+            }
+            const body = await readJsonBody(req);
+            if (!body.replay_id || !UUID_RE.test(body.replay_id)) {
+                sendJson(res, 400, { error: 'replay_id inválido' });
+                return true;
+            }
+            const replayRow = await StudioModel.getReplay(ownerId, body.replay_id);
+            if (!replayRow) {
+                sendJson(res, 404, { error: 'replay no encontrado o expirado' });
+                return true;
+            }
+            const norm = opt.normalize(body.options || {}, { strict: false });
+            const rendererPreset = opt.toRendererPreset(norm);
+            const version = await StudioModel.getNextRenderVersion(ownerId, replayRow.id);
+            const jobOptions = {
+                width: norm.width,
+                height: norm.height,
+                fps: norm.fps,
+                rate: norm.rate,
+                mods: norm.mods,
+                results: !!norm.results,
+                results_duration: norm.results_duration,
+                preset: rendererPreset,
+                studio_options: norm
+            };
+            if (norm.skin_id && UUID_RE.test(String(norm.skin_id))) {
+                if (body.studio_skin === true) jobOptions.studio_skin_id = String(norm.skin_id);
+                else jobOptions.skin_id = String(norm.skin_id);
+            }
+            const job = await DroidRenderModel.createJobFromReplayPath({
+                discordId: profile?.discord_id || null,
+                replayPath: replayRow.storage_path,
+                replayName: replayRow.name,
+                options: jobOptions,
+                source: 'studio',
+                studioReplayId: replayRow.id,
+                studioOwnerId: ownerId,
+                version,
+                presetName: body.preset_name ? String(body.preset_name).slice(0, 64) : null
+            });
+            broadcastRenderEvent(job);
+            sendJson(res, 201, { render: StudioModel.mapJobToStudioRender(job) });
+            return true;
+        }
+
+        const mRender = /^\/renders\/([0-9a-fA-F-]{36})(?:\/(cancel|rerun|restore|video|frame|context))?$/.exec(apiPath);
+        if (mRender) {
+            const jobId = mRender[1];
+            const action = mRender[2] || '';
+            const job = await StudioModel.getRender(ownerId, jobId, isAdmin);
+            if (!job) {
+                sendJson(res, 404, { error: 'render no encontrado' });
+                return true;
+            }
+            if (method === 'DELETE') {
+                sendJson(res, 403, { error: 'el borrado de renders está deshabilitado en modo online' });
+                return true;
+            }
+            if (!action && method === 'GET') {
+                sendJson(res, 200, { render: StudioModel.mapJobToStudioRender(job) });
+                return true;
+            }
+            if (action === 'cancel' && method === 'POST') {
+                await DroidRenderModel.cancelJob(jobId, 'cancelado desde Studio');
+                const updated = await StudioModel.getRender(ownerId, jobId, isAdmin);
+                if (updated) broadcastRenderEvent(updated);
+                sendJson(res, 200, { ok: true, render: StudioModel.mapJobToStudioRender(updated || job) });
+                return true;
+            }
+            if (action === 'video' && (method === 'GET' || method === 'HEAD')) {
+                const fakePath = `/watch/${jobId}/video`;
+                return watchService.handleWatchRequest(req, res, fakePath);
+            }
+            if (action === 'context' && method === 'POST') {
+                if (!isAdmin) {
+                    sendJson(res, 403, { error: 'solo disponible para administradores' });
+                    return true;
+                }
+                const mapped = StudioModel.mapJobToStudioRender(job);
+                sendJson(res, 200, {
+                    context: {
+                        id: mapped.id,
+                        status: mapped.status,
+                        stage: mapped.stage,
+                        title: mapped.title,
+                        player: mapped.player,
+                        mods: mapped.mods,
+                        version: mapped.version,
+                        preset_name: mapped.preset_name,
+                        engine_version: mapped.engine_version,
+                        render_ms: mapped.render_ms,
+                        video_size: mapped.video_size,
+                        error: mapped.error,
+                        log_tail: mapped.log_tail
+                    }
+                });
+                return true;
+            }
+            if (action === 'frame') {
+                sendJson(res, 501, { error: 'extracción de frame se habilita en Bloque 3' });
+                return true;
+            }
+            if ((action === 'rerun' || action === 'restore') && method === 'POST') {
+                if (!job.studio_replay_id) {
+                    sendJson(res, 400, { error: 'render sin replay asociado' });
+                    return true;
+                }
+                const replayRow = await StudioModel.getReplay(ownerId, job.studio_replay_id);
+                if (!replayRow) {
+                    sendJson(res, 410, { error: 'el replay ya expiró (TTL 7 días); vuelve a subirlo' });
+                    return true;
+                }
+                const version = await StudioModel.getNextRenderVersion(ownerId, replayRow.id);
+                const newJob = await DroidRenderModel.createJobFromReplayPath({
+                    discordId: profile?.discord_id || null,
+                    replayPath: replayRow.storage_path,
+                    replayName: replayRow.name,
+                    options: job.options || {},
+                    source: 'studio',
+                    studioReplayId: replayRow.id,
+                    studioOwnerId: ownerId,
+                    version,
+                    presetName: job.preset_name || null
+                });
+                broadcastRenderEvent(newJob);
+                sendJson(res, 201, { render: StudioModel.mapJobToStudioRender(newJob) });
+                return true;
+            }
+        }
+
+        // 8. Tasks lookup
+        const mTask = /^\/tasks\/([0-9a-fA-F-]{36})$/.exec(apiPath);
+        if (mTask && method === 'GET') {
+            const task = await StudioModel.getTask(ownerId, mTask[1]);
+            sendJson(res, task ? 200 : 404, task ? { task } : { error: 'tarea no encontrada' });
+            return true;
+        }
+
+        // Placeholders limpios para Bloque 3 (skins privadas y preview_still)
+        if (apiPath === '/skins' && method === 'GET') {
+            sendJson(res, 200, { skins: [] });
+            return true;
+        }
+        if (apiPath === '/skins/catalog' && method === 'GET') {
+            sendJson(res, 200, { catalog: [] });
+            return true;
+        }
+        if (apiPath.startsWith('/skins') || apiPath === '/preview/still') {
+            sendJson(res, 501, { error: 'esta función se habilita en Bloque 3' });
+            return true;
+        }
+
+        sendJson(res, 404, { error: 'endpoint no encontrado' });
+        return true;
+    } catch (err) {
+        const status = err.status || 500;
+        console.error(`[Studio] Error ${method} ${apiPath}:`, err.message);
+        if (!res.headersSent) sendJson(res, status, { error: status === 500 ? 'error interno del servidor' : err.message });
+        return true;
+    }
+}
+
+module.exports = {
+    handleStudioRequest,
+    handleStudioOAuthCallback,
+    estimateRender
+};

@@ -168,9 +168,76 @@ async function fetchOsuMe(accessToken) {
     return response.json();
 }
 
+/**
+ * Genera un parámetro state firmado con HMAC-SHA256 para el flujo OAuth web de Sengo Studio.
+ * Usa prefijo `studio_` para compartir /oauth/callback sin chocar con el flujo de Discord.
+ */
+function generateStudioAuthState(anonRef) {
+    const cleanRef = String(anonRef || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 64) || crypto.randomBytes(12).toString('hex');
+    const secret = getStateSecret();
+    if (!secret) {
+        throw new Error('No hay secreto configurado para firmar el estado OAuth.');
+    }
+    const timestamp = Date.now();
+    const hmac = crypto
+        .createHmac('sha256', secret)
+        .update(`studio:${cleanRef}:${timestamp}`)
+        .digest('hex')
+        .slice(0, 16);
+    return `studio_${cleanRef}_${timestamp}_${hmac}`;
+}
+
+/**
+ * Verifica un parámetro state firmado de Studio web y devuelve { anonRef } si es válido.
+ */
+function verifyStudioAuthState(state) {
+    if (!state || typeof state !== 'string' || !state.startsWith('studio_')) return null;
+    const parts = state.split('_');
+    if (parts.length !== 4) return null;
+
+    const [, anonRef, timestampStr, hmac] = parts;
+    if (!/^[a-zA-Z0-9-]{1,64}$/.test(anonRef) || !/^\d+$/.test(timestampStr) || !/^[a-f0-9]{16}$/i.test(hmac)) {
+        return null;
+    }
+
+    const timestamp = Number(timestampStr);
+    const now = Date.now();
+    if (isNaN(timestamp) || now - timestamp > STATE_TTL_MS || timestamp - now > 60000) {
+        return null;
+    }
+
+    const secret = getStateSecret();
+    if (!secret) return null;
+
+    const expectedHmac = crypto
+        .createHmac('sha256', secret)
+        .update(`studio:${anonRef}:${timestampStr}`)
+        .digest('hex')
+        .slice(0, 16);
+
+    const a = Buffer.from(hmac.toLowerCase(), 'utf8');
+    const b = Buffer.from(expectedHmac.toLowerCase(), 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return null;
+    }
+
+    return { anonRef };
+}
+
+/**
+ * Genera la URL de autorización osu! para Sengo Studio (solo scope identify).
+ */
+function getStudioAuthUrl(signedState, redirectUri) {
+    const clientId = CONFIG.OSU_CLIENT_ID;
+    return `https://osu.ppy.sh/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=identify&state=${encodeURIComponent(signedState)}`;
+}
+
 module.exports = {
     generateAuthState,
     verifyAuthState,
+    generateStudioAuthState,
+    verifyStudioAuthState,
+    getStudioAuthUrl,
     getRedirectUri,
     getAuthUrl,
     exchangeCode,

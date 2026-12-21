@@ -626,7 +626,33 @@ async function getLinkedUsersMap() {
 }
 
 /**
- * Obtiene un token de OAuth válido para un Discord ID.
+ * Resuelve el discord_id asociado a un osu_id consultando `users` con fallback a `oauth_tokens`.
+ */
+async function findDiscordIdByOsuId(osuId) {
+    const supabase = getSupabaseClient();
+    const idStr = String(osuId || '').trim();
+    if (!supabase || !/^\d+$/.test(idStr)) return null;
+    try {
+        const { data: u } = await supabase
+            .from('users')
+            .select('discord_id')
+            .eq('osu_id', idStr)
+            .maybeSingle();
+        if (u?.discord_id) return String(u.discord_id);
+        const { data: tok } = await supabase
+            .from('oauth_tokens')
+            .select('discord_id')
+            .eq('osu_id', idStr)
+            .maybeSingle();
+        return tok?.discord_id ? String(tok.discord_id) : null;
+    } catch (err) {
+        console.error(`[OsuUserModel] Error resolviendo discord_id para osu_id ${idStr}:`, err.message);
+        return null;
+    }
+}
+
+/**
+ * Obtiene un registro de token de OAuth válido para un Discord ID.
  */
 async function getOAuthTokenRecord(discordId) {
     const supabase = getSupabaseClient();
@@ -3056,6 +3082,7 @@ const OsuUserModel = {
     unlinkUser,
     getLinkedUsers,
     getLinkedUsersMap,
+    findDiscordIdByOsuId,
     getOAuthTokenRecord,
     getOAuthTokenRecordByUsernameOrId,
     getOAuthUsernamesMap,

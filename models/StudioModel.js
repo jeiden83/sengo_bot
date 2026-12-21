@@ -1,0 +1,568 @@
+// models/StudioModel.js
+// Acceso a datos Supabase para Sengo Studio online (tablas studio_* + vista de droid_render_jobs).
+
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { getSupabaseClient } = require('../db/database.js');
+const { TABLE: JOBS_TABLE, BUCKET } = require('./DroidRenderModel.js');
+const opt = require('../vendor/studio/options.js');
+
+const PRESETS_DIR = path.join(process.cwd(), 'presets');
+const REPLAY_TTL_DAYS = Math.max(1, Number(process.env.STUDIO_REPLAY_TTL_DAYS || 7));
+const SESSION_TTL_DAYS = 30;
+const WORKER_ALIVE_MS = 45000;
+
+let builtinPresetsCache = null;
+
+function hashToken(token) {
+    return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+}
+
+function getAdminOsuId() {
+    return String(process.env.STUDIO_ADMIN_OSU_ID || '').trim();
+}
+
+function isAdminProfile(profile) {
+    const adminId = getAdminOsuId();
+    return !!(adminId && profile && String(profile.osu_id) === adminId);
+}
+
+/** Carga los presets integrados desde presets/*.json (cacheado en memoria). */
+function loadBuiltinPresets() {
+    if (builtinPresetsCache) return builtinPresetsCache;
+    const list = [];
+    if (fs.existsSync(PRESETS_DIR)) {
+        for (const file of fs.readdirSync(PRESETS_DIR).sort()) {
+            if (!file.endsWith('.json')) continue;
+            try {
+                const rawText = fs.readFileSync(path.join(PRESETS_DIR, file), 'utf8').replace(/^\uFEFF/, '');
+                const raw = JSON.parse(rawText);
+                const id = file.replace(/\.json$/i, '');
+                const options = opt.normalize(raw.options || raw, { strict: false });
+                list.push({
+                    id: `builtin:${id}`,
+                    name: raw.name || id,
+                    description: raw.description || '',
+                    options,
+                    builtin: true,
+                    is_default: id === 'default',
+                    summary: opt.summary(options)
+                });
+            } catch (err) {
+                console.warn(`[StudioModel] Preset integrado inválido (${file}):`, err.message);
+            }
+        }
+    }
+    builtinPresetsCache = list;
+    return list;
+}
+
+// ---------------------------------------------------------------------------
+// Sesiones y perfiles
+// ---------------------------------------------------------------------------
+
+async function createSession({ ownerId, kind = 'anon' }) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Base de datos no disponible');
+    const token = crypto.randomBytes(24).toString('base64url');
+    const tokenHash = hashToken(token);
+    const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86400000).toISOString();
+    const { data, error } = await supabase
+        .from('studio_sessions')
+        .insert({ token_hash: tokenHash, owner_id: ownerId, kind, expires_at: expiresAt })
+        .select('id, owner_id, kind, expires_at')
+        .single();
+    if (error) throw new Error(`Error creando sesión: ${error.message}`);
+    return { token, session: data };
+}
+
+async function getSessionByToken(token) {
+    if (!token || typeof token !== 'string' || token.length < 16) return null;
+    const supabase = getSupabaseClient();
+    if (!supabase) return null;
+    const tokenHash = hashToken(token);
+    const { data, error } = await supabase
+        .from('studio_sessions')
+        .select('id, owner_id, kind, expires_at, revoked_at')
+        .eq('token_hash', tokenHash)
+        .maybeSingle();
+    if (error || !data) return null;
+    if (data.revoked_at) return null;
+    if (Date.parse(data.expires_at) <= Date.now()) return null;
+    return data;
+}
+
+async function revokeSession(sessionId) {
+    const supabase = getSupabaseClient();
+    if (!supabase || !sessionId) return;
+    await supabase
+        .from('studio_sessions')
+        .update({ revoked_at: new Date().toISOString() })
+        .eq('id', sessionId);
+}
+
+async function upsertProfile({ osuId, osuUsername, osuAvatar, discordId = null }) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Base de datos no disponible');
+    const now = new Date().toISOString();
+    const payload = {
+        osu_id: String(osuId),
+        osu_username: osuUsername || null,
+        osu_avatar: osuAvatar || null,
+        updated_at: now
+    };
+    if (discordId) payload.discord_id = String(discordId);
+    const { data, error } = await supabase
+        .from('studio_profiles')
+        .upsert(payload, { onConflict: 'osu_id' })
+        .select('*')
+        .single();
+    if (error) throw new Error(`Error guardando perfil Studio: ${error.message}`);
+    return data;
+}
+
+async function getProfileById(profileId) {
+    const supabase = getSupabaseClient();
+    if (!supabase || !profileId) return null;
+    const { data } = await supabase.from('studio_profiles').select('*').eq('id', profileId).maybeSingle();
+    return data || null;
+}
+
+/** Migra filas de un owner anónimo al perfil autenticado. */
+async function migrateAnonOwner(anonOwnerId, profileId) {
+    if (!anonOwnerId || !anonOwnerId.startsWith('anon:') || !profileId) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    const newOwner = `user:${profileId}`;
+    try {
+        await supabase.from('studio_presets').update({ owner_id: newOwner }).eq('owner_id', anonOwnerId);
+        await supabase.from(JOBS_TABLE).update({ studio_owner_id: newOwner }).eq('studio_owner_id', anonOwnerId);
+        // En replays y skins puede haber unique(owner_id, sha256): mover fila por fila ignorando colisiones.
+        for (const tbl of ['studio_replays', 'studio_skins']) {
+            const { data: rows } = await supabase.from(tbl).select('id').eq('owner_id', anonOwnerId);
+            for (const r of rows || []) {
+                await supabase.from(tbl).update({ owner_id: newOwner }).eq('id', r.id).catch(() => {});
+            }
+        }
+        await supabase.from('studio_anon_links').insert({
+            anon_owner_id: anonOwnerId,
+            profile_id: profileId
+        });
+    } catch (err) {
+        console.warn('[StudioModel] Error migrando datos anónimos:', err.message);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Workers / Health
+// ---------------------------------------------------------------------------
+
+async function getWorkersStatus() {
+    const supabase = getSupabaseClient();
+    if (!supabase) return { online: false, workers: [], activeJobs: 0 };
+    const { data, error } = await supabase.from('studio_workers').select('*');
+    if (error || !Array.isArray(data)) return { online: false, workers: [], activeJobs: 0 };
+    const now = Date.now();
+    const alive = data.filter((w) => now - Date.parse(w.last_seen || 0) <= WORKER_ALIVE_MS);
+    const activeJobs = alive.reduce((acc, w) => acc + (Number(w.active_jobs) || 0), 0);
+    return {
+        online: alive.length > 0,
+        workers: alive,
+        latest: alive[0] || data[0] || null,
+        activeJobs
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Replays (TTL 7 días)
+// ---------------------------------------------------------------------------
+
+function mapReplayRow(r) {
+    if (!r) return null;
+    const meta = r.meta && typeof r.meta === 'object' ? r.meta : {};
+    return {
+        id: r.id,
+        name: r.name,
+        ext: r.ext,
+        size: Number(r.size) || 0,
+        sha256: r.sha256,
+        inspect_status: r.inspect_status || 'pending',
+        inspect_error: r.inspect_error || null,
+        title: meta.title || r.name.replace(/\.(odr|edr)$/i, ''),
+        player: meta.player || null,
+        mods: meta.mods || [],
+        mods_text: meta.mods_text || '',
+        score: meta.score ?? null,
+        max_combo: meta.max_combo ?? null,
+        hit300: meta.hit300 ?? null,
+        hit100: meta.hit100 ?? null,
+        hit50: meta.hit50 ?? null,
+        misses: meta.misses ?? null,
+        beatmapset_id: meta.beatmapset_id || null,
+        md5: meta.md5 || null,
+        cursor_end_ms: meta.cursor_end_ms ?? null,
+        replay_objects: meta.replay_objects ?? null,
+        map_meta: meta.map || null,
+        has_map: !!meta.map,
+        created_at: r.created_at,
+        expires_at: r.expires_at
+    };
+}
+
+async function listReplays(ownerId, limit = 100) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return [];
+    const { data, error } = await supabase
+        .from('studio_replays')
+        .select('*')
+        .eq('owner_id', ownerId)
+        .gt('expires_at', new Date().toISOString())
+        .order('created_at', { ascending: false })
+        .limit(limit);
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapReplayRow);
+}
+
+async function getReplay(ownerId, replayId) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return null;
+    const { data } = await supabase
+        .from('studio_replays')
+        .select('*')
+        .eq('id', replayId)
+        .eq('owner_id', ownerId)
+        .maybeSingle();
+    return data || null;
+}
+
+async function createReplay({ ownerId, name, buffer }) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Base de datos no disponible');
+    const cleanName = String(name || 'replay.odr').replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 120);
+    const ext = /\.edr$/i.test(cleanName) ? 'edr' : 'odr';
+    const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+
+    // Dedupe por (owner_id, sha256)
+    const { data: existing } = await supabase
+        .from('studio_replays')
+        .select('*')
+        .eq('owner_id', ownerId)
+        .eq('sha256', sha256)
+        .maybeSingle();
+    if (existing) return { replay: mapReplayRow(existing), raw: existing, deduped: true };
+
+    const id = crypto.randomUUID();
+    const storagePath = `droid_renders/studio_replays/${sha256}_${id.slice(0, 8)}.${ext}`;
+    const up = await supabase.storage
+        .from(BUCKET)
+        .upload(storagePath, buffer, { contentType: 'application/octet-stream', upsert: true });
+    if (up.error) throw new Error(`No se pudo subir el replay: ${up.error.message}`);
+
+    const expiresAt = new Date(Date.now() + REPLAY_TTL_DAYS * 86400000).toISOString();
+    const { data, error } = await supabase
+        .from('studio_replays')
+        .insert({
+            id,
+            owner_id: ownerId,
+            name: cleanName,
+            ext,
+            size: buffer.length,
+            sha256,
+            storage_path: storagePath,
+            inspect_status: 'pending',
+            meta: {},
+            expires_at: expiresAt
+        })
+        .select('*')
+        .single();
+    if (error) {
+        await supabase.storage.from(BUCKET).remove([storagePath]).catch(() => {});
+        throw new Error(`No se pudo registrar el replay: ${error.message}`);
+    }
+
+    // Encolar tarea inspect de alta prioridad (priority = 1)
+    await createTask({
+        type: 'inspect',
+        ownerId,
+        priority: 1,
+        dedupeKey: `inspect:${id}`,
+        payload: { replay_id: id, storage_path: storagePath, name: cleanName }
+    }).catch((err) => console.warn('[StudioModel] No se pudo encolar inspect:', err.message));
+
+    return { replay: mapReplayRow(data), raw: data, deduped: false };
+}
+
+async function deleteReplay(ownerId, replayId) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return false;
+    const row = await getReplay(ownerId, replayId);
+    if (!row) return false;
+    await supabase.storage.from(BUCKET).remove([row.storage_path]).catch(() => {});
+    const { error } = await supabase.from('studio_replays').delete().eq('id', replayId).eq('owner_id', ownerId);
+    return !error;
+}
+
+async function cleanupExpiredReplays() {
+    const supabase = getSupabaseClient();
+    if (!supabase) return 0;
+    const nowIso = new Date().toISOString();
+    const { data } = await supabase
+        .from('studio_replays')
+        .select('id, storage_path')
+        .lt('expires_at', nowIso)
+        .limit(100);
+    if (!data || !data.length) return 0;
+    const paths = data.map((r) => r.storage_path).filter(Boolean);
+    if (paths.length) await supabase.storage.from(BUCKET).remove(paths).catch(() => {});
+    const ids = data.map((r) => r.id);
+    await supabase.from('studio_replays').delete().in('id', ids);
+    return ids.length;
+}
+
+// ---------------------------------------------------------------------------
+// Presets
+// ---------------------------------------------------------------------------
+
+async function listPresets(ownerId) {
+    const builtins = loadBuiltinPresets();
+    const supabase = getSupabaseClient();
+    if (!supabase) return builtins;
+    const { data } = await supabase
+        .from('studio_presets')
+        .select('*')
+        .eq('owner_id', ownerId)
+        .order('created_at', { ascending: false });
+    const userPresets = (data || []).map((p) => {
+        const options = opt.normalize(p.options || {}, { strict: false });
+        return {
+            id: p.id,
+            name: p.name,
+            options,
+            builtin: false,
+            is_default: !!p.is_default,
+            summary: opt.summary(options),
+            created_at: p.created_at,
+            updated_at: p.updated_at
+        };
+    });
+    return [...builtins, ...userPresets];
+}
+
+async function createPreset(ownerId, { name, options }) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Base de datos no disponible');
+    const cleanName = String(name || '').trim().slice(0, 64);
+    if (!cleanName) throw new Error('Nombre de preset requerido');
+    const norm = opt.normalize(options || {}, { strict: false });
+    const { data, error } = await supabase
+        .from('studio_presets')
+        .insert({ owner_id: ownerId, name: cleanName, options: norm, is_default: false })
+        .select('*')
+        .single();
+    if (error) throw new Error(error.message);
+    return { ...data, builtin: false, summary: opt.summary(norm) };
+}
+
+async function updatePreset(ownerId, presetId, { name, options }) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Base de datos no disponible');
+    const patch = { updated_at: new Date().toISOString() };
+    if (name !== undefined) patch.name = String(name).trim().slice(0, 64);
+    if (options !== undefined) patch.options = opt.normalize(options, { strict: false });
+    const { data, error } = await supabase
+        .from('studio_presets')
+        .update(patch)
+        .eq('id', presetId)
+        .eq('owner_id', ownerId)
+        .select('*')
+        .single();
+    if (error || !data) return null;
+    return { ...data, builtin: false, summary: opt.summary(data.options) };
+}
+
+async function deletePreset(ownerId, presetId) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return false;
+    const { error } = await supabase
+        .from('studio_presets')
+        .delete()
+        .eq('id', presetId)
+        .eq('owner_id', ownerId);
+    return !error;
+}
+
+// ---------------------------------------------------------------------------
+// Tareas auxiliares (studio_tasks)
+// ---------------------------------------------------------------------------
+
+async function createTask({ type, ownerId = null, payload = {}, priority = 10, dedupeKey = null }) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Base de datos no disponible');
+    if (dedupeKey) {
+        const { data: existing } = await supabase
+            .from('studio_tasks')
+            .select('*')
+            .eq('dedupe_key', dedupeKey)
+            .in('status', ['queued', 'processing', 'done'])
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+        if (existing) return existing;
+    }
+    const { data, error } = await supabase
+        .from('studio_tasks')
+        .insert({
+            type,
+            owner_id: ownerId,
+            payload,
+            status: 'queued',
+            priority,
+            dedupe_key: dedupeKey
+        })
+        .select('*')
+        .single();
+    if (error) throw new Error(error.message);
+    return data;
+}
+
+async function getTask(ownerId, taskId) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return null;
+    const { data } = await supabase
+        .from('studio_tasks')
+        .select('*')
+        .eq('id', taskId)
+        .eq('owner_id', ownerId)
+        .maybeSingle();
+    return data || null;
+}
+
+// ---------------------------------------------------------------------------
+// Renders (vista Studio sobre droid_render_jobs)
+// ---------------------------------------------------------------------------
+
+function mapJobToStudioRender(job) {
+    if (!job) return null;
+    const status = job.status === 'processing' ? 'running' : job.status;
+    const hasVideo = !!(job.status === 'done' && !job.deleted_at && (job.drive_file_id || job.video_path));
+    return {
+        id: job.id,
+        replay_id: job.studio_replay_id || null,
+        replay_name: job.replay_name || null,
+        version: job.version || 1,
+        preset_name: job.preset_name || null,
+        status,
+        stage: job.stage || job.status,
+        progress: Number(job.progress) || 0,
+        title: job.title || (job.replay_name ? String(job.replay_name).replace(/\.(odr|edr)$/i, '') : 'Replay'),
+        player: job.player || null,
+        mods: job.replay_mods || null,
+        options: job.options || {},
+        error: job.error || null,
+        cached: !!job.cached,
+        has_video: hasVideo,
+        deleted_at: job.deleted_at || null,
+        video_size: Number(job.video_size) || null,
+        video_duration_ms: job.video_duration_ms || null,
+        video_fps: job.video_fps || null,
+        video_width: job.video_width || null,
+        video_height: job.video_height || null,
+        total_frames: job.total_frames || null,
+        render_ms: job.render_ms || null,
+        log_tail: job.log_tail || null,
+        engine_version: job.engine_version || null,
+        worker: job.worker || null,
+        watch_url: hasVideo ? `/watch/${job.id}` : null,
+        created_at: job.created_at,
+        started_at: job.started_at || null,
+        finished_at: job.finished_at || null,
+        updated_at: job.updated_at || job.created_at
+    };
+}
+
+async function listRenders(ownerId, limit = 100) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return [];
+    const { data, error } = await supabase
+        .from(JOBS_TABLE)
+        .select('*')
+        .eq('studio_owner_id', ownerId)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapJobToStudioRender);
+}
+
+async function getRender(ownerId, jobId, isAdmin = false) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return null;
+    let q = supabase.from(JOBS_TABLE).select('*').eq('id', jobId);
+    if (!isAdmin) q = q.eq('studio_owner_id', ownerId);
+    const { data } = await q.maybeSingle();
+    return data || null;
+}
+
+async function getNextRenderVersion(ownerId, studioReplayId) {
+    const supabase = getSupabaseClient();
+    if (!supabase || !studioReplayId) return 1;
+    const { count } = await supabase
+        .from(JOBS_TABLE)
+        .select('id', { count: 'exact', head: true })
+        .eq('studio_owner_id', ownerId)
+        .eq('studio_replay_id', studioReplayId);
+    return (count || 0) + 1;
+}
+
+async function countActiveRendersByOwner(ownerId) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return 0;
+    const { count } = await supabase
+        .from(JOBS_TABLE)
+        .select('id', { count: 'exact', head: true })
+        .eq('studio_owner_id', ownerId)
+        .in('status', ['queued', 'processing']);
+    return count || 0;
+}
+
+async function countActiveRendersGlobal() {
+    const supabase = getSupabaseClient();
+    if (!supabase) return 0;
+    const { count } = await supabase
+        .from(JOBS_TABLE)
+        .select('id', { count: 'exact', head: true })
+        .in('status', ['queued', 'processing']);
+    return count || 0;
+}
+
+module.exports = {
+    REPLAY_TTL_DAYS,
+    WORKER_ALIVE_MS,
+    isAdminProfile,
+    loadBuiltinPresets,
+    createSession,
+    getSessionByToken,
+    revokeSession,
+    upsertProfile,
+    getProfileById,
+    migrateAnonOwner,
+    getWorkersStatus,
+    mapReplayRow,
+    listReplays,
+    getReplay,
+    createReplay,
+    deleteReplay,
+    cleanupExpiredReplays,
+    listPresets,
+    createPreset,
+    updatePreset,
+    deletePreset,
+    createTask,
+    getTask,
+    mapJobToStudioRender,
+    listRenders,
+    getRender,
+    getNextRenderVersion,
+    countActiveRendersByOwner,
+    countActiveRendersGlobal
+};

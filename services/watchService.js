@@ -301,6 +301,15 @@ async function serveVideo(req, res, id) {
     if (!upstreamUrl) return sendText(res, 404, 'vídeo no disponible');
 
     const download = /[?&]download=1/.test(String(req.url || ''));
+    // Descarga directa: redirige a Google Drive para ahorrar ancho de banda y RAM en Wispbyte.
+    if (download && entry.driveId) {
+        res.writeHead(302, {
+            ...BASE_HEADERS,
+            Location: upstreamUrl,
+            'Cache-Control': 'no-store'
+        });
+        return res.end();
+    }
     const safeName = `sengo_${String(id).slice(0, 8)}.mp4`;
     const extra = download ? { 'Content-Disposition': `attachment; filename="${safeName}"` } : {};
 
