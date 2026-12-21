@@ -333,7 +333,7 @@ async function cleanupExpiredReplays() {
 // ---------------------------------------------------------------------------
 
 async function listPresets(ownerId) {
-    const builtins = loadBuiltinPresets();
+    const builtins = loadBuiltinPresets().map((b) => ({ ...b }));
     const supabase = getSupabaseClient();
     if (!supabase) return builtins;
     const { data } = await supabase
@@ -354,6 +354,9 @@ async function listPresets(ownerId) {
             updated_at: p.updated_at
         };
     });
+    if (userPresets.some((p) => p.is_default)) {
+        for (const b of builtins) b.is_default = false;
+    }
     return [...builtins, ...userPresets];
 }
 
@@ -372,12 +375,21 @@ async function createPreset(ownerId, { name, options }) {
     return { ...data, builtin: false, summary: opt.summary(norm) };
 }
 
-async function updatePreset(ownerId, presetId, { name, options }) {
+async function updatePreset(ownerId, presetId, { name, options, is_default }) {
     const supabase = getSupabaseClient();
     if (!supabase) throw new Error('Base de datos no disponible');
     const patch = { updated_at: new Date().toISOString() };
     if (name !== undefined) patch.name = String(name).trim().slice(0, 64);
     if (options !== undefined) patch.options = opt.normalize(options, { strict: false });
+    if (is_default !== undefined) {
+        if (is_default) {
+            await supabase
+                .from('studio_presets')
+                .update({ is_default: false })
+                .eq('owner_id', ownerId);
+        }
+        patch.is_default = !!is_default;
+    }
     const { data, error } = await supabase
         .from('studio_presets')
         .update(patch)
