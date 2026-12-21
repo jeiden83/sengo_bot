@@ -7,6 +7,8 @@ const path = require('path');
 const { getSupabaseClient } = require('../db/database.js');
 const { TABLE: JOBS_TABLE, BUCKET } = require('./DroidRenderModel.js');
 const opt = require('../vendor/studio/options.js');
+const skinParse = require('../vendor/studio/skin_parse.js');
+const studioDrive = require('../services/studioDrive.js');
 
 const PRESETS_DIR = path.join(process.cwd(), 'presets');
 const REPLAY_TTL_DAYS = Math.max(1, Number(process.env.STUDIO_REPLAY_TTL_DAYS || 7));
@@ -445,6 +447,140 @@ async function getTask(ownerId, taskId) {
 }
 
 // ---------------------------------------------------------------------------
+// Skins privadas (Google Drive privado con fallback a Supabase Storage)
+// ---------------------------------------------------------------------------
+
+function mapSkinRow(s) {
+    if (!s) return null;
+    return {
+        id: s.id,
+        name: s.name,
+        sha256: s.sha256,
+        size: Number(s.size) || 0,
+        storage: s.drive_file_id ? 'gdrive' : 'storage',
+        meta: s.meta || {},
+        enabled: s.enabled !== false,
+        created_at: s.created_at
+    };
+}
+
+async function listSkins(ownerId) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return [];
+    const { data } = await supabase
+        .from('studio_skins')
+        .select('*')
+        .eq('owner_id', ownerId)
+        .eq('enabled', true)
+        .order('created_at', { ascending: false });
+    return (data || []).map(mapSkinRow);
+}
+
+async function getSkin(ownerId, skinId) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return null;
+    const { data } = await supabase
+        .from('studio_skins')
+        .select('*')
+        .eq('id', skinId)
+        .eq('owner_id', ownerId)
+        .maybeSingle();
+    return data || null;
+}
+
+async function createSkin({ ownerId, name, buffer }) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Base de datos no disponible');
+    const cleanName = String(name || 'skin.osk').replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 120);
+    if (!/\.(osk|zip)$/i.test(cleanName)) {
+        throw Object.assign(new Error('Solo se aceptan skins .osk o .zip'), { status: 400 });
+    }
+    if (buffer.length > studioDrive.MAX_SKIN_BYTES) {
+        throw Object.assign(
+            new Error(`La skin excede el límite de ${Math.round(studioDrive.MAX_SKIN_BYTES / 1048576)} MB`),
+            { status: 413 }
+        );
+    }
+
+    // Validar y analizar antes de subir (rechaza zips que no parezcan skin)
+    let meta;
+    try {
+        meta = skinParse.parseSkinBuffer(buffer, cleanName);
+    } catch (err) {
+        throw Object.assign(new Error(`Skin inválida: ${err.message}`), { status: 400 });
+    }
+
+    const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+    const { data: existing } = await supabase
+        .from('studio_skins')
+        .select('*')
+        .eq('owner_id', ownerId)
+        .eq('sha256', sha256)
+        .maybeSingle();
+    if (existing) return { skin: mapSkinRow(existing), existed: true };
+
+    let driveFileId = null;
+    let storagePath = null;
+    if (studioDrive.isDriveConfigured()) {
+        const up = await studioDrive.uploadPrivateSkin(buffer, `sengo_skin_${sha256.slice(0, 12)}.zip`);
+        driveFileId = up.id;
+    } else {
+        storagePath = `droid_renders/studio_skins/${sha256}.zip`;
+        const up = await supabase.storage
+            .from(BUCKET)
+            .upload(storagePath, buffer, { contentType: 'application/zip', upsert: true });
+        if (up.error) throw new Error(`No se pudo subir la skin: ${up.error.message}`);
+    }
+
+    const displayName = cleanName.replace(/\.(osk|zip)$/i, '').slice(0, 80);
+    const { data, error } = await supabase
+        .from('studio_skins')
+        .insert({
+            owner_id: ownerId,
+            name: displayName,
+            sha256,
+            size: buffer.length,
+            drive_file_id: driveFileId,
+            storage_path: storagePath,
+            meta,
+            enabled: true
+        })
+        .select('*')
+        .single();
+    if (error) {
+        if (driveFileId) studioDrive.deleteFromDrive(driveFileId).catch(() => {});
+        if (storagePath) supabase.storage.from(BUCKET).remove([storagePath]).catch(() => {});
+        throw new Error(`No se pudo registrar la skin: ${error.message}`);
+    }
+    return { skin: mapSkinRow(data), existed: false };
+}
+
+async function getSkinBuffer(skinRow) {
+    if (!skinRow) return null;
+    if (skinRow.drive_file_id) {
+        return studioDrive.downloadFromDrive(skinRow.drive_file_id, studioDrive.MAX_SKIN_BYTES);
+    }
+    if (skinRow.storage_path) {
+        const supabase = getSupabaseClient();
+        const { data, error } = await supabase.storage.from(BUCKET).download(skinRow.storage_path);
+        if (error || !data) throw new Error(error?.message || 'No se pudo descargar la skin');
+        return Buffer.from(await data.arrayBuffer());
+    }
+    throw new Error('Skin sin ubicación de almacenamiento');
+}
+
+async function deleteSkin(ownerId, skinId) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return false;
+    const row = await getSkin(ownerId, skinId);
+    if (!row) return false;
+    if (row.drive_file_id) await studioDrive.deleteFromDrive(row.drive_file_id).catch(() => {});
+    if (row.storage_path) await supabase.storage.from(BUCKET).remove([row.storage_path]).catch(() => {});
+    const { error } = await supabase.from('studio_skins').delete().eq('id', skinId).eq('owner_id', ownerId);
+    return !error;
+}
+
+// ---------------------------------------------------------------------------
 // Renders (vista Studio sobre droid_render_jobs)
 // ---------------------------------------------------------------------------
 
@@ -590,6 +726,11 @@ module.exports = {
     deletePreset,
     createTask,
     getTask,
+    listSkins,
+    getSkin,
+    createSkin,
+    getSkinBuffer,
+    deleteSkin,
     mapJobToStudioRender,
     listRenders,
     getRender,

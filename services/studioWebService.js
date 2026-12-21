@@ -7,14 +7,89 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const url = require('url');
+const { spawn } = require('child_process');
 const StudioModel = require('../models/StudioModel.js');
 const DroidRenderModel = require('../models/DroidRenderModel.js');
+const DroidSkinModel = require('../models/DroidSkinModel.js');
 const OsuUserModel = require('../models/OsuUserModel.js');
 const osuAuth = require('../utils/osuAuth.js');
 const watchService = require('./watchService.js');
+const studioDrive = require('./studioDrive.js');
 const opt = require('../vendor/studio/options.js');
+const skinParse = require('../vendor/studio/skin_parse.js');
 const { getSupabaseClient } = require('../db/database.js');
-const { TABLE: JOBS_TABLE } = require('../models/DroidRenderModel.js');
+const { TABLE: JOBS_TABLE, BUCKET } = require('../models/DroidRenderModel.js');
+
+const FFMPEG_BIN = process.env.FFMPEG_PATH || 'ffmpeg';
+let ffmpegAvailable = null; // null = sin probar, true/false cacheado
+let ffmpegBusy = false;
+const frameCache = new Map(); // `${jobId}:${vMs}` -> Buffer (máx 20 entradas)
+const skinTexZipCache = new Map(); // sha256 -> Buffer (máx 2 entradas para cuidar RAM)
+
+async function hasFfmpeg() {
+    if (ffmpegAvailable !== null) return ffmpegAvailable;
+    ffmpegAvailable = await new Promise((resolve) => {
+        let done = false;
+        const finish = (ok) => {
+            if (!done) {
+                done = true;
+                resolve(ok);
+            }
+        };
+        try {
+            const p = spawn(FFMPEG_BIN, ['-version'], { stdio: 'ignore' });
+            const t = setTimeout(() => {
+                try { p.kill('SIGKILL'); } catch { /* ignorar */ }
+                finish(false);
+            }, 3000);
+            p.on('error', () => { clearTimeout(t); finish(false); });
+            p.on('close', (code) => { clearTimeout(t); finish(code === 0); });
+        } catch {
+            finish(false);
+        }
+    });
+    return ffmpegAvailable;
+}
+
+/** Extrae 1 frame PNG estático con ffmpeg (timeout 15s, sin renderizar vídeo). */
+async function extractFrameWithFfmpeg(videoUrl, vMs) {
+    if (ffmpegBusy) throw new Error('ffmpeg ocupado');
+    ffmpegBusy = true;
+    try {
+        const tSec = Math.max(0, Number(vMs || 0) / 1000).toFixed(4);
+        return await new Promise((resolve, reject) => {
+            const p = spawn(
+                FFMPEG_BIN,
+                ['-v', 'error', '-ss', tSec, '-i', videoUrl, '-frames:v', '1', '-f', 'image2', '-c:v', 'png', 'pipe:1'],
+                { stdio: ['ignore', 'pipe', 'pipe'] }
+            );
+            const chunks = [];
+            let size = 0;
+            let errText = '';
+            const timer = setTimeout(() => {
+                try { p.kill('SIGKILL'); } catch { /* ignorar */ }
+                reject(new Error('ffmpeg timeout'));
+            }, 15000);
+            p.stdout.on('data', (d) => {
+                size += d.length;
+                if (size > 12 * 1024 * 1024) {
+                    try { p.kill('SIGKILL'); } catch { /* ignorar */ }
+                    return;
+                }
+                chunks.push(d);
+            });
+            p.stderr.on('data', (d) => { errText = (errText + d.toString('utf8')).slice(-300); });
+            p.on('error', (e) => { clearTimeout(timer); reject(e); });
+            p.on('close', (code) => {
+                clearTimeout(timer);
+                if (code === 0 && chunks.length) resolve(Buffer.concat(chunks));
+                else reject(new Error(errText || `ffmpeg código ${code}`));
+            });
+        });
+    } finally {
+        ffmpegBusy = false;
+    }
+}
 
 const WEB_ROOT = path.resolve(process.cwd(), 'studio-web');
 const COOKIE_NAME = 'sengo_studio_sid';
@@ -550,9 +625,10 @@ async function handleStudioRequest(req, res, pathname) {
 
         // 2. Schema / Me / Health / Settings
         if (method === 'GET' && apiPath === '/schema') {
-            const [allPresets, ws] = await Promise.all([
+            const [allPresets, ws, skins] = await Promise.all([
                 StudioModel.listPresets(ownerId),
-                StudioModel.getWorkersStatus()
+                StudioModel.getWorkersStatus(),
+                StudioModel.listSkins(ownerId)
             ]);
             const presets = {
                 builtin: allPresets.filter((p) => p.builtin),
@@ -563,7 +639,7 @@ async function handleStudioRequest(req, res, pathname) {
                 schema: opt.SCHEMA,
                 resolution_presets: opt.RESOLUTION_PRESETS,
                 presets,
-                skins: [],
+                skins,
                 engine: {
                     mode: 'remote',
                     exe: { exists: ws.online, version: ws.latest?.version || null },
@@ -886,8 +962,70 @@ async function handleStudioRequest(req, res, pathname) {
                 });
                 return true;
             }
-            if (action === 'frame') {
-                sendJson(res, 501, { error: 'extracción de frame se habilita en Bloque 3' });
+            if (action === 'frame' && method === 'GET') {
+                const vMs = Math.max(0, Math.min(3600000, Math.round(Number(parsedUrl.query.v_ms) || 0)));
+                const cacheKey = `${jobId}:${vMs}`;
+                if (frameCache.has(cacheKey)) {
+                    const buf = frameCache.get(cacheKey);
+                    res.writeHead(200, {
+                        ...BASE_HEADERS,
+                        'Content-Type': 'image/png',
+                        'Content-Length': buf.length,
+                        'Cache-Control': 'public, max-age=3600'
+                    });
+                    res.end(buf);
+                    return true;
+                }
+                const driveId = watchService.driveIdFromJob(job);
+                let videoUrl = null;
+                if (driveId) {
+                    videoUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveId)}&export=download&confirm=t`;
+                } else if (job.video_path) {
+                    const sb = getSupabaseClient();
+                    const { data } = await sb.storage.from(BUCKET).createSignedUrl(job.video_path, 300);
+                    videoUrl = data?.signedUrl || null;
+                }
+                if (!videoUrl) {
+                    sendJson(res, 404, { error: 'vídeo no disponible para extraer frame' });
+                    return true;
+                }
+                if (await hasFfmpeg()) {
+                    try {
+                        const buf = await extractFrameWithFfmpeg(videoUrl, vMs);
+                        if (frameCache.size >= 20) frameCache.delete(frameCache.keys().next().value);
+                        frameCache.set(cacheKey, buf);
+                        res.writeHead(200, {
+                            ...BASE_HEADERS,
+                            'Content-Type': 'image/png',
+                            'Content-Length': buf.length,
+                            'Cache-Control': 'public, max-age=3600'
+                        });
+                        res.end(buf);
+                        return true;
+                    } catch (ffErr) {
+                        console.warn('[Studio] ffmpeg frame falló; delegando a studio_tasks:', ffErr.message);
+                    }
+                }
+                // Fallback acordado: delegar extracción al worker local vía studio_tasks (priority 5)
+                const dedupeKey = `frame:${jobId}:${vMs}`;
+                const task = await StudioModel.createTask({
+                    type: 'frame',
+                    ownerId,
+                    priority: 5,
+                    dedupeKey,
+                    payload: { job_id: jobId, v_ms: vMs, key: dedupeKey.replace(/[^a-zA-Z0-9_-]/g, '_') }
+                });
+                if (task.status === 'done' && task.result?.storage_path) {
+                    const sb = getSupabaseClient();
+                    const { data } = await sb.storage.from(BUCKET).download(task.result.storage_path);
+                    if (data) {
+                        const buf = Buffer.from(await data.arrayBuffer());
+                        res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': 'image/png', 'Content-Length': buf.length });
+                        res.end(buf);
+                        return true;
+                    }
+                }
+                sendJson(res, 202, { status: task.status, task_id: task.id, image_url: `/studio/api/tasks/${task.id}/image` });
                 return true;
             }
             if ((action === 'rerun' || action === 'restore') && method === 'POST') {
@@ -918,7 +1056,31 @@ async function handleStudioRequest(req, res, pathname) {
             }
         }
 
-        // 8. Tasks lookup
+        // 8. Tasks lookup + PNG result
+        const mTaskImg = /^\/tasks\/([0-9a-fA-F-]{36})\/image$/.exec(apiPath);
+        if (mTaskImg && method === 'GET') {
+            const task = await StudioModel.getTask(ownerId, mTaskImg[1]);
+            if (!task || task.status !== 'done' || !task.result?.storage_path) {
+                sendJson(res, 404, { error: 'imagen de tarea aún no disponible' });
+                return true;
+            }
+            const sb = getSupabaseClient();
+            const { data, error } = await sb.storage.from(BUCKET).download(task.result.storage_path);
+            if (error || !data) {
+                sendJson(res, 404, { error: 'no se pudo leer la imagen de la tarea' });
+                return true;
+            }
+            const buf = Buffer.from(await data.arrayBuffer());
+            res.writeHead(200, {
+                ...BASE_HEADERS,
+                'Content-Type': 'image/png',
+                'Content-Length': buf.length,
+                'Cache-Control': 'public, max-age=3600'
+            });
+            res.end(buf);
+            return true;
+        }
+
         const mTask = /^\/tasks\/([0-9a-fA-F-]{36})$/.exec(apiPath);
         if (mTask && method === 'GET') {
             const task = await StudioModel.getTask(ownerId, mTask[1]);
@@ -926,17 +1088,164 @@ async function handleStudioRequest(req, res, pathname) {
             return true;
         }
 
-        // Placeholders limpios para Bloque 3 (skins privadas y preview_still)
+        // 9. Skins privadas (Drive privado o Storage) + catálogo admin
         if (apiPath === '/skins' && method === 'GET') {
-            sendJson(res, 200, { skins: [] });
+            const skins = await StudioModel.listSkins(ownerId);
+            sendJson(res, 200, { skins });
             return true;
         }
+
+        if (apiPath === '/skins' && method === 'POST') {
+            const rLimit = checkRate(`studio-skin:${ip}`, 10);
+            if (rLimit) {
+                sendJson(res, 429, { error: 'demasiadas subidas de skins, espera un poco', retry_after: rLimit });
+                return true;
+            }
+            const bodyBuf = await readBodyBuffer(req, studioDrive.MAX_SKIN_BYTES);
+            const { name, buffer } = parseReplayUpload(req, bodyBuf);
+            const { skin, existed } = await StudioModel.createSkin({ ownerId, name, buffer });
+            sendJson(res, existed ? 200 : 201, { skin, existed });
+            return true;
+        }
+
         if (apiPath === '/skins/catalog' && method === 'GET') {
-            sendJson(res, 200, { catalog: [] });
+            if (!isAdmin) {
+                sendJson(res, 403, { error: 'solo disponible para administradores' });
+                return true;
+            }
+            try {
+                const skins = await DroidSkinModel.listSkins({ forceRefresh: true });
+                sendJson(res, 200, { configured: true, skins });
+            } catch (err) {
+                sendJson(res, 200, { configured: false, skins: [], error: err.message });
+            }
             return true;
         }
-        if (apiPath.startsWith('/skins') || apiPath === '/preview/still') {
-            sendJson(res, 501, { error: 'esta función se habilita en Bloque 3' });
+
+        const mSkinTex = /^\/skins\/([0-9a-fA-F-]{36})\/tex$/.exec(apiPath);
+        if (mSkinTex && method === 'GET') {
+            const entryName = String(parsedUrl.query.entry || '');
+            if (!entryName || entryName.includes('..')) {
+                sendText(res, 400, 'entry inválido');
+                return true;
+            }
+            const row = await StudioModel.getSkin(ownerId, mSkinTex[1]);
+            if (!row) {
+                sendText(res, 404, 'skin no encontrada');
+                return true;
+            }
+            let zipBuf = skinTexZipCache.get(row.sha256);
+            if (!zipBuf) {
+                zipBuf = await StudioModel.getSkinBuffer(row);
+                if (skinTexZipCache.size >= 2) skinTexZipCache.delete(skinTexZipCache.keys().next().value);
+                skinTexZipCache.set(row.sha256, zipBuf);
+            }
+            const extracted = typeof skinParse.readZipEntry === 'function' ? skinParse.readZipEntry(zipBuf, entryName) : null;
+            if (!extracted) {
+                sendText(res, 404, 'textura no encontrada');
+                return true;
+            }
+            const ext = path.extname(entryName).toLowerCase();
+            const ct = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png';
+            res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': ct, 'Content-Length': extracted.length, 'Cache-Control': 'public, max-age=3600' });
+            res.end(extracted);
+            return true;
+        }
+
+        const mSkinPublish = /^\/skins\/([0-9a-fA-F-]{36})\/publish$/.exec(apiPath);
+        if (mSkinPublish && (method === 'POST' || method === 'DELETE')) {
+            if (!isAdmin) {
+                sendJson(res, 403, { error: 'solo disponible para administradores' });
+                return true;
+            }
+            const row = await StudioModel.getSkin(ownerId, mSkinPublish[1]);
+            if (!row) {
+                sendJson(res, 404, { error: 'skin no encontrada' });
+                return true;
+            }
+            const sb = getSupabaseClient();
+            if (method === 'DELETE') {
+                await sb.from('droid_skins').update({ enabled: false }).eq('sha256', row.sha256);
+                await DroidSkinModel.listSkins({ forceRefresh: true }).catch(() => {});
+                sendJson(res, 200, { ok: true });
+                return true;
+            }
+            const buf = await StudioModel.getSkinBuffer(row);
+            const storagePath = `droid_renders/skins/${row.sha256}.zip`;
+            const up = await sb.storage.from(BUCKET).upload(storagePath, buf, { contentType: 'application/zip', upsert: true });
+            if (up.error) throw new Error(`No se pudo publicar la skin: ${up.error.message}`);
+            const slug = String(row.name || 'skin').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || `skin-${row.sha256.slice(0, 8)}`;
+            const { error } = await sb.from('droid_skins').upsert({
+                slug,
+                name: row.name,
+                sha256: row.sha256,
+                size: row.size,
+                storage_path: storagePath,
+                meta: row.meta || {},
+                enabled: true,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'sha256' });
+            if (error) throw new Error(error.message);
+            await DroidSkinModel.listSkins({ forceRefresh: true }).catch(() => {});
+            sendJson(res, 200, { ok: true, slug });
+            return true;
+        }
+
+        const mSkin = /^\/skins\/([0-9a-fA-F-]{36})$/.exec(apiPath);
+        if (mSkin && method === 'DELETE') {
+            const ok = await StudioModel.deleteSkin(ownerId, mSkin[1]);
+            sendJson(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'skin no encontrada' });
+            return true;
+        }
+
+        // 10. Preview "Antes/después" asíncrona vía studio_tasks (preview_still)
+        if (apiPath === '/preview/still' && method === 'POST') {
+            const body = await readJsonBody(req);
+            if (!body.replay_id || !UUID_RE.test(body.replay_id)) {
+                sendJson(res, 400, { error: 'replay_id inválido' });
+                return true;
+            }
+            const replayRow = await StudioModel.getReplay(ownerId, body.replay_id);
+            if (!replayRow) {
+                sendJson(res, 404, { error: 'replay no encontrado o expirado' });
+                return true;
+            }
+            const norm = opt.normalize(body.options || {}, { strict: false });
+            const preset = opt.toRendererPreset(norm);
+            preset.video = { ...(preset.video || {}), backend: 'cpu' };
+            const tMs = Math.max(0, Math.min(600000, Math.round(Number(body.t_ms) || 0)));
+            const key = crypto
+                .createHash('sha256')
+                .update(JSON.stringify({ replay: replayRow.sha256, preset, tMs, skin: norm.skin_id || '' }))
+                .digest('hex')
+                .slice(0, 32);
+            const dedupeKey = `still:${key}`;
+            const task = await StudioModel.createTask({
+                type: 'preview_still',
+                ownerId,
+                priority: 10,
+                dedupeKey,
+                payload: {
+                    key,
+                    storage_path: replayRow.storage_path,
+                    beatmapset_id: replayRow.meta?.beatmapset_id || null,
+                    md5: replayRow.meta?.md5 || null,
+                    preset,
+                    t_ms: tMs,
+                    skin_opts: norm.skin_id ? { studio_skin_id: String(norm.skin_id) } : {}
+                }
+            });
+            if (task.status === 'done' && task.result?.storage_path) {
+                const sb = getSupabaseClient();
+                const { data } = await sb.storage.from(BUCKET).download(task.result.storage_path);
+                if (data) {
+                    const buf = Buffer.from(await data.arrayBuffer());
+                    res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': 'image/png', 'Content-Length': buf.length });
+                    res.end(buf);
+                    return true;
+                }
+            }
+            sendJson(res, 202, { status: task.status, task_id: task.id, image_url: `/studio/api/tasks/${task.id}/image` });
             return true;
         }
 

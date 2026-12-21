@@ -303,7 +303,31 @@ export async function mount(root) {
         }
         throw new Error(msg);
       }
-      const blob = await res.blob();
+      let blob;
+      if (res.status === 202) {
+        const queued = await res.json();
+        const taskId = queued.task_id;
+        let done = false;
+        for (let i = 0; i < 45; i++) {
+          await new Promise((r) => setTimeout(r, 2000));
+          if (token !== previewTokens[side]) return;
+          const tRes = await api(`/api/tasks/${taskId}`);
+          const st = tRes.task && tRes.task.status;
+          if (st === 'done') {
+            done = true;
+            break;
+          }
+          if (st === 'error') {
+            throw new Error((tRes.task && tRes.task.error) || 'error generando vista previa');
+          }
+        }
+        if (!done) throw new Error('tiempo de espera agotado generando vista previa');
+        const imgRes = await fetch(queued.image_url, { credentials: 'same-origin' });
+        if (!imgRes.ok) throw new Error('no se pudo cargar la imagen generada');
+        blob = await imgRes.blob();
+      } else {
+        blob = await res.blob();
+      }
       if (token !== previewTokens[side]) return;
       if (previewUrls[side]) URL.revokeObjectURL(previewUrls[side]);
       previewUrls[side] = URL.createObjectURL(blob);
