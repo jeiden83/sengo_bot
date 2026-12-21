@@ -891,8 +891,9 @@ async function handleStudioRequest(req, res, pathname) {
                 studio_options: norm
             };
             if (norm.skin_id && UUID_RE.test(String(norm.skin_id))) {
-                if (body.studio_skin === true) jobOptions.studio_skin_id = String(norm.skin_id);
-                else jobOptions.skin_id = String(norm.skin_id);
+                // En Studio online las skins del usuario viven en studio_skins (Drive privado).
+                if (body.catalog_skin === true) jobOptions.skin_id = String(norm.skin_id);
+                else jobOptions.studio_skin_id = String(norm.skin_id);
             }
             const job = await DroidRenderModel.createJobFromReplayPath({
                 discordId: profile?.discord_id || null,
