@@ -129,7 +129,7 @@ function skinCard(s, ctx = {}) {
       await api(`/api/skins/${s.id}`, { method: 'DELETE' });
       state.skins = state.skins.filter((x) => x.id !== s.id);
       toast('Skin borrada', 'ok');
-      render();
+      if (ctx && typeof ctx.onDeleted === 'function') ctx.onDeleted();
     } catch (e) {
       toast(e.message, 'error');
     }
@@ -297,7 +297,7 @@ export async function mount(root) {
       );
       return;
     }
-    const ctx = { isAdmin, onPublish: publishToggle };
+    const ctx = { isAdmin, onPublish: publishToggle, onDeleted: render };
     replace(
       listPanel,
       h('div', { class: 'panel-head' }, h('h3', null, 'Tus skins'), h('span', { class: 'meta' }, String(state.skins.length))),
