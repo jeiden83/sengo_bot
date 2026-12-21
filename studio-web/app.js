@@ -27,6 +27,7 @@ async function loadCore() {
     ? { ...meRes.user, name: meRes.user.username || meRes.user.name || 'usuario', local: false, anonymous: false }
     : { name: 'anónimo', is_admin: false, local: false, anonymous: true };
   state.deleteRenderEnabled = schemaRes.delete_render_enabled !== false;
+  state.mapUploadEnabled = schemaRes.map_upload_enabled !== false;
   applyServerTime(meRes.server_time);
   updateTopbar();
 }

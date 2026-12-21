@@ -181,6 +181,8 @@ async function getWorkersStatus() {
 function mapReplayRow(r) {
     if (!r) return null;
     const meta = r.meta && typeof r.meta === 'object' ? r.meta : {};
+    const mapMeta = meta.map && typeof meta.map === 'object' ? meta.map : null;
+    const modsText = meta.mods_text || (Array.isArray(meta.mods) ? meta.mods.join(' ') : (typeof meta.mods === 'string' ? meta.mods : ''));
     return {
         id: r.id,
         name: r.name,
@@ -191,8 +193,9 @@ function mapReplayRow(r) {
         inspect_error: r.inspect_error || null,
         title: meta.title || r.name.replace(/\.(odr|edr)$/i, ''),
         player: meta.player || null,
-        mods: meta.mods || [],
-        mods_text: meta.mods_text || '',
+        mods: modsText || '',
+        mods_list: Array.isArray(meta.mods) ? meta.mods : [],
+        mods_text: modsText || '',
         score: meta.score ?? null,
         max_combo: meta.max_combo ?? null,
         hit300: meta.hit300 ?? null,
@@ -203,8 +206,11 @@ function mapReplayRow(r) {
         md5: meta.md5 || null,
         cursor_end_ms: meta.cursor_end_ms ?? null,
         replay_objects: meta.replay_objects ?? null,
-        map_meta: meta.map || null,
-        has_map: !!meta.map,
+        objects: mapMeta ? mapMeta.objects : null,
+        map_start_ms: mapMeta ? mapMeta.start_ms : null,
+        map_end_ms: mapMeta ? mapMeta.end_ms : null,
+        map_meta: mapMeta,
+        has_map: !!mapMeta,
         created_at: r.created_at,
         expires_at: r.expires_at
     };
@@ -446,19 +452,44 @@ function mapJobToStudioRender(job) {
     if (!job) return null;
     const status = job.status === 'processing' ? 'running' : job.status;
     const hasVideo = !!(job.status === 'done' && !job.deleted_at && (job.drive_file_id || job.video_path));
+    const title = job.title || (job.replay_name ? String(job.replay_name).replace(/\.(odr|edr)$/i, '') : 'Replay');
+    let modsText = null;
+    if (job.replay_mods) {
+        try {
+            const parsed = JSON.parse(job.replay_mods);
+            modsText = Array.isArray(parsed) ? parsed.join(' ') : String(job.replay_mods);
+        } catch {
+            modsText = String(job.replay_mods);
+        }
+    }
+    const opts = job.options && typeof job.options === 'object' ? job.options : {};
+    const studioOpts = opts.studio_options && typeof opts.studio_options === 'object' ? opts.studio_options : opts;
+    let summary = '';
+    try {
+        summary = opt.summary(opt.normalize(studioOpts, { strict: false }));
+    } catch {
+        summary = `${opts.width || 1280}×${opts.height || 720}@${opts.fps || 60}`;
+    }
     return {
         id: job.id,
         replay_id: job.studio_replay_id || null,
         replay_name: job.replay_name || null,
+        replay: {
+            title,
+            name: job.replay_name || null,
+            player: job.player || null,
+            mods: modsText
+        },
         version: job.version || 1,
         preset_name: job.preset_name || null,
+        summary,
         status,
         stage: job.stage || job.status,
         progress: Number(job.progress) || 0,
-        title: job.title || (job.replay_name ? String(job.replay_name).replace(/\.(odr|edr)$/i, '') : 'Replay'),
+        title,
         player: job.player || null,
-        mods: job.replay_mods || null,
-        options: job.options || {},
+        mods: modsText,
+        options: opts,
         error: job.error || null,
         cached: !!job.cached,
         has_video: hasVideo,

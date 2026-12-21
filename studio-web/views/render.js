@@ -156,7 +156,7 @@ export async function mount(root) {
       if (mapFileInput.files && mapFileInput.files[0]) uploadReplayMap(mapFileInput.files[0], selected);
       mapFileInput.value = '';
     });
-    const mapCustom = selected
+    const mapCustom = selected && state.mapUploadEnabled !== false
       ? h(
           'div',
           { class: 'map-custom', style: { marginTop: '10px', display: 'grid', gap: '6px' } },
@@ -616,13 +616,23 @@ export async function mount(root) {
 
   const poll = setInterval(async () => {
     if (document.hidden) return;
-    if (!state.renders.some((r) => r.status === 'queued' || r.status === 'running')) return;
+    const hasPendingInspect = state.replays.some((x) => x.inspect_status === 'pending');
+    const hasActiveRender = state.renders.some((r) => r.status === 'queued' || r.status === 'running');
+    if (!hasPendingInspect && !hasActiveRender) return;
     try {
-      const res = await api('/api/renders?limit=150');
-      state.renders = res.renders || [];
-      refreshJobsWrap();
-      refreshReplayHistory();
-      refreshCta();
+      if (hasPendingInspect) {
+        const repRes = await api('/api/replays');
+        state.replays = repRes.replays || [];
+        renderReplayPanel();
+        loadEstimate();
+      }
+      if (hasActiveRender) {
+        const res = await api('/api/renders?limit=150');
+        state.renders = res.renders || [];
+        refreshJobsWrap();
+        refreshReplayHistory();
+        refreshCta();
+      }
     } catch {
       /* ignorar */
     }

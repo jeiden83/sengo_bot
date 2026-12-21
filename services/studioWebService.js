@@ -327,10 +327,15 @@ function parseReplayUpload(req, bodyBuf) {
     const ct = String(req.headers['content-type'] || '');
     const mBound = ct.match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
     if (!mBound) {
-        // Subida binaria directa con ?name=... o cabecera X-Filename
+        // Subida binaria directa con ?name=... o cabecera X-Filename (puede venir encodeURIComponent)
         const parsed = url.parse(req.url || '', true);
-        const name = String(req.headers['x-filename'] || parsed.query.name || 'replay.odr');
-        return { name, buffer: bodyBuf };
+        let rawName = String(req.headers['x-filename'] || parsed.query.name || 'replay.odr');
+        try {
+            rawName = decodeURIComponent(rawName);
+        } catch {
+            /* mantener rawName */
+        }
+        return { name: rawName, buffer: bodyBuf };
     }
     const boundary = Buffer.from(`--${mBound[1] || mBound[2]}`);
     let pos = bodyBuf.indexOf(boundary);
