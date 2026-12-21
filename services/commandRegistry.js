@@ -244,9 +244,14 @@ const FLAG_HANDLERS = {
         if (entities.renderSkin) args.push('-skin', entities.renderSkin);
         if (entities.renderResolution) args.push('-res', entities.renderResolution);
         if (entities.renderFps) args.push('-fps', String(entities.renderFps));
+        if (entities.renderPreset) args.push('-preset', entities.renderPreset);
+        else {
+            const presetMatch = entities.cleanText.match(/-preset\s+([^\s]+)/i);
+            if (presetMatch) args.push('-preset', presetMatch[1]);
+        }
         if (entities.cleanText.match(/\b(?:skins\s+disponibles|ver\s+skins|lista\s+de\s+skins|skins\s+de\s+(?:render|droid)|-skins)\b/i)) args.push('-skins');
         if (entities.cleanText.match(/\b(?:por\s+defecto|predeterminad[ao]|default|guardar\s+skin|-default|-setskin)\b/i)) args.push('-default');
-        if (entities.cleanText.match(/\b(?:config|configuraci[oó]n|preset)\b/i)) args.push('-config');
+        if (entities.cleanText.match(/\b(?:config|configuraci[oó]n|-config)\b/i)) args.push('-config');
         if (entities.cleanText.match(/\bskip\b/i)) args.push('-skip');
         return args.length > 0 ? args : null;
     },

@@ -5,6 +5,9 @@ const { t } = require("../../utils/i18n.js");
 const OrdrModel = require("../../models/OrdrModel.js");
 const DroidRenderModel = require("../../models/DroidRenderModel.js");
 const DroidSkinModel = require("../../models/DroidSkinModel.js");
+const StudioModel = require("../../models/StudioModel.js");
+const { getSupabaseClient } = require("../../db/database.js");
+const studioOpt = require("../../vendor/studio/options.js");
 const {
     doDroidQueueEmbed,
     doDroidProgressEmbed,
@@ -38,6 +41,9 @@ function parseDroidArgs(args = []) {
         } else if (arg === '-skin' && i + 1 < args.length) {
             options.skin = String(args[i + 1]).trim();
             i++;
+        } else if (arg === '-preset' && i + 1 < args.length) {
+            options.preset = String(args[i + 1]).trim();
+            i++;
         } else if (arg === '-setskin' && i + 1 < args.length) {
             options.skin = String(args[i + 1]).trim();
             options.saveDefault = true;
@@ -49,6 +55,61 @@ function parseDroidArgs(args = []) {
         }
     }
     return options;
+}
+
+/**
+ * Lista los presets disponibles para un usuario de Discord:
+ * presets propios en `studio_presets` (si tiene `studio_profiles` vinculado) + presets integrados.
+ */
+async function listPresetsForDiscordUser(discordId) {
+    const builtins = StudioModel.loadBuiltinPresets();
+    if (!discordId) return builtins;
+    const sb = getSupabaseClient();
+    if (!sb) return builtins;
+    try {
+        let profileId = null;
+        const { data: prof } = await sb
+            .from('studio_profiles')
+            .select('id')
+            .eq('discord_id', String(discordId))
+            .maybeSingle();
+        if (prof?.id) {
+            profileId = prof.id;
+        } else {
+            const { data: usr } = await sb
+                .from('users')
+                .select('osu_id')
+                .eq('discord_id', String(discordId))
+                .maybeSingle();
+            if (usr?.osu_id) {
+                const { data: p2 } = await sb
+                    .from('studio_profiles')
+                    .select('id')
+                    .eq('osu_id', String(usr.osu_id))
+                    .maybeSingle();
+                if (p2?.id) profileId = p2.id;
+            }
+        }
+        if (!profileId) return builtins;
+        return await StudioModel.listPresets(`user:${profileId}`);
+    } catch (err) {
+        console.warn('[DroidRender] Error listando presets de Studio:', err.message);
+        return builtins;
+    }
+}
+
+/**
+ * Resuelve un preset por nombre (exacto o coincidencia parcial única).
+ */
+async function resolveDroidPreset(discordId, query) {
+    const want = String(query || '').trim().toLowerCase();
+    if (!want) return { preset: null, matches: [] };
+    const all = await listPresetsForDiscordUser(discordId);
+    const exact = all.find(p => String(p.name || '').toLowerCase() === want || String(p.id || '').toLowerCase() === `builtin:${want}`);
+    if (exact) return { preset: exact, matches: [exact] };
+    const matches = all.filter(p => String(p.name || '').toLowerCase().includes(want));
+    if (matches.length === 1) return { preset: matches[0], matches };
+    return { preset: null, matches };
 }
 
 /**
@@ -153,6 +214,24 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
     const { message } = messages;
     const userId = message?.author?.id;
 
+    // 0. Resolver preset de Sengo Studio si se especificó -preset <nombre>
+    let selectedPreset = null;
+    if (options.preset) {
+        const resPreset = await resolveDroidPreset(userId, options.preset);
+        if (!resPreset.preset) {
+            const msg = resPreset.matches.length > 1
+                ? t(locale, 'render_droid.err_preset_ambiguous', {
+                    query: options.preset,
+                    list: resPreset.matches.slice(0, 8).map(p => `• \`${p.name}\``).join('\n')
+                })
+                : t(locale, 'render_droid.err_preset_not_found', { query: options.preset });
+            const pErr = new Error(msg);
+            pErr.isValidationError = true;
+            throw pErr;
+        }
+        selectedPreset = resPreset.preset;
+    }
+
     // 1. Resolver skin antes del cooldown y de subir el replay (fallo rápido si el slug no existe)
     let selectedSkin = null;
     if (options.skin) {
@@ -204,13 +283,24 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
         }
     }
 
-    const resolution = String(options.resolution || '1280x720').toLowerCase();
+    const presetNorm = selectedPreset ? studioOpt.normalize(selectedPreset.options || {}, { strict: false }) : null;
+    const presetVideo = presetNorm?.video || {};
+    const resolution = options.resolution
+        ? String(options.resolution).toLowerCase()
+        : (presetVideo.width && presetVideo.height ? `${presetVideo.width}x${presetVideo.height}` : '1280x720');
     const [w, h] = resolution.split('x').map(n => parseInt(n, 10));
     const width = w || 1280;
     const height = h || 720;
-    const fps = options.fps || 30;
+    const fps = options.fps || presetVideo.fps || 30;
 
     const jobOptions = { width, height, fps };
+    if (presetNorm) {
+        jobOptions.preset = studioOpt.toRendererPreset(presetNorm);
+        jobOptions.preset_name = selectedPreset.name;
+        if (!selectedSkin && presetNorm.skin_id) {
+            jobOptions.studio_skin_id = String(presetNorm.skin_id);
+        }
+    }
     if (options.no_cache) jobOptions.bypass_cache = true;
     if (selectedSkin) {
         jobOptions.skin_id = selectedSkin.id;
@@ -332,5 +422,7 @@ module.exports = {
     handleDroidSkinsList,
     handleDroidSetSkin,
     handleDroidAttachmentRender,
+    listPresetsForDiscordUser,
+    resolveDroidPreset,
     startDroidRenderFlow
 };

@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, Collection } = require("discord.js");
 const renderChatCommand = require("../chat/osu/render.js");
 const DroidSkinModel = require("../../models/DroidSkinModel.js");
+const { listPresetsForDiscordUser } = require("../utils/renderDroid.js");
 const { t } = require("../../utils/i18n.js");
 const { createSlashMessagesContext } = require("../utils/slashUtils.js");
 
@@ -63,6 +64,12 @@ const data = new SlashCommandBuilder()
                         { name: "120 FPS", value: 120 }
                     )
             )
+            .addStringOption(option =>
+                option.setName("preset")
+                    .setDescription("Preset de Sengo Studio (tuyos o integrados)")
+                    .setRequired(false)
+                    .setAutocomplete(true)
+            )
     )
     .addSubcommand(sub =>
         sub.setName("skins")
@@ -110,9 +117,11 @@ async function run(interaction, res) {
         const skin = interaction.options.getString("skin");
         const resolucion = interaction.options.getString("resolution");
         const fps = interaction.options.getInteger("fps");
+        const preset = interaction.options.getString("preset");
         if (skin) args.push("-skin", skin);
         if (resolucion) args.push("-res", resolucion);
         if (fps) args.push("-fps", String(fps));
+        if (preset) args.push("-preset", preset);
     } else if (subcommand === "skins") {
         const setSkin = interaction.options.getString("set");
         args = setSkin ? ["setskin", setSkin] : ["skins"];
@@ -139,9 +148,32 @@ async function autocomplete(interaction) {
     const focused = interaction.options.getFocused(true);
 
     const isDroidSkin = subcommand === "droid" && focused.name === "skin";
+    const isDroidPreset = subcommand === "droid" && focused.name === "preset";
     const isSkinsSet = subcommand === "skins" && focused.name === "set";
-    if (!isDroidSkin && !isSkinsSet) {
+    if (!isDroidSkin && !isDroidPreset && !isSkinsSet) {
         return interaction.respond([]);
+    }
+
+    if (isDroidPreset) {
+        try {
+            const query = String(focused.value || "").trim().toLowerCase();
+            const presets = await listPresetsForDiscordUser(interaction.user?.id);
+            const choices = [];
+            for (const p of presets) {
+                if (choices.length >= 25) break;
+                const name = String(p.name || "");
+                if (!name) continue;
+                if (!query || name.toLowerCase().includes(query)) {
+                    const label = `${name}${p.builtin ? ' (integrado)' : ''}`;
+                    choices.push({ name: label.slice(0, 100), value: name.slice(0, 100) });
+                }
+            }
+            await interaction.respond(choices);
+        } catch (err) {
+            console.error("[/render autocomplete] Error al listar presets:", err.message);
+            try { await interaction.respond([]); } catch {}
+        }
+        return;
     }
 
     try {
