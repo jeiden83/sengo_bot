@@ -29,6 +29,7 @@ async function loadCore() {
     : { name: 'anónimo', is_admin: false, local: false, anonymous: true };
   state.deleteRenderEnabled = schemaRes.delete_render_enabled !== false;
   state.mapUploadEnabled = schemaRes.map_upload_enabled !== false;
+  state.mode = schemaRes.mode || 'local';
   applyServerTime(meRes.server_time);
   updateTopbar();
   // Precarga ligera en segundo plano para que cambiar de pestaña sea instantáneo.

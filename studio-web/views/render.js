@@ -424,7 +424,9 @@ export async function mount(root) {
     const engineOk = state.engine && state.engine.exe && state.engine.exe.exists;
     renderBtn.disabled = !selectedReplayId || remaining > 0 || !engineOk;
     if (!engineOk) {
-      ctaNote.textContent = 'No se encontró sengo-render.exe: compila el renderer primero.';
+      ctaNote.textContent = state.mode === 'online'
+        ? 'No hay worker conectado en este momento: intenta más tarde.'
+        : 'No se encontró sengo-render.exe: compila el renderer primero.';
       ctaNote.classList.add('blocked');
     } else if (cd.exempt) {
       ctaNote.textContent = 'Cuenta admin: sin límite entre renders.';

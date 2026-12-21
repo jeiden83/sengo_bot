@@ -13,7 +13,7 @@ const studioDrive = require('../services/studioDrive.js');
 const PRESETS_DIR = path.join(process.cwd(), 'presets');
 const REPLAY_TTL_DAYS = Math.max(1, Number(process.env.STUDIO_REPLAY_TTL_DAYS || 7));
 const SESSION_TTL_DAYS = 30;
-const WORKER_ALIVE_MS = 45000;
+const WORKER_ALIVE_MS = 75000;
 
 let builtinPresetsCache = null;
 
