@@ -1009,6 +1009,15 @@ async function handleStudioRequest(req, res, pathname) {
                 }
                 // Fallback acordado: delegar extracción al worker local vía studio_tasks (priority 5)
                 const dedupeKey = `frame:${jobId}:${vMs}`;
+                const sbFrame = getSupabaseClient();
+                if (sbFrame) {
+                    await sbFrame
+                        .from('studio_tasks')
+                        .update({ status: 'error', error: 'reemplazada por frame más reciente', finished_at: new Date().toISOString() })
+                        .eq('owner_id', ownerId)
+                        .eq('type', 'frame')
+                        .eq('status', 'queued');
+                }
                 const task = await StudioModel.createTask({
                     type: 'frame',
                     ownerId,
