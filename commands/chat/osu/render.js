@@ -11,6 +11,7 @@ const {
     parseDroidArgs,
     findDroidAttachment,
     handleDroidSkinsList,
+    handleDroidStudioLink,
     handleDroidSetSkin,
     handleDroidAttachmentRender,
     startDroidRenderFlow
@@ -27,6 +28,9 @@ async function run(messages, args = []) {
 
     if (first === 'skins') {
         return handleDroidSkinsList(messages, locale);
+    }
+    if (first === 'studio') {
+        return handleDroidStudioLink(messages, locale);
     }
     if (first === 'config') {
         return handleOrdrConfig(messages, locale);

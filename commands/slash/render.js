@@ -66,7 +66,7 @@ const data = new SlashCommandBuilder()
             )
             .addStringOption(option =>
                 option.setName("preset")
-                    .setDescription("Preset de Sengo Studio (tuyos o integrados)")
+                    .setDescription("Preset de Sengo Studio (gestiona los tuyos con /render studio)")
                     .setRequired(false)
                     .setAutocomplete(true)
             )
@@ -80,6 +80,10 @@ const data = new SlashCommandBuilder()
                     .setRequired(false)
                     .setAutocomplete(true)
             )
+    )
+    .addSubcommand(sub =>
+        sub.setName("studio")
+            .setDescription("Abre Sengo Studio online para gestionar presets, skins y renders de osu!droid")
     )
     .addSubcommand(sub =>
         sub.setName("config")
@@ -125,6 +129,8 @@ async function run(interaction, res) {
     } else if (subcommand === "skins") {
         const setSkin = interaction.options.getString("set");
         args = setSkin ? ["setskin", setSkin] : ["skins"];
+    } else if (subcommand === "studio") {
+        args = ["studio"];
     } else if (subcommand === "config") {
         args = ["config"];
     }

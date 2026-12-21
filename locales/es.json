@@ -400,7 +400,7 @@
       "bancho_body": "• **Slash:** `/render osu` (archivo `.osr`, skin de o!rdr, resolución) y `/render config` (ver tu preset).\n• **Chat:** `.render [.osr] [-skin nombre] [-res 1280x720|1920x1080]` y `.render config` (`-config`).\n• *Tip:* Si respondes a un embed de una jugada Top Global, Sengo intentará descargar el `.osr` automáticamente.",
       "droid_title": "📱 osu!droid (Renderer de Sengo)",
       "droid_body": "• **Slash:** `/render droid` (`.odr`/`.edr`, skin con autocomplete, resolución y FPS) y `/render skins [set]` (listar o guardar predeterminada).\n• **Chat:** `.render [.odr/.edr] [-skin slug|nombre] [-res ...] [-fps 30|60|120]`, `.render skins` (`-skins`) y `.render setskin <slug|default>` (`-setskin`).\n• *Tip:* Tu skin predeterminada también se usa automáticamente en los botones de render de `.rs -droid`, `.top -droid` y `.c -droid`.",
-      "usage": "s.render osu [.osr] [-skin <nombre>] [-res 720p|1080p] : Render Bancho vía o!rdr\ns.render config : Ver tu preset de o!rdr\ns.render droid [.odr/.edr] [-skin <slug>] [-fps 30|60|120] [-preset <nombre>] : Render osu!droid\ns.render skins : Listar skins publicadas de osu!droid\ns.render setskin <slug|nombre|default> : Guardar skin predeterminada de droid"
+      "usage": "s.render osu [.osr] [-skin <nombre>] [-res 720p|1080p] : Render Bancho vía o!rdr\ns.render config : Ver tu preset de o!rdr\ns.render droid [.odr/.edr] [-skin <slug>] [-fps 30|60|120] [-preset <nombre>] : Render osu!droid\ns.render studio : Abrir Sengo Studio online (presets, skins e historial)\ns.render skins : Listar skins publicadas de osu!droid\ns.render setskin <slug|nombre|default> : Guardar skin predeterminada de droid"
     },
     "blacklist": {
       "header": "Gestión de Lista Negra (Blacklist)",
@@ -1929,8 +1929,11 @@
     "default_skin_saved": "✅ Skin predeterminada de osu!droid guardada: **{name}** (`{slug}`). Se usará automáticamente en tus renders y botones de `.rs`/`.top`/`.c`.",
     "default_skin_cleared": "✅ Skin predeterminada de osu!droid restablecida a la **Default**.",
     "err_expected_droid": "❌ Debes adjuntar un archivo `.odr` o `.edr` de osu!droid (o responder a un mensaje que lo contenga).",
-    "err_preset_not_found": "❌ No se encontró el preset `{query}`. Revisa tus presets en Sengo Studio o usa uno integrado (`default`, `1080p60`, `1440p60`, `720p120`).",
-    "err_preset_ambiguous": "⚠️ Varios presets coinciden con `{query}`:\n{list}\nUsa el nombre exacto."
+    "err_preset_not_found": "❌ No se encontró el preset `{query}`. Gestiona tus presets en [Sengo Studio]({url}) o usa uno integrado (`default`, `1080p60`, `1440p60`, `720p120`).",
+    "err_preset_ambiguous": "⚠️ Varios presets coinciden con `{query}`:\n{list}\nUsa el nombre exacto.",
+    "studio_btn": "Sengo Studio",
+    "studio_title": "Sengo Studio Online",
+    "studio_desc": "Crea y edita tus presets, sube skins privadas, revisa tu historial y previsualiza cambios antes de renderizar.\n\n[Abrir Sengo Studio]({url})"
   },
   "blacklist": {
     "user_blacklisted": "❌ No tienes permitido usar este comando o ejecutar Sengo porque te encuentras en la lista negra.",

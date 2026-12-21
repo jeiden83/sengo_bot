@@ -96,8 +96,35 @@ function doDroidProgressEmbed(message, job, options = {}, locale = 'es') {
         .setTimestamp();
 }
 
+function getStudioBaseUrl() {
+    const raw = (process.env.STUDIO_PUBLIC_URL || process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+    return raw || null;
+}
+
 /**
- * Embed final con el botón de descarga/visualización.
+ * Embed informativo con enlace directo a Sengo Studio online.
+ */
+function doDroidStudioEmbed(message, locale = 'es') {
+    const base = getStudioBaseUrl() || 'https://sengo-bot.wispbyte.app';
+    const studioUrl = `${base}/studio/`;
+    const embed = new EmbedBuilder()
+        .setTitle(t(locale, 'render_droid.studio_title'))
+        .setDescription(t(locale, 'render_droid.studio_desc', { url: studioUrl }))
+        .setURL(studioUrl)
+        .setColor(getEmbedColor(message))
+        .setFooter({ text: 'Sengo • Studio', iconURL: FOOTER_ICON })
+        .setTimestamp();
+    const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+            .setLabel(t(locale, 'render_droid.studio_btn'))
+            .setStyle(ButtonStyle.Link)
+            .setURL(studioUrl)
+    );
+    return { embed, components: [row] };
+}
+
+/**
+ * Embed final con el botón de descarga/visualización y acceso a Sengo Studio.
  * @param {object} message Mensaje de Discord
  * @param {object} job Fila de droid_render_jobs
  * @param {string} videoUrl URL del vídeo o página pública de visualización
@@ -126,16 +153,25 @@ function doDroidDoneEmbed(message, job, videoUrl, options = {}, locale = 'es', w
         embed.setImage(`${watchUrl}/thumb`);
     }
 
-    let components = [];
+    const buttons = [];
     if (videoUrl) {
-        const row = new ActionRowBuilder().addComponents(
+        buttons.push(
             new ButtonBuilder()
                 .setLabel(t(locale, 'render_droid.done_btn'))
                 .setStyle(ButtonStyle.Link)
                 .setURL(videoUrl)
         );
-        components = [row];
     }
+    const studioBase = getStudioBaseUrl();
+    if (studioBase) {
+        buttons.push(
+            new ButtonBuilder()
+                .setLabel(t(locale, 'render_droid.studio_btn'))
+                .setStyle(ButtonStyle.Link)
+                .setURL(`${studioBase}/studio/`)
+        );
+    }
+    const components = buttons.length ? [new ActionRowBuilder().addComponents(buttons)] : [];
     return { embed, components };
 }
 
@@ -193,5 +229,7 @@ module.exports = {
     doDroidDoneEmbed,
     doDroidErrorEmbed,
     doDroidSkinsListEmbed,
+    doDroidStudioEmbed,
+    getStudioBaseUrl,
     translateStage
 };

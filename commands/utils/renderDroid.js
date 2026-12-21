@@ -13,7 +13,9 @@ const {
     doDroidProgressEmbed,
     doDroidDoneEmbed,
     doDroidErrorEmbed,
-    doDroidSkinsListEmbed
+    doDroidSkinsListEmbed,
+    doDroidStudioEmbed,
+    getStudioBaseUrl
 } = require("../../views/droidRenderEmbeds.js");
 
 const RENDER_COOLDOWN_MS = 5 * 60 * 1000;
@@ -136,6 +138,14 @@ function findDroidAttachment(messages) {
 }
 
 /**
+ * Devuelve el embed con el enlace directo a Sengo Studio online (`s.render studio`).
+ */
+function handleDroidStudioLink(messages, locale = 'es') {
+    const { embed, components } = doDroidStudioEmbed(messages.message, locale);
+    return { embeds: [embed], components };
+}
+
+/**
  * Devuelve el embed con el catálogo de skins publicadas de osu!droid (`s.render skins` / `-skins`).
  */
 async function handleDroidSkinsList(messages, locale = 'es') {
@@ -224,7 +234,10 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
                     query: options.preset,
                     list: resPreset.matches.slice(0, 8).map(p => `• \`${p.name}\``).join('\n')
                 })
-                : t(locale, 'render_droid.err_preset_not_found', { query: options.preset });
+                : t(locale, 'render_droid.err_preset_not_found', {
+                    query: options.preset,
+                    url: `${getStudioBaseUrl() || 'https://sengo-bot.wispbyte.app'}/studio/#/presets`
+                });
             const pErr = new Error(msg);
             pErr.isValidationError = true;
             throw pErr;
@@ -420,6 +433,7 @@ module.exports = {
     parseDroidArgs,
     findDroidAttachment,
     handleDroidSkinsList,
+    handleDroidStudioLink,
     handleDroidSetSkin,
     handleDroidAttachmentRender,
     listPresetsForDiscordUser,
