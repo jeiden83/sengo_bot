@@ -25,6 +25,7 @@ let ffmpegAvailable = null; // null = sin probar, true/false cacheado
 let ffmpegBusy = false;
 const frameCache = new Map(); // `${jobId}:${vMs}` -> Buffer (máx 20 entradas)
 const skinTexZipCache = new Map(); // sha256 -> Buffer (máx 2 entradas para cuidar RAM)
+const skinTexInflight = new Map(); // sha256 -> Promise<Buffer> (evita N descargas simultáneas desde Drive)
 
 async function hasFfmpeg() {
     if (ffmpegAvailable !== null) return ffmpegAvailable;
@@ -1136,9 +1137,18 @@ async function handleStudioRequest(req, res, pathname) {
             }
             let zipBuf = skinTexZipCache.get(row.sha256);
             if (!zipBuf) {
-                zipBuf = await StudioModel.getSkinBuffer(row);
-                if (skinTexZipCache.size >= 2) skinTexZipCache.delete(skinTexZipCache.keys().next().value);
-                skinTexZipCache.set(row.sha256, zipBuf);
+                let p = skinTexInflight.get(row.sha256);
+                if (!p) {
+                    p = StudioModel.getSkinBuffer(row)
+                        .then((buf) => {
+                            if (skinTexZipCache.size >= 2) skinTexZipCache.delete(skinTexZipCache.keys().next().value);
+                            skinTexZipCache.set(row.sha256, buf);
+                            return buf;
+                        })
+                        .finally(() => skinTexInflight.delete(row.sha256));
+                    skinTexInflight.set(row.sha256, p);
+                }
+                zipBuf = await p;
             }
             const extracted = typeof skinParse.readEntryBuffer === 'function' ? skinParse.readEntryBuffer(zipBuf, entryName) : null;
             if (!extracted) {
