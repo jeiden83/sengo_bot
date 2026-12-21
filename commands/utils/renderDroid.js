@@ -272,11 +272,13 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
         if (!cur) continue;
 
         if (cur.status === 'done') {
-            const videoUrl = await DroidRenderModel.getVideoUrl(cur);
+            const studioBase = (process.env.STUDIO_PUBLIC_URL || process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+            const watchUrl = studioBase ? `${studioBase}/watch/${cur.id}` : null;
+            const videoUrl = watchUrl || (await DroidRenderModel.getVideoUrl(cur));
             DroidRenderModel.removeReplay(cur).catch(() => {});
             console.log(`[DroidRender] Render #${job.id} finalizado correctamente.`);
             try {
-                const { embed, components } = doDroidDoneEmbed(message, cur, videoUrl, ctx, locale);
+                const { embed, components } = doDroidDoneEmbed(message, cur, videoUrl, ctx, locale, watchUrl);
                 await sentMessage.edit({ embeds: [embed], components });
                 if (videoUrl) {
                     await sentMessage.channel.send({ content: videoUrl });

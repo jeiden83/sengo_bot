@@ -13,6 +13,7 @@ const OsuUserModel = require('../../models/OsuUserModel.js');
 const OsuScoreModel = require('../../models/OsuScoreModel.js');
 const { osuApiQueue } = require('../../utils/OsuApiQueue.js');
 const { getWebhookChannels } = require('../../db/database.js');
+const { handleWatchRequest } = require('../../services/watchService.js');
 
 // Caché en memoria para plantillas estáticas de Sengo Card / Mapper Studio
 const TEMPLATE_CACHE = new Map();
@@ -324,6 +325,20 @@ function startServer(client, dbRes, port, config) {
     const server = http.createServer(async (req, res) => {
         const parsedUrl = url.parse(req.url, true);
         const pathname = parsedUrl.pathname;
+
+        // Rutas públicas de Watch para renders de osu!droid (/watch/:id, /embed/:id, /api/watch/:id)
+        try {
+            if (await handleWatchRequest(req, res, pathname)) return;
+        } catch (err) {
+            console.error('[Watch] Error al procesar petición:', err.message);
+            if (!res.headersSent) {
+                res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('Error interno en watch');
+            } else {
+                res.destroy();
+            }
+            return;
+        }
 
         // Ruta GET /osu/:beatmapsetId para lanzar osu!direct en PC
         if (req.method === 'GET' && pathname && pathname.startsWith('/osu/')) {

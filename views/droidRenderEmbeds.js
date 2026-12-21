@@ -100,12 +100,13 @@ function doDroidProgressEmbed(message, job, options = {}, locale = 'es') {
  * Embed final con el botón de descarga/visualización.
  * @param {object} message Mensaje de Discord
  * @param {object} job Fila de droid_render_jobs
- * @param {string} videoUrl URL firmada del vídeo
+ * @param {string} videoUrl URL del vídeo o página pública de visualización
  * @param {object} options { resolution, fps, skin }
  * @param {string} locale
+ * @param {string|null} [watchUrl] URL pública /watch/<id> (opcional)
  * @returns {{ embed: EmbedBuilder, components: ActionRowBuilder[] }}
  */
-function doDroidDoneEmbed(message, job, videoUrl, options = {}, locale = 'es') {
+function doDroidDoneEmbed(message, job, videoUrl, options = {}, locale = 'es', watchUrl = null) {
     const sizeMb = job?.video_size ? `${(Number(job.video_size) / 1048576).toFixed(1)} MB` : 'N/A';
     const desc = describeJob(job, locale, 'render_droid.done_desc') + (job?.cached ? `\n\n${t(locale, 'render_droid.cached_note')}` : '');
     const embed = new EmbedBuilder()
@@ -119,6 +120,11 @@ function doDroidDoneEmbed(message, job, videoUrl, options = {}, locale = 'es') {
         .setColor(getEmbedColor(message))
         .setFooter({ text: `Sengo • osu!droid • #${shortId(job.id)}`, iconURL: FOOTER_ICON })
         .setTimestamp();
+
+    if (watchUrl) {
+        embed.setURL(watchUrl);
+        embed.setImage(`${watchUrl}/thumb`);
+    }
 
     let components = [];
     if (videoUrl) {
