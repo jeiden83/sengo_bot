@@ -291,31 +291,77 @@ function ensureSseLoop() {
 // Estimación pura desde metadatos del replay
 // ---------------------------------------------------------------------------
 
-function estimateRender(replayRow, rawOptions) {
+function estimateRender(replayRow, rawOptions, workerHardware = null, botSamples = []) {
     const o = opt.normalize(rawOptions || {}, { strict: false });
+    const v = o.video || {};
     const meta = replayRow?.meta && typeof replayRow.meta === 'object' ? replayRow.meta : {};
     const mapMeta = meta.map || null;
-    const rate = Number(o.rate) || 1;
+    const rate = Number(v.rate ?? o.rate) || 1;
     let durationMs = 120000;
     if (mapMeta && mapMeta.end_ms > mapMeta.start_ms) {
         durationMs = Math.max(5000, (mapMeta.end_ms - mapMeta.start_ms) / Math.max(0.25, rate));
     } else if (meta.cursor_end_ms > 0) {
         durationMs = Math.max(5000, meta.cursor_end_ms / Math.max(0.25, rate));
     }
-    const fps = Number(o.fps) || 60;
-    const frames = Math.round((durationMs / 1000) * fps);
-    const px = (Number(o.width) || 1280) * (Number(o.height) || 720);
-    // Heurística conservadora basada en 1280x720@60 (~180 frames/s típicos en laptop worker).
-    const pxFactor = Math.max(0.5, px / (1280 * 720));
-    const estRenderSec = Math.max(8, Math.round((frames / 160) * pxFactor * 1.15));
+
+    const hasGpu = !!(workerHardware && workerHardware.gpu);
+    // Calibración simple con muestras reales de droid_render_jobs (render_ms + total_frames)
+    const valid = (Array.isArray(botSamples) ? botSamples : []).filter(
+        (s) => s && s.render_ms > 1000 && s.total_frames > 100 && s.video_width > 0 && s.video_height > 0
+    );
+    let msPerFrameAt720p;
+    let source = 'default';
+    if (valid.length > 0) {
+        const rates = valid.map((s) => {
+            const pxScale = (s.video_width * s.video_height) / (1280 * 720);
+            return (s.render_ms / s.total_frames) / Math.max(0.4, pxScale);
+        });
+        msPerFrameAt720p = rates.reduce((a, b) => a + b, 0) / rates.length;
+        source = 'bot';
+    } else {
+        // Sin muestras: CPU sin GPU ~100 fps @ 720p (10 ms/f); con GPU ~180 fps @ 720p (5.6 ms/f)
+        msPerFrameAt720p = hasGpu ? 5.6 : 10.5;
+    }
+
+    const calcMs = (w, h, fps) => {
+        const frames = Math.round((durationMs / 1000) * fps);
+        const pxFactor = Math.max(0.5, (w * h) / (1280 * 720));
+        return { frames, estimated_ms: Math.max(8000, Math.round(frames * msPerFrameAt720p * pxFactor)) };
+    };
+
+    const width = Number(v.width ?? o.width) || 1280;
+    const height = Number(v.height ?? o.height) || 720;
+    const fps = Number(v.fps ?? o.fps) || 60;
+    const main = calcMs(width, height, fps);
+
+    const gridDefs = [
+        ['720p · 30', 1280, 720, 30],
+        ['720p · 60', 1280, 720, 60],
+        ['720p · 120', 1280, 720, 120],
+        ['1080p · 30', 1920, 1080, 30],
+        ['1080p · 60', 1920, 1080, 60],
+        ['1080p · 120', 1920, 1080, 120],
+        ['1440p · 60', 2560, 1440, 60],
+        ['1440p · 120', 2560, 1440, 120]
+    ];
+    const grid = gridDefs.map(([label, w, h, f]) => ({ label, width: w, height: h, fps: f, ...calcMs(w, h, f) }));
+
     return {
+        exact: !!mapMeta,
         duration_ms: Math.round(durationMs),
-        frames,
+        frames: main.frames,
         fps,
-        width: o.width,
-        height: o.height,
-        estimated_seconds: estRenderSec,
-        confidence: mapMeta ? 'medium' : 'low'
+        width,
+        height,
+        estimated_ms: main.estimated_ms,
+        estimated_seconds: Math.round(main.estimated_ms / 1000),
+        confidence: mapMeta ? 'medium' : 'low',
+        calib: {
+            source,
+            samples: { local: 0, bot: valid.length },
+            fit: null
+        },
+        grid
     };
 }
 
@@ -690,10 +736,30 @@ async function handleStudioRequest(req, res, pathname) {
         // 6. Estimate
         if (apiPath === '/estimate' && method === 'POST') {
             const body = await readJsonBody(req);
-            const replayRow = body.replay_id && UUID_RE.test(body.replay_id)
-                ? await StudioModel.getReplay(ownerId, body.replay_id)
-                : null;
-            sendJson(res, 200, estimateRender(replayRow, body.options || {}));
+            const [replayRow, ws] = await Promise.all([
+                body.replay_id && UUID_RE.test(body.replay_id)
+                    ? StudioModel.getReplay(ownerId, body.replay_id)
+                    : null,
+                StudioModel.getWorkersStatus()
+            ]);
+            let botSamples = [];
+            try {
+                const sb = getSupabaseClient();
+                if (sb) {
+                    const { data } = await sb
+                        .from(JOBS_TABLE)
+                        .select('render_ms,total_frames,video_width,video_height')
+                        .eq('status', 'done')
+                        .not('render_ms', 'is', null)
+                        .not('total_frames', 'is', null)
+                        .order('finished_at', { ascending: false })
+                        .limit(15);
+                    if (Array.isArray(data)) botSamples = data;
+                }
+            } catch {
+                botSamples = [];
+            }
+            sendJson(res, 200, estimateRender(replayRow, body.options || {}, ws.latest?.hardware || null, botSamples));
             return true;
         }
 
