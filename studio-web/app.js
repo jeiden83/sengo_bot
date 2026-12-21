@@ -1,6 +1,7 @@
 // Sengo Studio: router por hash, estado global, topbar y panel de usuario.
 import { h, replace, fmtEta, fmtDate } from './lib/dom.js';
 import { state, api, dispatch, toast, parseHash, applyServerTime, nowMs, draft } from './lib/store.js';
+import { initI18n } from './lib/i18n.js';
 import * as renderView from './views/render.js';
 import * as historyView from './views/history.js';
 import * as presetsView from './views/presets.js';
@@ -256,6 +257,7 @@ function initEvents() {
 }
 
 async function main() {
+  initI18n();
   const userBtn = document.getElementById('user-btn');
   userBtn.addEventListener('click', (e) => {
     e.stopPropagation();
