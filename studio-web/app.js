@@ -248,9 +248,12 @@ function initEvents() {
     if (document.hidden) return;
     try {
       const hres = await api('/api/health');
-      state.engine = hres.engine;
-      state.retentionDays = hres.retention_days;
-      updateTopbar();
+      if (hres && hres.engine) {
+        state.engine = hres.engine;
+        state.retentionDays = hres.retention_days ?? state.retentionDays;
+        updateTopbar();
+        dispatch('health', hres.engine);
+      }
     } catch {
       /* ignorar */
     }

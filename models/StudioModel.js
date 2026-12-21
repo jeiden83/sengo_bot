@@ -160,20 +160,28 @@ async function migrateAnonOwner(anonOwnerId, profileId) {
 // Workers / Health
 // ---------------------------------------------------------------------------
 
+let lastGoodWorkers = null; // ponytail: evita falsos "worker parado" por un error/timeout puntual de Supabase
+
 async function getWorkersStatus() {
     const supabase = getSupabaseClient();
-    if (!supabase) return { online: false, workers: [], activeJobs: 0 };
+    if (!supabase) return lastGoodWorkers || { online: false, workers: [], activeJobs: 0 };
     const { data, error } = await supabase.from('studio_workers').select('*');
-    if (error || !Array.isArray(data)) return { online: false, workers: [], activeJobs: 0 };
+    if (error || !Array.isArray(data)) {
+        if (lastGoodWorkers && Date.now() - lastGoodWorkers._at < 120000) return lastGoodWorkers;
+        return { online: false, workers: [], activeJobs: 0 };
+    }
     const now = Date.now();
     const alive = data.filter((w) => now - Date.parse(w.last_seen || 0) <= WORKER_ALIVE_MS);
     const activeJobs = alive.reduce((acc, w) => acc + (Number(w.active_jobs) || 0), 0);
-    return {
+    const res = {
         online: alive.length > 0,
         workers: alive,
         latest: alive[0] || data[0] || null,
-        activeJobs
+        activeJobs,
+        _at: now
     };
+    if (res.online) lastGoodWorkers = res;
+    return res;
 }
 
 // ---------------------------------------------------------------------------

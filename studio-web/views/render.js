@@ -615,6 +615,7 @@ export async function mount(root) {
     }
   });
   cleanupFns.push(offRender);
+  cleanupFns.push(on('health', refreshCta));
 
   const poll = setInterval(async () => {
     if (document.hidden) return;
