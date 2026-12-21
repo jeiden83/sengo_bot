@@ -1140,7 +1140,7 @@ async function handleStudioRequest(req, res, pathname) {
                 if (skinTexZipCache.size >= 2) skinTexZipCache.delete(skinTexZipCache.keys().next().value);
                 skinTexZipCache.set(row.sha256, zipBuf);
             }
-            const extracted = typeof skinParse.readZipEntry === 'function' ? skinParse.readZipEntry(zipBuf, entryName) : null;
+            const extracted = typeof skinParse.readEntryBuffer === 'function' ? skinParse.readEntryBuffer(zipBuf, entryName) : null;
             if (!extracted) {
                 sendText(res, 404, 'textura no encontrada');
                 return true;
