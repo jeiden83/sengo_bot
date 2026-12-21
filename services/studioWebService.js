@@ -1230,6 +1230,16 @@ async function handleStudioRequest(req, res, pathname) {
                 .digest('hex')
                 .slice(0, 32);
             const dedupeKey = `still:${key}`;
+            // Colapsar/invalidar previews aún en cola del mismo owner para no procesar cambios obsoletos
+            const sbCleanup = getSupabaseClient();
+            if (sbCleanup) {
+                await sbCleanup
+                    .from('studio_tasks')
+                    .update({ status: 'error', error: 'reemplazada por cambio más reciente', finished_at: new Date().toISOString() })
+                    .eq('owner_id', ownerId)
+                    .eq('type', 'preview_still')
+                    .eq('status', 'queued');
+            }
             const task = await StudioModel.createTask({
                 type: 'preview_still',
                 ownerId,
