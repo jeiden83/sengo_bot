@@ -37,7 +37,7 @@
   "audio": {
     "offset": 0,
     "volume": 1.0,
-    "bitrate": "192k",
+    "bitrate": "128k",
     "hitsounds": true,
     "hitsound_volume": 1.0
   },
