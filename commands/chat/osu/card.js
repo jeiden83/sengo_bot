@@ -222,7 +222,8 @@ async function run(messages, args) {
         // Buscar usuario vinculado del autor
         try {
             const linked = await OsuUserModel.getLinkedUser(res?.User, message.author.id);
-            if (isDroid) {
+            const effectiveServer = explicitServer || OsuUserModel.resolveDefaultServer(linked);
+            if (effectiveServer === "droid") {
                 if (linked && linked.droid_uid) {
                     osuUser = await getOsuUser({ username: [String(linked.droid_uid)], gamemode: "osu", server: "droid" });
                     targetMode = "osu";
@@ -237,7 +238,7 @@ async function run(messages, args) {
                 const queryUser = String(linked.osu_id || linked.username);
                 const linkedMode = (linked.main_gamemode && linked.main_gamemode !== "default") ? linked.main_gamemode : null;
                 const modeToQuery = explicitMode || linkedMode || undefined;
-                osuUser = await getOsuUser({ username: [queryUser], gamemode: modeToQuery, server: explicitServer || "bancho" });
+                osuUser = await getOsuUser({ username: [queryUser], gamemode: modeToQuery, server: effectiveServer });
                 fetchedMode = modeToQuery || "osu";
                 targetMode = explicitMode || linkedMode || osuUser?.playmode || "osu";
             }

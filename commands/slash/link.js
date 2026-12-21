@@ -11,7 +11,12 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(addModoOption)
-    .addStringOption(addServidorOption);
+    .addStringOption(addServidorOption)
+    .addBooleanOption(option =>
+        option.setName("default")
+            .setDescription("Guardar el servidor seleccionado como tu servidor predeterminado")
+            .setRequired(false)
+    );
 
 if (typeof data.setIntegrationTypes === "function") {
     data.setIntegrationTypes([0, 1]);
@@ -22,6 +27,9 @@ if (typeof data.setContexts === "function") {
 
 async function run(interaction, res) {
     const { args, messages } = parseOsuSlashArgs(interaction, res);
+    if (interaction.options.getBoolean("default")) {
+        args.push("-default");
+    }
     messages.isSlash = true;
     const result = await linkChatCommand.run(messages, args);
     return result || true;

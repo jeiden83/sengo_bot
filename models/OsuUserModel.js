@@ -2810,6 +2810,43 @@ async function setCountryScraped(countryCode, isScraped = true) {
     }
 }
 
+const VALID_OSU_SERVERS = new Set(['bancho', 'droid', 'gatari', 'mameosu']);
+
+function resolveDefaultServer(userFound) {
+    const saved = userFound?.osu_server ? String(userFound.osu_server).toLowerCase() : null;
+    if (saved && saved !== 'bancho' && VALID_OSU_SERVERS.has(saved)) {
+        return saved;
+    }
+    if (userFound && !userFound.osu_id && userFound.droid_uid) {
+        return 'droid';
+    }
+    return 'bancho';
+}
+
+async function setPreferredServer(discordId, server) {
+    const normalized = String(server || '').toLowerCase().trim();
+    if (!VALID_OSU_SERVERS.has(normalized)) {
+        return { success: false, error: 'INVALID_SERVER' };
+    }
+    const supabase = getSupabaseClient();
+    if (!supabase || !discordId) return { success: false, error: 'Database unavailable' };
+    try {
+        const { data, error } = await supabase
+            .from('users')
+            .upsert({
+                discord_id: discordId,
+                osu_server: normalized
+            }, { onConflict: 'discord_id' })
+            .select('discord_id, osu_server')
+            .single();
+        if (error) throw error;
+        return { success: true, server: normalized, data };
+    } catch (err) {
+        console.error(`Error al guardar servidor preferido para ${discordId}:`, err);
+        return { success: false, error: err.message || err };
+    }
+}
+
 async function setPreferredScoreMode(discordId, scoreMode) {
     const supabase = getSupabaseClient();
     if (!supabase) return;
@@ -3065,6 +3102,9 @@ const OsuUserModel = {
     NewloadToken,
     getOsuUser,
     getLinkedUser,
+    VALID_OSU_SERVERS,
+    resolveDefaultServer,
+    setPreferredServer,
     setPreferredScoreMode,
     setSkin,
     getSkin,

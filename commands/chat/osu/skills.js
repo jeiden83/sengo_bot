@@ -628,7 +628,8 @@ async function run(messages, args) {
     if (!osuUser || !osuUser.id) {
         try {
             const linked = await OsuUserModel.getLinkedUser(res?.User, message.author?.id);
-            const isDroid = explicitServer === "droid" || safeArgs.some(a => typeof a === "string" && ["-droid", "--droid", "-osudroid", "--osudroid", "droid", "osudroid"].includes(a.toLowerCase()));
+            const effectiveServer = explicitServer || OsuUserModel.resolveDefaultServer(linked);
+            const isDroid = effectiveServer === "droid" || safeArgs.some(a => typeof a === "string" && ["-droid", "--droid", "-osudroid", "--osudroid", "droid", "osudroid"].includes(a.toLowerCase()));
             if (isDroid) {
                 if (linked && linked.droid_uid) {
                     osuUser = await getOsuUser({ username: [String(linked.droid_uid)], gamemode: "osu", server: "droid" });
@@ -637,7 +638,7 @@ async function run(messages, args) {
                 }
             } else if (linked && (linked.osu_id || linked.username)) {
                 const queryUser = String(linked.osu_id || linked.username);
-                osuUser = await getOsuUser({ username: [queryUser], gamemode: targetMode, server: explicitServer || "bancho" });
+                osuUser = await getOsuUser({ username: [queryUser], gamemode: targetMode, server: effectiveServer });
             }
         } catch (err) {
             console.warn("[s.skills] Error al obtener usuario vinculado:", err.message);

@@ -310,8 +310,8 @@
     },
     "link": {
       "header": "Vincula tu cuenta de osu! con el bot",
-      "body": "Vincula tu usuario de Discord con tu cuenta de osu! de forma segura y privada usando OAuth.\nUsa el flag `-chat` si deseas vincularte usando el método tradicional (público).",
-      "usage": "s.link : Envía el enlace de vinculación seguro (OAuth) por privado.\ns.link -chat [usuario_osu] : Vincula tu cuenta de forma tradicional (pública).\ns.link unlink : Desvincula completamente tu cuenta."
+      "body": "Vincula tu usuario de Discord con tu cuenta de osu! (Bancho u osu!droid) o guarda tu servidor predeterminado (`bancho`, `droid`, `gatari`, `mameosu`).\nUsa el flag `-chat` si deseas vincularte usando el método tradicional (público).",
+      "usage": "s.link : Envía el enlace de vinculación seguro (OAuth) por privado.\ns.link -chat [usuario_osu] : Vincula tu cuenta de forma tradicional (pública).\ns.link -droid <nombre_o_uid> [-default] : Vincula tu cuenta de osu!droid.\ns.link -default <bancho|droid|gatari|mameosu> : Guarda tu servidor predeterminado.\ns.link -droid unlink : Desvincula tu cuenta de osu!droid.\ns.link unlink : Desvincula completamente tu cuenta."
     },
     "c": {
       "header": "El >c de toda la vida",
@@ -1125,7 +1125,11 @@
     "err_unexpected": "Ocurrió un error al intentar vincular tu cuenta.",
     "oauth_title": "Vinculación de Cuenta Segura - Sengo",
     "oauth_desc": "Para vincular tu cuenta de osu! de forma completamente segura y privada mediante la API oficial (OAuth), haz clic en el siguiente botón:\n\n👉 **[Autorizar Cuenta de osu!]({url})**\n\n**¿Por qué usar OAuth?**\n• **Seguridad**: No necesitamos tu contraseña.\n• **Pool de Soporte**: Tu cuenta ayudará a consultar rankings nacionales si tienes supporter.\n• **Privado**: Este proceso es completamente confidencial.",
-    "oauth_footer": "Sistema OAuth de Sengo v2"
+    "oauth_footer": "Sistema OAuth de Sengo v2",
+    "default_usage": "💡 Uso: `s.link -default <bancho|droid|gatari|mameosu>`",
+    "default_error": "❌ No se pudo guardar tu servidor predeterminado.",
+    "default_updated": "⚙️ Servidor predeterminado actualizado a **{server}**.",
+    "default_tip": "💡 Puedes usar `s.link -default {server}` para fijar **{server}** como tu servidor predeterminado."
   },
   "compare": {
     "searching_recent": "Buscando beatmap reciente en el canal...",

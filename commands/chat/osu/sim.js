@@ -314,6 +314,12 @@ async function run(messages, args) {
         return t(locale, 'sim.err_fetch_map');
     }
 
+    if (!simOptions.server && message.author?.id) {
+        const linkedForServer = await OsuUserModel.getLinkedUser(res?.User, message.author.id).catch(() => null);
+        if (linkedForServer) {
+            simOptions.server = OsuUserModel.resolveDefaultServer(linkedForServer);
+        }
+    }
     const isDroid = simOptions.server === 'droid';
     const requestedModeStr = isDroid ? 'osu' : (simOptions.mode || beatmapData.mode);
 

@@ -328,6 +328,14 @@ async function parsingCommandFunction(parsed_args, command_parameters) {
     // Buscamos el user linkeado con el bot 
     user_found = await OsuUserModel.getLinkedUser(res.User, discord_id);
 
+    // Si no se indicó servidor explícitamente, aplicar preferencia guardada (o droid si solo tiene droid vinculado)
+    if (!parsed_args.explicitServer && user_found) {
+        const defaultServer = OsuUserModel.resolveDefaultServer(user_found);
+        if (defaultServer && defaultServer !== 'bancho') {
+            parsed_args.server = defaultServer;
+        }
+    }
+
     // Si el parámetro resolveUserByIndex está habilitado, el usuario especificó un índice y es una respuesta
     if (command_parameters.resolveUserByIndex && parsed_args.explicitIndex && message.reference?.messageId && (!parsed_args.username || parsed_args.username.length === 0 || parsed_args.username[0] === "")) {
         try {
@@ -372,7 +380,7 @@ async function parsingCommandFunction(parsed_args, command_parameters) {
         // Aplicamos el comando con el linkeado al bot
         const defaultMode = (command_parameters.ignore_main_gamemode && gamemode) ? gamemode : user_found.main_gamemode;
         parsed_args.gamemode = defaultMode;
-        const fn_response = await command_function({ 'username': [user_found.osu_id], 'beatmap_url': beatmap_url, 'gamemode': defaultMode, 'locale': locale });
+        const fn_response = await command_function({ 'username': [user_found.osu_id], 'beatmap_url': beatmap_url, 'gamemode': defaultMode, 'server': parsed_args.server, 'locale': locale });
         return { 'fn_response': fn_response, 'user_found': user_found, 'reparsed_args': parsed_args };
         // Si hay args
     } else {
@@ -398,6 +406,10 @@ async function parsingCommandFunction(parsed_args, command_parameters) {
             const isDiscordId = /^\d{17,20}$/.test(arg_user);
             if (isDiscordId) {
                 user_found = await OsuUserModel.getLinkedUser(res.User, arg_user);
+
+                if (!parsed_args.explicitServer && user_found) {
+                    parsed_args.server = OsuUserModel.resolveDefaultServer(user_found);
+                }
 
                 if (parsed_args.server === 'droid') {
                     if (!user_found || !user_found.droid_uid) {
@@ -463,6 +475,7 @@ function argsParserNoCommand(args, options = {}) {
     let username = [];
     let gamemode = options.gamemode || args.gamemode || "";
     let server = options.server || args.server || "bancho";
+    let explicitServer = Boolean(options.server || args.server);
     let index = 1;
     let explicitIndex = false;
     let page = 1;
@@ -558,10 +571,12 @@ function argsParserNoCommand(args, options = {}) {
             }
             if (server_set[cleanArg]) {
                 server = server_set[cleanArg];
+                explicitServer = true;
                 return true;
             }
             if (['droid', 'osudroid'].includes(cleanArg)) {
                 server = 'droid';
+                explicitServer = true;
                 return true;
             }
             return false;
@@ -848,6 +863,7 @@ function argsParserNoCommand(args, options = {}) {
             }
             if (server_set[possible_val]) {
                 server = server_set[possible_val];
+                explicitServer = true;
                 continue;
             }
         }
@@ -1014,6 +1030,7 @@ function argsParserNoCommand(args, options = {}) {
                 const nextClean = next_arg.toLowerCase().replace(/^--?/, '');
                 if (server_set[nextClean]) {
                     server = server_set[nextClean];
+                    explicitServer = true;
                     skip_next = true;
                     continue;
                 } else if (!next_arg.startsWith("-") && !next_arg.startsWith("+")) {
@@ -1027,6 +1044,7 @@ function argsParserNoCommand(args, options = {}) {
             let next = arg.split("=")[1]?.toLowerCase().trim().replace(/^--?/, '');
             if (server_set[next]) {
                 server = server_set[next];
+                explicitServer = true;
                 continue;
             }
         }
@@ -1035,6 +1053,7 @@ function argsParserNoCommand(args, options = {}) {
             const nextClean = next.toLowerCase().replace(/^--?/, '');
             if (server_set[nextClean]) {
                 server = server_set[nextClean];
+                explicitServer = true;
                 continue;
             } else if (next.length > 0 && !next.startsWith("-") && !next.startsWith("+")) {
                 targetGuildId = next;
@@ -1046,6 +1065,7 @@ function argsParserNoCommand(args, options = {}) {
             const nextClean = next.toLowerCase().replace(/^--?/, '');
             if (server_set[nextClean]) {
                 server = server_set[nextClean];
+                explicitServer = true;
                 continue;
             } else if (next.length > 0 && !next.startsWith("-") && !next.startsWith("+")) {
                 targetGuildId = next;
@@ -1448,6 +1468,7 @@ function argsParserNoCommand(args, options = {}) {
         'username': [username.map(x => x.replace(/"/g, "")).join(" ").trim()],
         'gamemode': gamemode,
         'server': server,
+        'explicitServer': explicitServer,
         'index': index,
         'explicitIndex': explicitIndex,
         'page': page,

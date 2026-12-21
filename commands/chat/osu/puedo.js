@@ -675,7 +675,10 @@ async function run(messages, args) {
     let osuUser = null;
     let targetGamemode = options.mode;
 
-    const activeServer = options.server || 'bancho';
+    const authorLinkedForServer = (!options.server && message.author?.id)
+        ? await OsuUserModel.getLinkedUser(res?.User, message.author.id)
+        : null;
+    const activeServer = options.server || OsuUserModel.resolveDefaultServer(authorLinkedForServer);
     const isDroid = activeServer === 'droid';
 
     try {

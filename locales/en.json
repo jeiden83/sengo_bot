@@ -310,8 +310,8 @@
     },
     "link": {
       "header": "Link your osu! account with the bot",
-      "body": "Link your Discord user with your osu! account securely and privately using OAuth.\nUse the `-chat` flag if you want to link using the traditional (public) method.",
-      "usage": "s.link : Sends the secure linking link (OAuth) privately.\ns.link -chat [osu_user] : Link your account traditionally (public).\ns.link unlink : Completely unlink your account."
+      "body": "Link your Discord user with your osu! account (Bancho or osu!droid) or save your default server (`bancho`, `droid`, `gatari`, `mameosu`).\nUse the `-chat` flag if you want to link using the traditional (public) method.",
+      "usage": "s.link : Sends the secure linking link (OAuth) privately.\ns.link -chat [osu_user] : Link your account traditionally (public).\ns.link -droid <name_or_uid> [-default] : Link your osu!droid account.\ns.link -default <bancho|droid|gatari|mameosu> : Save your default server.\ns.link -droid unlink : Unlink your osu!droid account.\ns.link unlink : Completely unlink your account."
     },
     "c": {
       "header": "The classic compare command (>c)",
@@ -1125,7 +1125,11 @@
     "err_unexpected": "An error occurred while trying to link your account.",
     "oauth_title": "Secure Account Linking - Sengo",
     "oauth_desc": "To link your osu! account completely securely and privately via the official API (OAuth), click the button below:\n\n👉 **[Authorize osu! Account]({url})**\n\n**Why use OAuth?**\n• **Security**: We do not need your password.\n• **Supporter Pool**: Your account will help fetch national leaderboards if you have supporter.\n• **Private**: This process is completely confidential.",
-    "oauth_footer": "Sengo OAuth System v2"
+    "oauth_footer": "Sengo OAuth System v2",
+    "default_usage": "💡 Usage: `s.link -default <bancho|droid|gatari|mameosu>`",
+    "default_error": "❌ Could not save your default server.",
+    "default_updated": "⚙️ Default server updated to **{server}**.",
+    "default_tip": "💡 You can run `s.link -default {server}` to set **{server}** as your default server."
   },
   "compare": {
     "searching_recent": "Searching for recent beatmap in the channel...",

@@ -12,27 +12,87 @@ async function run(messages, args) {
     try {
         const discord_id = message.author.id;
 
+        const safeArgs = Array.isArray(args) ? args : [];
+        const respondText = async (text) => {
+            if (messages.isSlash && messages.interaction) {
+                await messages.interaction.reply({ content: text });
+                return true;
+            }
+            return text;
+        };
+
         // 1. Si se provee la palabra "unlink" o "desvincular"
-        const isUnlink = args && args.some(arg => typeof arg === 'string' && (arg.toLowerCase() === 'unlink' || arg.toLowerCase() === 'desvincular'));
-        
+        const isUnlink = safeArgs.some(arg => typeof arg === 'string' && (arg.toLowerCase() === 'unlink' || arg.toLowerCase() === 'desvincular'));
+        const isDefaultFlag = safeArgs.some(arg => typeof arg === 'string' && ['-default', '--default', '-def', '--def'].includes(arg.toLowerCase()));
+        const SERVER_ALIASES = {
+            bancho: 'bancho',
+            droid: 'droid', osudroid: 'droid', od: 'droid', odroid: 'droid', dpp: 'droid',
+            gatari: 'gatari',
+            mameosu: 'mameosu', mamesosu: 'mameosu', mosu: 'mameosu'
+        };
+        const normalizeServerToken = (raw) => {
+            if (!raw || typeof raw !== 'string') return null;
+            const key = raw.toLowerCase().replace(/^--?/, '').trim();
+            return SERVER_ALIASES[key] || null;
+        };
+        let requestedServer = null;
+        for (let i = 0; i < safeArgs.length; i++) {
+            const raw = safeArgs[i];
+            if (typeof raw !== 'string') continue;
+            const lower = raw.toLowerCase();
+            if (['-server', '--server', '-srv', '--srv'].includes(lower) && typeof safeArgs[i + 1] === 'string') {
+                const candidate = normalizeServerToken(safeArgs[i + 1]);
+                if (candidate) requestedServer = candidate;
+            } else if (lower.startsWith('-server=') || lower.startsWith('--server=') || lower.startsWith('-srv=') || lower.startsWith('--srv=')) {
+                const candidate = normalizeServerToken(raw.split('=')[1]);
+                if (candidate) requestedServer = candidate;
+            } else if (lower.startsWith('-default=') || lower.startsWith('--default=')) {
+                const candidate = normalizeServerToken(raw.split('=')[1]);
+                if (candidate) requestedServer = candidate;
+            } else {
+                const candidate = normalizeServerToken(raw);
+                if (candidate && (raw.startsWith('-') || isDefaultFlag)) {
+                    requestedServer = candidate;
+                }
+            }
+        }
+        const nonFlagTokens = safeArgs.filter(arg => {
+            if (typeof arg !== 'string') return false;
+            if (arg.startsWith('-')) return false;
+            const lower = arg.toLowerCase();
+            if (lower === 'unlink' || lower === 'desvincular') return false;
+            if (isDefaultFlag && normalizeServerToken(arg)) return false;
+            return true;
+        });
+
+        // 1.2. Cambiar servidor predeterminado sin vincular cuenta nueva (ej: s.link -default droid / s.link -server mameosu)
+        if (!isUnlink && (isDefaultFlag || (requestedServer && requestedServer !== 'droid')) && nonFlagTokens.length === 0) {
+            if (!requestedServer) {
+                return respondText(t(locale, 'link.default_usage'));
+            }
+            const prefRes = await OsuUserModel.setPreferredServer(discord_id, requestedServer);
+            if (!prefRes.success) {
+                return respondText(t(locale, 'link.default_error'));
+            }
+            return respondText(t(locale, 'link.default_updated', { server: requestedServer }));
+        }
+
         // 1.5. Flujo para osu!droid (-droid)
         const DROID_FLAGS = new Set(['-droid', '--droid', '-osudroid', '--osudroid', '-od', '-odroid']);
-        const isDroid = args && args.some(arg => typeof arg === 'string' && DROID_FLAGS.has(arg.toLowerCase()));
+        const isDroid = safeArgs.some(arg => typeof arg === 'string' && DROID_FLAGS.has(arg.toLowerCase()));
         if (isDroid) {
-            const respond = async (text) => {
-                if (messages.isSlash && messages.interaction) {
-                    await messages.interaction.reply({ content: text });
-                    return true;
-                }
-                return text;
-            };
+            const respond = respondText;
 
             if (isUnlink) {
+                const existing = await OsuUserModel.getLinkedUser(res?.User, discord_id);
                 await osuDroidModel.unlinkDroidUser(discord_id);
+                if (existing?.osu_server === 'droid') {
+                    await OsuUserModel.setPreferredServer(discord_id, 'bancho');
+                }
                 return respond(t(locale, 'droid.unlink_success') || '✅ Se ha desvinculado tu cuenta de osu!droid.');
             }
 
-            const target = args.filter(a => typeof a === 'string' && !a.startsWith('-')).join(' ').trim();
+            const target = safeArgs.filter(a => typeof a === 'string' && !a.startsWith('-')).join(' ').trim();
             if (!target) {
                 return respond(t(locale, 'droid.link_usage') || '💡 Uso: `s.link -droid <nombre_o_uid>`');
             }
@@ -48,8 +108,19 @@ async function run(messages, args) {
                 return respond(`❌ Error al vincular cuenta en la base de datos: ${linkRes.error}`);
             }
 
-            return respond(t(locale, 'droid.link_success', { username: profile.Username, uid: profile.UserId }) ||
-                `✅ Cuenta de osu!droid **${profile.Username}** (UID: \`${profile.UserId}\`) vinculada exitosamente.`);
+            // Si pasó -default o no tiene cuenta de Bancho vinculada, guardar droid como servidor preferido
+            const existingUser = await OsuUserModel.getLinkedUser(res?.User, discord_id);
+            const hasBancho = Boolean(existingUser && existingUser.osu_id);
+            let defaultNote = '';
+            if (isDefaultFlag || !hasBancho) {
+                await OsuUserModel.setPreferredServer(discord_id, 'droid');
+                defaultNote = `\n${t(locale, 'link.default_updated', { server: 'droid' })}`;
+            } else {
+                defaultNote = `\n${t(locale, 'link.default_tip', { server: 'droid' })}`;
+            }
+
+            return respond((t(locale, 'droid.link_success', { username: profile.Username, uid: profile.UserId }) ||
+                `✅ Cuenta de osu!droid **${profile.Username}** (UID: \`${profile.UserId}\`) vinculada exitosamente.`) + defaultNote);
         }
 
         // 2. Verificar si se solicitó explícitamente el flujo tradicional (chat)
@@ -171,5 +242,6 @@ run.description = {
     'body': t('es', 'commands.link.body'),
     'usage': t('es', 'commands.link.usage')
 };
+run.flags = ['-chat', '-droid', '-default', '-server', '-gatari', '-mameosu', '-bancho'];
 
-module.exports = { run, description: run.description };
+module.exports = { run, description: run.description, flags: run.flags };

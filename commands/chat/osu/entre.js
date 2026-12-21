@@ -17,6 +17,13 @@ async function run(messages, args) {
     let gamemode = parsed_args.gamemode;
     let server = parsed_args.server || "bancho";
 
+    if (!parsed_args.explicitServer) {
+        const author_linked = await OsuUserModel.getLinkedUser(res ? res.User : null, message.author.id);
+        if (author_linked) {
+            server = OsuUserModel.resolveDefaultServer(author_linked);
+        }
+    }
+
     let playerAInput, playerBInput;
 
     if (inputs.length === 0) {
