@@ -555,7 +555,7 @@ function serveStatic(req, res, pathname) {
         ...BASE_HEADERS,
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
         'Content-Length': buf.length,
-        'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300'
+        'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600'
     };
     if (ext === '.html') {
         headers['Content-Security-Policy'] = CSP_STUDIO;

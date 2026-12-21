@@ -30,6 +30,15 @@ async function loadCore() {
   state.mapUploadEnabled = schemaRes.map_upload_enabled !== false;
   applyServerTime(meRes.server_time);
   updateTopbar();
+  // Precarga ligera en segundo plano para que cambiar de pestaña sea instantáneo.
+  setTimeout(() => {
+    Promise.allSettled([
+      api('/api/replays').then((r) => { if (r && r.replays) state.replays = r.replays; }),
+      api('/api/renders?limit=150').then((r) => { if (r && r.renders) state.renders = r.renders; }),
+      api('/api/presets').then((r) => { if (r && (r.user || r.builtin)) state.presets = { user: r.user || [], builtin: r.builtin || [] }; }),
+      api('/api/skins').then((r) => { if (r && r.skins) state.skins = r.skins; })
+    ]);
+  }, 150);
 }
 
 function updateTopbar() {

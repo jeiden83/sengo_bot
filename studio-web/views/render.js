@@ -621,13 +621,13 @@ export async function mount(root) {
     if (!hasPendingInspect && !hasActiveRender) return;
     try {
       if (hasPendingInspect) {
-        const repRes = await api('/api/replays');
+        const repRes = await api('/api/replays', { cache: false });
         state.replays = repRes.replays || [];
         renderReplayPanel();
         loadEstimate();
       }
       if (hasActiveRender) {
-        const res = await api('/api/renders?limit=150');
+        const res = await api('/api/renders?limit=150', { cache: false });
         state.renders = res.renders || [];
         refreshJobsWrap();
         refreshReplayHistory();

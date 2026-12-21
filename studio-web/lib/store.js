@@ -37,39 +37,72 @@ export function dispatch(event, data) {
 }
 
 export const BASE = '/studio';
+const GET_CACHE_TTL_MS = 15000;
+const getCache = new Map(); // url -> { at, data }
+const getInflight = new Map(); // url -> Promise
 
-export async function api(path, { method = 'GET', body, headers = {}, raw = null } = {}) {
+export function clearApiCache() {
+  getCache.clear();
+}
+
+export async function api(path, { method = 'GET', body, headers = {}, raw = null, cache = true } = {}) {
   const target = path.startsWith('/api/') ? `${BASE}${path}` : path;
+  const upper = String(method || 'GET').toUpperCase();
+  const isCacheableGet =
+    cache &&
+    upper === 'GET' &&
+    /^\/studio\/api\/(replays|renders|presets|skins)(\?.*)?$/.test(target);
+
+  if (isCacheableGet) {
+    const hit = getCache.get(target);
+    if (hit && Date.now() - hit.at < GET_CACHE_TTL_MS) return hit.data;
+    if (getInflight.has(target)) return getInflight.get(target);
+  } else if (upper !== 'GET' && upper !== 'HEAD') {
+    // Cualquier mutación invalida la caché de lectura para evitar datos viejos.
+    getCache.clear();
+  }
+
   // X-Studio: el servidor exige esta cabecera en toda mutación (anti-CSRF).
-  const opts = { method, headers: { 'X-Studio': '1', ...headers }, credentials: 'same-origin' };
+  const opts = { method: upper, headers: { 'X-Studio': '1', ...headers }, credentials: 'same-origin' };
   if (raw !== null && raw !== undefined) {
     opts.body = raw;
   } else if (body !== undefined) {
     opts.headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
   }
-  let res;
-  try {
-    res = await fetch(target, opts);
-  } catch (e) {
-    const err = new Error('No hay conexión con el servidor de Sengo Studio');
-    err.status = 0;
-    throw err;
+  const run = (async () => {
+    let res;
+    try {
+      res = await fetch(target, opts);
+    } catch (e) {
+      const err = new Error('No hay conexión con el servidor de Sengo Studio');
+      err.status = 0;
+      throw err;
+    }
+    const text = await res.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = { error: text };
+    }
+    if (!res.ok) {
+      const err = new Error((data && data.error) || `Error ${res.status}`);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    if (isCacheableGet) {
+      getCache.set(target, { at: Date.now(), data });
+    }
+    return data;
+  })();
+
+  if (isCacheableGet) {
+    getInflight.set(target, run);
+    run.finally(() => getInflight.delete(target));
   }
-  const text = await res.text();
-  let data = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = { error: text };
-  }
-  if (!res.ok) {
-    const err = new Error((data && data.error) || `Error ${res.status}`);
-    err.status = res.status;
-    err.data = data;
-    throw err;
-  }
-  return data;
+  return run;
 }
 
 export function toast(message, kind = 'info', ms = 4200) {
