@@ -554,26 +554,30 @@ async function handleStudioRequest(req, res, pathname) {
         if (method === 'GET' && apiPath === '/health') {
             const ws = await StudioModel.getWorkersStatus();
             const activeGlobal = await StudioModel.countActiveRendersGlobal();
+            const workerInfo = {
+                running: ws.online,
+                count: ws.workers.length,
+                active_jobs: ws.activeJobs,
+                queue_global: activeGlobal,
+                last_seen: ws.latest?.last_seen || null
+            };
             sendJson(res, 200, {
                 ok: true,
                 mode: 'online',
+                retention_days: StudioModel.REPLAY_TTL_DAYS,
                 engine: {
                     mode: 'remote',
                     exe: {
                         exists: ws.online,
                         version: ws.latest?.version || null
                     },
+                    hardware: ws.latest?.hardware || null,
+                    worker: workerInfo,
                     ffmpeg: true,
                     ffprobe: true
                 },
                 hardware: ws.latest?.hardware || null,
-                worker: {
-                    running: ws.online,
-                    count: ws.workers.length,
-                    active_jobs: ws.activeJobs,
-                    queue_global: activeGlobal,
-                    last_seen: ws.latest?.last_seen || null
-                }
+                worker: workerInfo
             });
             return true;
         }
