@@ -2811,6 +2811,7 @@
       "osu": "Render an osu!standard (Bancho) .osr replay via o!rdr",
       "droid": "Render an osu!droid .odr/.edr replay with Sengo's renderer",
       "skins": "List published osu!droid skins or save your default skin",
+      "studio": "Open Sengo Studio online to manage osu!droid presets, skins, and renders",
       "config": "View your current o!rdr (Bancho) preset and configuration"
     },
     "track": {
