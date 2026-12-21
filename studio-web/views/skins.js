@@ -218,6 +218,39 @@ export async function mount(root) {
   });
 
   let busy = false;
+  const uploadProgressWrap = h('div', { class: 'skin-upload-bar', hidden: true });
+  const uploadProgressLabel = h('span', { class: 'small muted' }, '');
+  const uploadMeter = h('div', { class: 'meter', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, h('span', { style: { transform: 'scaleX(0)' } }));
+  const uploadIndet = h('div', { class: 'meter-indeterminate', hidden: true, style: { margin: '0', maxWidth: 'none' } }, h('span'));
+  uploadProgressWrap.append(uploadProgressLabel, uploadMeter, uploadIndet);
+
+  function uploadSkinWithProgress(file, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/studio/api/skins');
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('X-Studio', '1');
+      xhr.setRequestHeader('x-filename', encodeURIComponent(file.name));
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable) onProgress(Math.round((ev.loaded / ev.total) * 100), ev.loaded, ev.total);
+      };
+      xhr.upload.onload = () => onProgress(100, file.size, file.size, true);
+      xhr.onerror = () => reject(new Error('No hay conexión con el servidor'));
+      xhr.onload = () => {
+        let data = null;
+        try {
+          data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+        } catch {
+          data = { error: xhr.responseText };
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+        else reject(new Error((data && data.error) || `Error ${xhr.status}`));
+      };
+      xhr.send(file);
+    });
+  }
+
   async function upload(file) {
     if (busy) return;
     if (!/\.(osk|zip)$/i.test(file.name)) {
@@ -227,9 +260,25 @@ export async function mount(root) {
     busy = true;
     const status = drop.firstChild;
     const prev = status.textContent;
-    status.textContent = `Subiendo y analizando ${file.name} (${fmtBytes(file.size)})…`;
+    uploadProgressWrap.hidden = false;
+    uploadMeter.hidden = false;
+    uploadIndet.hidden = true;
+    uploadMeter.firstChild.style.transform = 'scaleX(0)';
+    uploadProgressLabel.textContent = `Subiendo ${file.name} (0%)…`;
+    status.textContent = `Subiendo ${file.name} (${fmtBytes(file.size)})…`;
     try {
-      const res = await api('/api/skins', { method: 'POST', raw: file, headers: { 'x-filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
+      const res = await uploadSkinWithProgress(file, (pct, loaded, total, processing) => {
+        if (processing) {
+          uploadMeter.hidden = true;
+          uploadIndet.hidden = false;
+          uploadProgressLabel.textContent = 'Analizando skin y subiendo a Google Drive…';
+          status.textContent = 'Analizando y guardando skin…';
+        } else {
+          uploadMeter.setAttribute('aria-valuenow', String(pct));
+          uploadMeter.firstChild.style.transform = `scaleX(${pct / 100})`;
+          uploadProgressLabel.textContent = `Subiendo ${file.name} (${pct}% · ${fmtBytes(loaded)} / ${fmtBytes(total)})…`;
+        }
+      });
       const meta = res.skin && res.skin.meta;
       const info = meta && meta.counts ? ` (${meta.counts.images} texturas, ${meta.counts.sounds} sonidos)` : '';
       toast(res.existed ? 'Esa skin ya estaba subida' : `Skin subida: ${res.skin.name}${info}`, 'ok');
@@ -238,6 +287,7 @@ export async function mount(root) {
     } catch (e) {
       toast(e.message, 'error');
     } finally {
+      uploadProgressWrap.hidden = true;
       status.textContent = prev;
       busy = false;
     }
@@ -286,6 +336,7 @@ export async function mount(root) {
       uploadPanel,
       h('div', { class: 'panel-head' }, h('h3', null, 'Subir skin'), h('span', { class: 'meta' }, 'se usa en Render → Skin')),
       drop,
+      uploadProgressWrap,
       h('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Formatos .osk o .zip (son el mismo contenedor zip). Se rechaza cualquier zip que no parezca una skin: tiene que traer skin.ini, skin.json o texturas/hitsounds reconocidos. Se analizan skin.ini / skin.json, texturas y compatibilidad con el renderer; las skins de osu!stable (skin.ini) también se aceptan y renderizan con el HUD por defecto de droid. El renderer la extrae en su caché la primera vez que se usa.'),
       isAdmin && catalog.error ? h('p', { class: 'small muted', style: { marginTop: '8px' } }, `Publicación al bot no disponible: ${catalog.error}`) : null
     );

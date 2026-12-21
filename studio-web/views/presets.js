@@ -288,8 +288,20 @@ export async function mount(root) {
     }
     const token = ++previewTokens[side];
     const opts = side === 'before' ? selected.baseOptions : selected.options;
-    status.hidden = false;
-    status.textContent = 'renderizando…';
+    const setProgress = (label, indeterminate = true) => {
+      status.hidden = false;
+      status.innerHTML = '';
+      const txt = document.createElement('div');
+      txt.textContent = label;
+      status.appendChild(txt);
+      if (indeterminate) {
+        const m = document.createElement('div');
+        m.className = 'meter-indeterminate';
+        m.appendChild(document.createElement('span'));
+        status.appendChild(m);
+      }
+    };
+    setProgress('enviando al worker…');
     img.hidden = true;
     try {
       const res = await fetch('/studio/api/preview/still', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Studio': '1' }, credentials: 'same-origin', body: JSON.stringify({ replay_id: previewReplayId, options: opts, t_ms: tMs }) });
@@ -307,15 +319,24 @@ export async function mount(root) {
       if (res.status === 202) {
         const queued = await res.json();
         const taskId = queued.task_id;
+        const t0 = Date.now();
         let done = false;
+        setProgress('en cola del worker…');
         for (let i = 0; i < 45; i++) {
-          await new Promise((r) => setTimeout(r, 2000));
+          await new Promise((r) => setTimeout(r, 1500));
           if (token !== previewTokens[side]) return;
           const tRes = await api(`/api/tasks/${taskId}`);
           const st = tRes.task && tRes.task.status;
+          const secs = Math.round((Date.now() - t0) / 1000);
           if (st === 'done') {
             done = true;
+            setProgress('descargando imagen…');
             break;
+          }
+          if (st === 'processing') {
+            setProgress(`renderizando en worker… (${secs} s)`);
+          } else if (st === 'queued') {
+            setProgress(`en cola del worker… (${secs} s)`);
           }
           if (st === 'error') {
             throw new Error((tRes.task && tRes.task.error) || 'error generando vista previa');
