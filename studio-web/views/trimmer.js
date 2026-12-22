@@ -92,11 +92,15 @@ export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChang
     updatePreviewDom();
 
     try {
+      // En la vista previa nunca aplicamos fade ni trim para que los bordes (inicio/fin) no salgan en negro.
+      const previewOpts = JSON.parse(JSON.stringify(opts));
+      previewOpts.trim = { start: null, end: null, fade_in: false, fade_out: false };
+      if (previewOpts.gameplay) previewOpts.gameplay.fade_ms = 0;
       const res = await fetch(`${apiBase}/api/preview/still`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Studio': '1' },
         credentials: 'same-origin',
-        body: JSON.stringify({ replay_id: rep.id, options: opts, t_ms: previewAtMs }),
+        body: JSON.stringify({ replay_id: rep.id, options: previewOpts, t_ms: previewAtMs }),
       });
       if (token !== previewToken) return;
       if (!res.ok) {
