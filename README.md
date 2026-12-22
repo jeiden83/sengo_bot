@@ -245,9 +245,9 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
     * *Chat:* `s.render [.osr]` (o respondiendo a un embed Top Global), `s.render osu ...`, `s.render config` (`-config`).
     * *Flags:* `-skin <nombre>` (skin de o!rdr; si se omite usa tu preset), `-res <1280x720|1920x1080>`.
   * **📱 osu!droid (Renderer propio de Sengo) — archivos `.odr` / `.edr`:**
-    * *Slash:* `/render droid [file] [skin] [resolution] [fps]` (con autocomplete de skins publicadas) y `/render skins [set]`.
-    * *Chat:* `s.render [.odr/.edr]`, `s.render droid ...`, `s.render skins` (`-skins`) y `s.render setskin <slug|nombre|default>` (`-setskin` / `-default`).
-    * *Flags:* `-skin <slug|nombre>` (búsqueda exacta o parcial en `droid_skins`), `-res <1280x720|1920x1080>`, `-fps <30|60|120>` (por defecto: 30 FPS), `-nocache`.
+    * *Slash:* `/render droid [file] [skin] [resolution] [fps] [preset] [trim]` (con autocomplete de skins publicadas y presets de Sengo Studio) y `/render skins [set]`.
+    * *Chat:* `s.render [.odr/.edr]`, `s.render droid ...`, `s.render studio`, `s.render skins` (`-skins`) y `s.render setskin <slug|nombre|default>` (`-setskin` / `-default`).
+    * *Flags:* `-skin <slug|nombre>` (búsqueda exacta o parcial en `droid_skins`), `-res <1280x720|1920x1080>`, `-fps <30|60|120>` (por defecto: 30 FPS), `-preset <nombre>`, `-trim <inicio-fin>` (ej. `-trim 0:55-1:05` o `-start`/`-end`, conservando combo/acc/PP exactos), `-nocache`.
     * *Skin predeterminada:* al guardarla con `/render skins set` o `s.render setskin`, se aplica automáticamente a los botones de render en `.rs -droid`, `.top -droid` y `.c -droid`.
 * **`s.card [usuario]`**
   Genera una tarjeta de perfil visual en Canvas con estadísticas, pilares de habilidades (Aim, Speed, Acc, Reading) y títulos dinámicos.

@@ -1,7 +1,8 @@
 // Vista Render: subir replay, elegir preset + resolución/fps + skin, estimado, renderizar y
 // ver la cola. El reproductor vive en Historial (esta vista enlaza cada generación).
 import { h, replace, btn, fmtBytes, fmtDur, fmtEta, fmtLeft, fmtDate, fmtAgo, debounce } from '../lib/dom.js';
-import { api, state, draft, toast, on, parseHash, setQuery, navigate, nowMs } from '../lib/store.js';
+import { api, BASE, state, draft, toast, on, parseHash, setQuery, navigate, nowMs } from '../lib/store.js';
+import { createTrimmer } from './trimmer.js';
 
 let cleanupFns = [];
 
@@ -105,7 +106,8 @@ export async function mount(root) {
       const res = await api('/api/replays', { method: 'POST', raw: file, headers: { 'x-filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
       await refreshData();
       selectedReplayId = res.replay.id;
-      draft.save({ replayId: selectedReplayId });
+      draft.data.options.trim = { start: null, end: null };
+      draft.save({ replayId: selectedReplayId, options: draft.data.options });
       setQuery({ replay: selectedReplayId });
       toast(res.existed ? 'Ese replay ya estaba cargado' : `Replay cargado: ${res.replay.title || res.replay.name}`, 'ok');
       if (!res.map_cached && !res.existed) toast('El mapa aún no está en caché: el estimado es aproximado hasta el primer render (que lo descarga).');
@@ -227,10 +229,14 @@ export async function mount(root) {
   }
 
   function selectReplay(id) {
+    if (selectedReplayId !== id) {
+      draft.data.options.trim = { start: null, end: null };
+    }
     selectedReplayId = id;
-    draft.save({ replayId: id });
+    draft.save({ replayId: id, options: draft.data.options });
     setQuery({ replay: id });
     renderReplayPanel();
+    trimmer.render();
     loadEstimate();
     refreshReplayHistory();
     refreshJobs();
@@ -259,7 +265,10 @@ export async function mount(root) {
       }
       const p = [...state.presets.user, ...state.presets.builtin].find((x) => x.id === id);
       if (!p) return;
-      draft.save({ presetId: id, presetName: p.name, options: mergeDeepSafe(state.defaults, p.options), presetUpdatedAt: p.updated_at || 'static' });
+      const prevTrim = draft.data.options?.trim ? { ...draft.data.options.trim } : { start: null, end: null };
+      const merged = mergeDeepSafe(state.defaults, p.options);
+      if (merged.trim.start == null && merged.trim.end == null) merged.trim = prevTrim;
+      draft.save({ presetId: id, presetName: p.name, options: merged, presetUpdatedAt: p.updated_at || 'static' });
       rebuildLeft();
       loadEstimate();
     });
@@ -570,18 +579,35 @@ export async function mount(root) {
   }
 
   // ---------------------------------------------------------------------
+  // Recorte visual (timeline + preview de frame)
+  // ---------------------------------------------------------------------
+
+  const trimmer = createTrimmer({
+    apiBase: BASE,
+    getReplay: () => state.replays.find((r) => r.id === selectedReplayId) || null,
+    getOptions: () => draft.data.options,
+    onTrimChange(nextTrim) {
+      draft.data.options.trim = { start: nextTrim.start ?? null, end: nextTrim.end ?? null };
+      draft.save({ options: draft.data.options });
+      scheduleEstimate();
+    },
+  });
+  cleanupFns.push(() => trimmer.destroy());
+
+  // ---------------------------------------------------------------------
   // Ensamblado + eventos
   // ---------------------------------------------------------------------
 
   function rebuildLeft() {
     renderReplayPanel();
     renderPresetPanel();
+    trimmer.render();
     renderEstimate();
     refreshCta();
   }
 
   left.append(replayPanel, presetPanel);
-  mid.append(jobsWrap, replayHistoryPanel);
+  mid.append(trimmer.el, jobsWrap, replayHistoryPanel);
   right.append(estimatePanel, ctaPanel);
 
   rebuildLeft();
@@ -627,6 +653,7 @@ export async function mount(root) {
         const repRes = await api('/api/replays', { cache: false });
         state.replays = repRes.replays || [];
         renderReplayPanel();
+        trimmer.render();
         loadEstimate();
       }
       if (hasActiveRender) {

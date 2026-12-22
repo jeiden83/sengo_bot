@@ -372,12 +372,25 @@ function estimateRender(replayRow, rawOptions, workerHardware = null, botSamples
     const v = o.video || {};
     const meta = replayRow?.meta && typeof replayRow.meta === 'object' ? replayRow.meta : {};
     const mapMeta = meta.map || null;
-    const rate = Number(v.rate ?? o.rate) || 1;
-    let durationMs = 120000;
-    if (mapMeta && mapMeta.end_ms > mapMeta.start_ms) {
-        durationMs = Math.max(5000, (mapMeta.end_ms - mapMeta.start_ms) / Math.max(0.25, rate));
+    const rate = Math.max(0.25, Number(v.rate ?? o.rate) || 1);
+    let startMs = 0;
+    let endMs = 120000;
+    if (mapMeta && Number.isFinite(mapMeta.start_ms) && Number.isFinite(mapMeta.end_ms) && mapMeta.end_ms > mapMeta.start_ms) {
+        startMs = mapMeta.start_ms;
+        endMs = mapMeta.end_ms;
     } else if (meta.cursor_end_ms > 0) {
-        durationMs = Math.max(5000, meta.cursor_end_ms / Math.max(0.25, rate));
+        startMs = 0;
+        endMs = Math.max(5000, Number(meta.cursor_end_ms) + 1500);
+    }
+    const baseEndMs = endMs;
+    if (o.trim && o.trim.start != null) startMs = Math.max(startMs, o.trim.start);
+    if (o.trim && o.trim.end != null) endMs = Math.min(endMs, o.trim.end);
+    if (endMs <= startMs) endMs = startMs + 1000;
+    let durationMs = Math.max(1000, (endMs - startMs) / rate);
+    const trimmedEnd = o.trim && o.trim.end != null && o.trim.end < baseEndMs - 100;
+    const completed = mapMeta && meta.objects != null && Number(meta.objects) === Number(meta.replay_objects);
+    if (o.hud && o.hud.enabled && o.hud.results && completed && !trimmedEnd) {
+        durationMs += (Number(o.hud.results_duration) || 10) * 1000;
     }
 
     const hasGpu = !!(workerHardware && workerHardware.gpu);

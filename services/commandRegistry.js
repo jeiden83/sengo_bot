@@ -249,6 +249,13 @@ const FLAG_HANDLERS = {
             const presetMatch = entities.cleanText.match(/-preset\s+([^\s]+)/i);
             if (presetMatch) args.push('-preset', presetMatch[1]);
         }
+        const trimFlag = entities.cleanText.match(/(?:-trim|-clip)\s+([0-9:.]+-[0-9:.]*|[0-9:.]*-[0-9:.]+)/i);
+        if (trimFlag) {
+            args.push('-trim', trimFlag[1]);
+        } else {
+            const nlTrim = entities.cleanText.match(/\b(?:del?|desde|from)\s+(\d{1,2}:\d{2}(?:\.\d+)?)\s+(?:al?|hasta|to)\s+(\d{1,2}:\d{2}(?:\.\d+)?)\b/i);
+            if (nlTrim) args.push('-trim', `${nlTrim[1]}-${nlTrim[2]}`);
+        }
         if (entities.cleanText.match(/\b(?:skins\s+disponibles|ver\s+skins|lista\s+de\s+skins|skins\s+de\s+(?:render|droid)|-skins)\b/i)) args.push('-skins');
         if (entities.cleanText.match(/\b(?:por\s+defecto|predeterminad[ao]|default|guardar\s+skin|-default|-setskin)\b/i)) args.push('-default');
         if (entities.cleanText.match(/\b(?:config|configuraci[oó]n|-config)\b/i)) args.push('-config');

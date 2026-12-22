@@ -23,10 +23,29 @@ const DROID_POLL_MS = 2500;
 const DROID_MAX_WAIT_MS = 45 * 60 * 1000;
 
 /**
+ * Convierte una marca de tiempo (`mm:ss`, `mm:ss.s`, `ss` o `ss.s`) a milisegundos.
+ * @param {string} raw
+ * @returns {number|null}
+ */
+function parseTrimTimestamp(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return null;
+    if (/^\d+(?:\.\d+)?$/.test(s)) return Math.round(Number(s) * 1000);
+    const parts = s.split(':').map(p => p.trim());
+    if (parts.length === 2 && parts.every(p => /^\d+(?:\.\d+)?$/.test(p))) {
+        return Math.round((Number(parts[0]) * 60 + Number(parts[1])) * 1000);
+    }
+    if (parts.length === 3 && parts.every(p => /^\d+(?:\.\d+)?$/.test(p))) {
+        return Math.round((Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2])) * 1000);
+    }
+    return NaN;
+}
+
+/**
  * Extrae opciones del render de osu!droid desde los argumentos del comando.
- * Soporta -res/-resolution, -fps, -skin, -default/-setskin y -nocache.
+ * Soporta -res/-resolution, -fps, -skin, -preset, -trim/-start/-end, -default/-setskin y -nocache.
  * @param {string[]} args
- * @returns {{ resolution?: string, fps?: number, skin?: string, saveDefault?: boolean, no_cache?: boolean }}
+ * @returns {{ resolution?: string, fps?: number, skin?: string, preset?: string, trimStart?: number|null, trimEnd?: number|null, trimInvalid?: boolean, saveDefault?: boolean, no_cache?: boolean }}
  */
 function parseDroidArgs(args = []) {
     const options = {};
@@ -45,6 +64,36 @@ function parseDroidArgs(args = []) {
             i++;
         } else if (arg === '-preset' && i + 1 < args.length) {
             options.preset = String(args[i + 1]).trim();
+            i++;
+        } else if ((arg === '-trim' || arg === '-clip') && i + 1 < args.length) {
+            const raw = String(args[i + 1]).trim();
+            const dash = raw.indexOf('-');
+            if (dash === -1) {
+                const startMs = parseTrimTimestamp(raw);
+                if (Number.isFinite(startMs)) options.trimStart = startMs;
+                else options.trimInvalid = true;
+            } else {
+                const left = raw.slice(0, dash).trim();
+                const right = raw.slice(dash + 1).trim();
+                const sMs = left ? parseTrimTimestamp(left) : null;
+                const eMs = right ? parseTrimTimestamp(right) : null;
+                if ((left && !Number.isFinite(sMs)) || (right && !Number.isFinite(eMs)) || (sMs == null && eMs == null)) {
+                    options.trimInvalid = true;
+                } else {
+                    if (sMs != null) options.trimStart = sMs;
+                    if (eMs != null) options.trimEnd = eMs;
+                }
+            }
+            i++;
+        } else if (arg === '-start' && i + 1 < args.length) {
+            const ms = parseTrimTimestamp(args[i + 1]);
+            if (Number.isFinite(ms)) options.trimStart = ms;
+            else options.trimInvalid = true;
+            i++;
+        } else if (arg === '-end' && i + 1 < args.length) {
+            const ms = parseTrimTimestamp(args[i + 1]);
+            if (Number.isFinite(ms)) options.trimEnd = ms;
+            else options.trimInvalid = true;
             i++;
         } else if (arg === '-setskin' && i + 1 < args.length) {
             options.skin = String(args[i + 1]).trim();
@@ -224,6 +273,14 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
     const { message } = messages;
     const userId = message?.author?.id;
 
+    // Validar recorte (-trim / -start / -end) antes de consumir cooldown o subir el replay
+    const hasTrim = options.trimStart != null || options.trimEnd != null;
+    if (options.trimInvalid || (options.trimStart != null && options.trimEnd != null && options.trimEnd <= options.trimStart)) {
+        const tErr = new Error(t(locale, 'render_droid.err_trim_invalid'));
+        tErr.isValidationError = true;
+        throw tErr;
+    }
+
     // 0. Resolver preset de Sengo Studio si se especificó -preset <nombre>
     let selectedPreset = null;
     if (options.preset) {
@@ -313,6 +370,13 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
         if (!selectedSkin && presetNorm.skin_id) {
             jobOptions.studio_skin_id = String(presetNorm.skin_id);
         }
+    }
+    if (hasTrim) {
+        jobOptions.preset = jobOptions.preset || {};
+        jobOptions.preset.trim = {
+            start: options.trimStart != null ? options.trimStart : (jobOptions.preset.trim?.start ?? null),
+            end: options.trimEnd != null ? options.trimEnd : (jobOptions.preset.trim?.end ?? null)
+        };
     }
     if (options.no_cache) jobOptions.bypass_cache = true;
     if (selectedSkin) {

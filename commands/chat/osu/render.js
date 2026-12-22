@@ -101,7 +101,7 @@ run.alias = {
     "render": { "args": "" }
 };
 
-run.flags = ['-skin', '-skins', '-setskin', '-default', '-res', '-resolution', '-fps', '-preset', '-nocache', '-config'];
+run.flags = ['-skin', '-skins', '-setskin', '-default', '-res', '-resolution', '-fps', '-preset', '-trim', '-start', '-end', '-nocache', '-config'];
 
 run.description = {
     'header': t('es', 'commands.render.header'),

@@ -229,6 +229,40 @@ export function createPlayer(render, replay, { onRefresh, onDeleted, expanded = 
     navigate('render', { replay: render.replay_id || undefined });
   });
 
+  // Recorte rápido desde el reproductor: marca inicio/fin sobre el vídeo y abre Render con ese tramo.
+  let clipStartMs = null;
+  let clipEndMs = null;
+  function currentMapMs() {
+    return Math.max(0, Math.round(startMap + (video.currentTime || 0) * 1000 * rate));
+  }
+  const clipStartBtn = btn('Marcar inicio', { variant: 'quiet', size: 'sm', title: 'Fija el instante actual del mapa como inicio de un recorte.' });
+  const clipEndBtn = btn('Marcar fin', { variant: 'quiet', size: 'sm', title: 'Fija el instante actual del mapa como fin de un recorte.' });
+  const clipGoBtn = btn('Recortar tramo', { variant: 'secondary', size: 'sm', disabled: true, title: 'Abre Render con este tramo preseleccionado para renderizar solo esa parte.' });
+  function refreshClipBtns() {
+    const sTxt = clipStartMs != null ? fmtClock(clipStartMs) : null;
+    const eTxt = clipEndMs != null ? fmtClock(clipEndMs) : null;
+    clipStartBtn.querySelector('span').textContent = sTxt ? `Inicio ${sTxt}` : 'Marcar inicio';
+    clipEndBtn.querySelector('span').textContent = eTxt ? `Fin ${eTxt}` : 'Marcar fin';
+    const valid = (clipStartMs != null || clipEndMs != null) && (clipStartMs == null || clipEndMs == null || clipEndMs > clipStartMs);
+    clipGoBtn.disabled = !valid;
+  }
+  clipStartBtn.addEventListener('click', () => {
+    clipStartMs = currentMapMs();
+    if (clipEndMs != null && clipEndMs <= clipStartMs) clipEndMs = null;
+    refreshClipBtns();
+  });
+  clipEndBtn.addEventListener('click', () => {
+    clipEndMs = currentMapMs();
+    if (clipStartMs != null && clipStartMs >= clipEndMs) clipStartMs = null;
+    refreshClipBtns();
+  });
+  clipGoBtn.addEventListener('click', () => {
+    const nextOpts = JSON.parse(JSON.stringify(options || {}));
+    nextOpts.trim = { start: clipStartMs, end: clipEndMs };
+    renderToDraft({ ...render, options: nextOpts });
+    navigate('render', { replay: render.replay_id || undefined });
+  });
+
   // Copiar contexto: guarda el PNG exacto del frame actual en cache/studio/debug/frames/<render>/
   // y copia al portapapeles un JSON con todo el contexto de la generación (render, replay,
   // preset, skin, opciones, frame, rutas). Listo para pegar en un chat de depuración.
@@ -457,6 +491,7 @@ export function createPlayer(render, replay, { onRefresh, onDeleted, expanded = 
         speedSel,
         h('label', { class: 'field-inline', title: 'Muestra el PNG exacto de ese frame (lo pide al servidor); útil para revisar detalles finos.' }, exactChk, h('span', { class: 'small' }, 'frame exacto'))
       ),
+      h('div', { class: 'transport-row' }, clipStartBtn, clipEndBtn, clipGoBtn),
       h('div', { class: 'player-meta' }, playRow, mapRow)
     )
   );

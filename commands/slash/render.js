@@ -70,6 +70,11 @@ const data = new SlashCommandBuilder()
                     .setRequired(false)
                     .setAutocomplete(true)
             )
+            .addStringOption(option =>
+                option.setName("trim")
+                    .setDescription("Tramo del mapa a renderizar (ej. 0:55-1:05 o 55-65)")
+                    .setRequired(false)
+            )
     )
     .addSubcommand(sub =>
         sub.setName("skins")
@@ -122,10 +127,12 @@ async function run(interaction, res) {
         const resolucion = interaction.options.getString("resolution");
         const fps = interaction.options.getInteger("fps");
         const preset = interaction.options.getString("preset");
+        const trim = interaction.options.getString("trim");
         if (skin) args.push("-skin", skin);
         if (resolucion) args.push("-res", resolucion);
         if (fps) args.push("-fps", String(fps));
         if (preset) args.push("-preset", preset);
+        if (trim) args.push("-trim", trim);
     } else if (subcommand === "skins") {
         const setSkin = interaction.options.getString("set");
         args = setSkin ? ["setskin", setSkin] : ["skins"];

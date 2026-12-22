@@ -400,7 +400,7 @@
       "bancho_body": "• **Slash:** `/render osu` (`.osr` file, o!rdr skin, resolution) and `/render config` (view your preset).\n• **Chat:** `.render [.osr] [-skin name] [-res 1280x720|1920x1080]` and `.render config` (`-config`).\n• *Tip:* Replying to a Top Global play embed will automatically try to download the `.osr`.",
       "droid_title": "📱 osu!droid (Sengo Renderer)",
       "droid_body": "• **Slash:** `/render droid` (`.odr`/`.edr`, skin with autocomplete, resolution and FPS) and `/render skins [set]` (list or save default skin).\n• **Chat:** `.render [.odr/.edr] [-skin slug|name] [-res ...] [-fps 30|60|120]`, `.render skins` (`-skins`) and `.render setskin <slug|default>` (`-setskin`).\n• *Tip:* Your default skin is also automatically used by the render buttons on `.rs -droid`, `.top -droid` and `.c -droid`.",
-      "usage": "s.render osu [.osr] [-skin <name>] [-res 720p|1080p] : Bancho render via o!rdr\ns.render config : View your o!rdr preset\ns.render droid [.odr/.edr] [-skin <slug>] [-fps 30|60|120] [-preset <name>] : osu!droid render\ns.render studio : Open Sengo Studio online (presets, skins & history)\ns.render skins : List published osu!droid skins\ns.render setskin <slug|name|default> : Save default droid skin"
+      "usage": "s.render osu [.osr] [-skin <name>] [-res 720p|1080p] : Bancho render via o!rdr\ns.render config : View your o!rdr preset\ns.render droid [.odr/.edr] [-skin <slug>] [-fps 30|60|120] [-preset <name>] [-trim 0:55-1:05] : osu!droid render\ns.render studio : Open Sengo Studio online (presets, skins & history)\ns.render skins : List published osu!droid skins\ns.render setskin <slug|name|default> : Save default droid skin"
     },
     "blacklist": {
       "header": "Blacklist Management",
@@ -1935,6 +1935,7 @@
     "err_expected_droid": "❌ Please attach an osu!droid `.odr` or `.edr` file (or reply to a message containing one).",
     "err_preset_not_found": "❌ Preset `{query}` was not found. Manage your presets in [Sengo Studio]({url}) or use a built-in one (`default`, `1080p60`, `1440p60`, `720p120`).",
     "err_preset_ambiguous": "⚠️ Multiple presets match `{query}`:\n{list}\nUse the exact name.",
+    "err_trim_invalid": "❌ Invalid trim range. Use `-trim start-end` in `m:ss` or seconds (e.g. `-trim 0:55-1:05`, `-trim 55-65`, or `-trim 1:10-`). End must be greater than start.",
     "studio_btn": "Sengo Studio",
     "studio_title": "Sengo Studio Online",
     "studio_desc": "Create and edit your presets, upload private skins, browse your history, and preview changes before rendering.\n\n[Open Sengo Studio]({url})"
