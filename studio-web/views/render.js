@@ -596,6 +596,18 @@ export async function mount(root) {
       draft.save({ options: draft.data.options });
       scheduleEstimate();
     },
+    async onReinspect(rep) {
+      try {
+        const res = await api(`/api/replays/${rep.id}/reinspect`, { method: 'POST' });
+        if (res && res.replay) {
+          const idx = state.replays.findIndex((x) => x.id === rep.id);
+          if (idx >= 0) state.replays[idx] = res.replay;
+          trimmer.render();
+        }
+      } catch {
+        /* silencioso: el recorte funciona igual sin gráfica */
+      }
+    },
   });
   cleanupFns.push(() => trimmer.destroy());
 
@@ -621,25 +633,29 @@ export async function mount(root) {
   refreshCta();
   loadEstimate();
 
-  // SSE: progreso en vivo y aviso al terminar
+  // SSE: progreso en vivo y aviso al terminar (solo cuando realmente transiciona desde queued/running)
   const offRender = on('render', (evt) => {
     const r = state.renders.find((x) => x.id === evt.id);
+    const prevStatus = r ? r.status : null;
+    const wasActive = prevStatus === 'queued' || prevStatus === 'running';
     if (r) Object.assign(r, evt, { replay: r.replay });
     if (evt.status === 'done' || evt.status === 'error' || evt.status === 'canceled') {
       const target = state.renders.find((x) => x.id === evt.id);
-      if (evt.status === 'done' && target) {
+      if (wasActive && evt.status === 'done' && target) {
         toast(`Render v${target.version} listo: púlsalo en «Generaciones de este replay» para verlo en el Historial`, 'ok', 6000);
-      } else if (evt.status === 'error' && target) {
+      } else if (wasActive && evt.status === 'error' && target) {
         toast(`Render v${target.version} falló: ${target.error || 'error'}`, 'error', 6000);
       }
-      const now = Date.now();
-      if (now - lastEventRefresh > 300) {
-        lastEventRefresh = now;
-        refreshData().then(() => {
-          refreshJobsWrap();
-          refreshReplayHistory();
-          refreshCta();
-        });
+      if (wasActive) {
+        const now = Date.now();
+        if (now - lastEventRefresh > 300) {
+          lastEventRefresh = now;
+          refreshData().then(() => {
+            refreshJobsWrap();
+            refreshReplayHistory();
+            refreshCta();
+          });
+        }
       }
     } else if (r) {
       refreshJobsWrap();

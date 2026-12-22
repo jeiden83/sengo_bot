@@ -309,6 +309,33 @@ async function createReplay({ ownerId, name, buffer }) {
     return { replay: mapReplayRow(data), raw: data, deduped: false };
 }
 
+/** Re-encola inspect para un replay antiguo que aún no tiene map_meta.timeline (densidad/misses/breaks). */
+async function reinspectReplay(ownerId, replayId) {
+    const supabase = getSupabaseClient();
+    if (!supabase || !replayId) return null;
+    const row = await getReplay(ownerId, replayId);
+    if (!row) return null;
+    const hasTimeline = !!(row.meta && row.meta.map && row.meta.map.timeline && Array.isArray(row.meta.map.timeline.buckets));
+    if (hasTimeline) return { replay: mapReplayRow(row), queued: false };
+    if (row.inspect_status === 'pending') return { replay: mapReplayRow(row), queued: true };
+
+    await supabase
+        .from('studio_replays')
+        .update({ inspect_status: 'pending', inspect_error: null })
+        .eq('id', row.id)
+        .eq('owner_id', ownerId);
+
+    await createTask({
+        type: 'inspect',
+        ownerId,
+        priority: 1,
+        dedupeKey: `reinspect:${row.id}`,
+        payload: { replay_id: row.id, storage_path: row.storage_path, name: row.name }
+    });
+
+    return { replay: mapReplayRow({ ...row, inspect_status: 'pending' }), queued: true };
+}
+
 async function deleteReplay(ownerId, replayId) {
     const supabase = getSupabaseClient();
     if (!supabase) return false;
@@ -738,6 +765,7 @@ module.exports = {
     listReplays,
     getReplay,
     createReplay,
+    reinspectReplay,
     deleteReplay,
     cleanupExpiredReplays,
     listPresets,

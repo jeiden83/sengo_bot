@@ -25,8 +25,9 @@ export function parseTimeInput(raw) {
   return NaN;
 }
 
-export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChange }) {
+export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChange, onReinspect = null }) {
   const panel = h('section', { class: 'panel trimmer' });
+  const reinspectRequested = new Set();
   let previewToken = 0;
   let previewUrl = null;
   let previewAtMs = null;
@@ -336,6 +337,12 @@ export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChang
       return;
     }
 
+    // Si el usuario abre Recorte en un replay antiguo sin timeline (densidad/misses), pedir re-inspect una vez.
+    if (!b.timeline && onReinspect && rep.inspect_status !== 'pending' && !reinspectRequested.has(rep.id)) {
+      reinspectRequested.add(rep.id);
+      Promise.resolve(onReinspect(rep)).catch(() => {});
+    }
+
     // Stage 16:9
     stageImg = h('img', { alt: 'Vista previa del punto de corte', hidden: true });
     stageStatus = h('span', { class: 'small muted trimmer-stage-msg' });
@@ -564,6 +571,7 @@ export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChang
     const missCount = b.timeline && Array.isArray(b.timeline.misses) ? b.timeline.misses.length : 0;
     const legendParts = [
       `${fmtTimeInput(b.minMs)} — ${fmtTimeInput(b.maxMs)}`,
+      !b.timeline && rep.inspect_status === 'pending' ? 'cargando gráfica…' : null,
       missCount > 0 ? `${missCount} miss${missCount === 1 ? '' : 'es'} en rojo` : null,
     ].filter(Boolean);
 

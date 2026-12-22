@@ -334,9 +334,14 @@ async function pollActiveRendersForSse() {
             .limit(40);
         for (const row of data || []) {
             const sig = `${row.updated_at}|${row.status}|${row.stage}|${row.progress}`;
-            if (lastRendersSnapshot.get(row.id) !== sig) {
+            const prev = lastRendersSnapshot.get(row.id);
+            if (prev !== sig) {
                 lastRendersSnapshot.set(row.id, sig);
-                broadcastRenderEvent(row);
+                // No difundir jobs ya terminados (done/error/canceled) la primera vez que entran al snapshot.
+                const isTerminal = row.status === 'done' || row.status === 'error' || row.status === 'canceled';
+                if (prev !== undefined || !isTerminal) {
+                    broadcastRenderEvent(row);
+                }
             }
         }
         if (lastRendersSnapshot.size > 400) {
@@ -782,6 +787,13 @@ async function handleStudioRequest(req, res, pathname) {
             }
             const { replay, deduped } = await StudioModel.createReplay({ ownerId, name, buffer });
             sendJson(res, deduped ? 200 : 201, { replay, deduped });
+            return true;
+        }
+
+        const mReplayReinspect = /^\/replays\/([0-9a-fA-F-]{36})\/reinspect$/.exec(apiPath);
+        if (mReplayReinspect && method === 'POST') {
+            const out = await StudioModel.reinspectReplay(ownerId, mReplayReinspect[1]);
+            sendJson(res, out ? 200 : 404, out || { error: 'replay no encontrado' });
             return true;
         }
 
