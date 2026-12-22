@@ -311,7 +311,7 @@ async function chatCommand(intialized_data, command_data) {
         }
 
         // Detección automática de sugerencias de optimización para el usuario
-        if (found_command && found_command.type === "osu" && command !== "bn") {
+        if (found_command && found_command.type === "osu" && mainCommand !== "bn" && mainCommand !== "link") {
             try {
                 const { argsParserNoCommand } = require("./utils/argsParser.js");
                 const OsuUserModel = require("../models/OsuUserModel.js");
