@@ -290,10 +290,10 @@ export function createPlayer(render, replay, { onRefresh, onDeleted, expanded = 
       const res = await api(`/api/renders/${render.id}/context`, { method: 'POST', body: { v_ms: vMs } });
       const text = JSON.stringify(res.context, null, 2);
       const ok = await copyText(text);
-      const p = res.context.frame.saved_path || res.context.frame.context_txt || '(sin frame)';
-      if (ok) toast(`Contexto copiado (${text.length} caracteres) · frame en ${p}`, 'ok', 7000);
+      const p = res.context?.frame?.saved_path || res.context?.frame?.context_txt || '';
+      if (ok) toast(`Contexto copiado (${text.length} caracteres)${p ? ` · frame en ${p}` : ''}`, 'ok', 7000);
       else {
-        toast(`Portapapeles bloqueado; copia desde el cuadro (guardado en ${p})`, 'error', 6000);
+        toast(`Portapapeles bloqueado; copia desde el cuadro${p ? ` (guardado en ${p})` : ''}`, 'error', 6000);
         showContextFallback(text);
       }
     } catch (e) {
