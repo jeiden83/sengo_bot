@@ -591,6 +591,8 @@ tbody tr[aria-current="true"] { background: var(--color-paper-3); box-shadow: in
 
 /* ---------- trimmer (recorte visual) ---------- */
 
+.trimmer-collapsed { padding-block: var(--space-3); }
+.trimmer-bar-head { margin-bottom: 0; }
 .trimmer-stage {
   position: relative;
   aspect-ratio: 16 / 9;

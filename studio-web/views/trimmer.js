@@ -34,6 +34,7 @@ export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChang
   let previewErr = null;
   let previewStatusTxt = '';
   let lastReplayId = null;
+  let expanded = false;
 
   function boundsFor(rep) {
     if (!rep) return null;
@@ -274,6 +275,8 @@ export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChang
       previewAtMs = null;
       previewLoading = false;
       previewErr = null;
+      const tInit = getOptions()?.trim || {};
+      expanded = tInit.start != null || tInit.end != null;
     }
 
     const b = boundsFor(rep);
@@ -285,6 +288,46 @@ export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChang
     const metaTxt = r.isTrimmed
       ? `${fmtTimeInput(r.startMs)} → ${fmtTimeInput(r.endMs)} · ${fmtDur(clipVideoMs)}`
       : `mapa completo · ${fmtDur(clipVideoMs)}`;
+
+    // Estado plegado (opt-in por defecto): una sola fila limpia para no estorbar al flujo normal.
+    panel.classList.toggle('trimmer-collapsed', !expanded);
+    if (!expanded) {
+      const openBtn = btn(r.isTrimmed ? 'Editar corte' : 'Recortar tramo', {
+        variant: 'secondary',
+        size: 'sm',
+        onClick: () => {
+          expanded = true;
+          render();
+        },
+        title: 'Abre el selector visual para renderizar solo una parte del mapa con combo, acc y PP exactos.',
+      });
+      const clearBtn = r.isTrimmed
+        ? btn('Mapa completo', {
+            variant: 'quiet',
+            size: 'sm',
+            onClick: () => {
+              onTrimChange({ start: null, end: null });
+              render();
+            },
+            title: 'Quita el recorte y vuelve a renderizar el mapa entero.',
+          })
+        : null;
+      replace(
+        panel,
+        h(
+          'div',
+          { class: 'panel-head trimmer-bar-head' },
+          h(
+            'div',
+            { class: 'row' },
+            h('h3', { title: 'Opcional: renderiza solo un tramo del mapa conservando combo, accuracy, score y PP.' }, 'Recorte'),
+            h('span', { class: r.isTrimmed ? 'tag tag-accent tabular' : 'meta tabular' }, metaTxt)
+          ),
+          h('div', { class: 'row' }, clearBtn, openBtn)
+        )
+      );
+      return;
+    }
 
     // Stage 16:9
     stageImg = h('img', { alt: 'Vista previa del punto de corte', hidden: true });
@@ -484,13 +527,23 @@ export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChang
       missCount > 0 ? `${missCount} miss${missCount === 1 ? '' : 'es'} en rojo` : null,
     ].filter(Boolean);
 
+    const hideBtn = btn('Ocultar', {
+      variant: 'quiet',
+      size: 'sm',
+      onClick: () => {
+        expanded = false;
+        render();
+      },
+      title: 'Pliega el selector de recorte (si hay un corte marcado, se conserva activo).',
+    });
+
     replace(
       panel,
       h(
         'div',
         { class: 'panel-head' },
         h('h3', { title: 'Marca el tramo del mapa que quieres renderizar. El vídeo conservará el combo, la accuracy, el score y el PP exactos de ese instante.' }, 'Recorte'),
-        metaSpan
+        h('div', { class: 'row' }, metaSpan, hideBtn)
       ),
       stage,
       h('div', { class: 'row-between', style: { marginTop: '6px', marginBottom: '10px' } }, stageStamp, h('div', { class: 'row' }, previewStartBtn, previewEndBtn, resetBtn)),
