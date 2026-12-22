@@ -156,6 +156,7 @@ const EN = {
   'Bitrate de audio': 'Audio bitrate',
   'Volumen': 'Volume',
   'Hitsounds': 'Hitsounds',
+  'Usar hitsounds del mapa': 'Use beatmap hitsounds',
   'Accuracy': 'Accuracy',
   'Combo': 'Combo',
   'Progreso': 'Progress',

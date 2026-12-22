@@ -48,6 +48,7 @@ const DEFAULT_OPTIONS = {
         volume: 1.0,
         hitsounds: true,
         hitsound_volume: 1.0,
+        beatmap_hitsounds: false,
         bitrate: '128k',
     },
     trim: { start: null, end: null, fade_in: false, fade_out: false },
@@ -106,6 +107,7 @@ const SCHEMA = [
     { group: 'Audio', path: 'audio.volume', label: 'Volumen', type: 'range', min: 0, max: 2, step: 0.05, help: 'Volumen de la música (1 = original).' },
     { group: 'Audio', path: 'audio.hitsounds', label: 'Hitsounds', type: 'bool', help: 'Mezcla los hitsounds del replay (normal/whistle/finish/clap, ticks, spinner…).' },
     { group: 'Audio', path: 'audio.hitsound_volume', label: 'Volumen hitsounds', type: 'range', min: 0, max: 2, step: 0.05, help: 'Volumen de los hitsounds.' },
+    { group: 'Audio', path: 'audio.beatmap_hitsounds', label: 'Usar hitsounds del mapa', type: 'bool', help: 'Si está activo, prioriza los hitsounds propios del beatmap sobre los de la skin.' },
     { group: 'Audio', path: 'audio.bitrate', label: 'Bitrate de audio', type: 'enum-range', options: AUDIO_BITRATES, help: 'Calidad del audio AAC: de 64k (más ligero) a 192k (mejor calidad).' },
 
     { group: 'Recorte', path: 'trim.start', label: 'Inicio (ms de mapa, vacío = todo)', type: 'nullable-number', min: 0, step: 50, help: 'Inicio del recorte en ms de tiempo de mapa (vacío = desde el principio con el lead-in).' },
@@ -202,6 +204,7 @@ function normalize(input, { strict = true } = {}) {
     o.audio.volume = clamp(num(o.audio.volume, 1), 0, 2);
     o.audio.hitsound_volume = clamp(num(o.audio.hitsound_volume, 1), 0, 2);
     o.audio.hitsounds = !!o.audio.hitsounds;
+    o.audio.beatmap_hitsounds = !!o.audio.beatmap_hitsounds;
     // Un único bitrate de audio: si el preset trae solo video.audio_bitrate, se usa ese.
     const incomingAudioBitrate = input && input.audio && input.audio.bitrate !== undefined;
     const incomingVideoBitrate = input && input.video && input.video.audio_bitrate;
@@ -244,7 +247,7 @@ function toRendererPreset(opts) {
         },
         gameplay: o.gameplay,
         hud: o.hud,
-        audio: { offset: o.audio.offset, volume: o.audio.volume, bitrate: o.audio.bitrate, hitsounds: o.audio.hitsounds, hitsound_volume: o.audio.hitsound_volume },
+        audio: { offset: o.audio.offset, volume: o.audio.volume, bitrate: o.audio.bitrate, hitsounds: o.audio.hitsounds, hitsound_volume: o.audio.hitsound_volume, beatmap_hitsounds: o.audio.beatmap_hitsounds },
         trim: { start: o.trim.start, end: o.trim.end, fade_in: !!o.trim.fade_in, fade_out: !!o.trim.fade_out },
         rate: o.rate,
     };
