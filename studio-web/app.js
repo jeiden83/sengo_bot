@@ -79,36 +79,6 @@ function renderUserPanel() {
   const cd = state.cooldown || {};
   const remaining = cd.exempt ? 0 : cd.until ? Math.max(0, Math.ceil((Date.parse(cd.until) - nowMs()) / 1000)) : cd.remaining_s || 0;
 
-  const loginName = h('input', { class: 'input', placeholder: 'usuario', autocomplete: 'username', 'aria-label': 'Usuario de inicio de sesión' });
-  const loginPass = h('input', { class: 'input', type: 'password', placeholder: 'contraseña', autocomplete: 'current-password', 'aria-label': 'Contraseña de inicio de sesión' });
-  const loginBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'submit' }, 'Entrar');
-  const loginForm = h('form', { style: { display: 'grid', gap: '8px' } }, loginName, loginPass, loginBtn);
-  loginForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try {
-      await api('/api/auth/login', { method: 'POST', body: { name: loginName.value, password: loginPass.value } });
-      toast('Sesión iniciada', 'ok');
-      await boot();
-    } catch (err) {
-      toast(err.message, 'error');
-    }
-  });
-
-  const regName = h('input', { class: 'input', placeholder: 'usuario nuevo', autocomplete: 'off', 'aria-label': 'Nombre de la cuenta nueva' });
-  const regPass = h('input', { class: 'input', type: 'password', placeholder: 'contraseña (mín. 8)', autocomplete: 'new-password', 'aria-label': 'Contraseña de la cuenta nueva' });
-  const regBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'submit' }, 'Crear cuenta');
-  const regForm = h('form', { style: { display: 'grid', gap: '8px' } }, regName, regPass, regBtn);
-  regForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try {
-      await api('/api/auth/register', { method: 'POST', body: { name: regName.value, password: regPass.value } });
-      toast('Cuenta creada e iniciada', 'ok');
-      await boot();
-    } catch (err) {
-      toast(err.message, 'error');
-    }
-  });
-
   const parts = [
     h('div', null, h('h3', null, `Cuenta: ${me.name}${me.is_admin ? ' (admin)' : ''}`), h('p', { class: 'small muted' }, me.anonymous ? 'Sesión anónima. Vincula tu cuenta de osu! para guardar tus presets, skins e historial entre dispositivos.' : 'Sesión iniciada con osu! OAuth.')),
     h('p', { class: 'small muted' }, cd.exempt ? 'Límite entre renders: exento por ser admin.' : remaining > 0 ? `Próximo render disponible en ${fmtEta(remaining)}.` : `Límite entre renders: ${cd.seconds ?? 300} s.`),
@@ -122,39 +92,6 @@ function renderUserPanel() {
       await boot();
     });
     parts.push(h('div', null, outBtn));
-  }
-  replace(panel, ...parts);
-  return;
-  // Bloque legado de login local (no usado online)
-  if (false) {
-    parts.push(h('hr'), h('h3', null, 'Ajustes'), loginForm, regForm);
-  }
-
-  if (me.is_admin) {
-    const set = state.settings || {};
-    const cdIn = h('input', { class: 'input', type: 'number', min: 0, max: 86400, value: set.cooldown_seconds ?? '300', 'aria-label': 'Segundos entre renders' });
-    const retIn = h('input', { class: 'input', type: 'number', min: 0, max: 3650, value: set.retention_days ?? '7', 'aria-label': 'Días de retención' });
-    const parIn = h('input', { class: 'input', type: 'number', min: 1, max: 4, value: set.max_parallel ?? '1', 'aria-label': 'Renders en paralelo' });
-    const saveBtn = h('button', { class: 'btn btn-primary btn-sm', type: 'button' }, 'Guardar ajustes');
-    saveBtn.addEventListener('click', async () => {
-      try {
-        const res = await api('/api/settings', { method: 'PUT', body: { cooldown_seconds: Number(cdIn.value), retention_days: Number(retIn.value), max_parallel: Number(parIn.value) } });
-        state.settings = res.settings;
-        state.cooldown = res.cooldown;
-        state.retentionDays = Number(res.settings.retention_days ?? 7);
-        toast('Ajustes guardados', 'ok');
-        renderUserPanel();
-      } catch (e) {
-        toast(e.message, 'error');
-      }
-    });
-    parts.push(
-      h('hr'),
-      h('h3', null, 'Ajustes del Studio (admin)'),
-      h('div', { class: 'form-grid' }, h('div', { class: 'field' }, h('label', null, 'Segundos entre renders'), cdIn), h('div', { class: 'field' }, h('label', null, 'Días de retención'), retIn), h('div', { class: 'field' }, h('label', null, 'Renders en paralelo'), parIn)),
-      h('p', { class: 'small muted' }, 'Retención 0 = conservar siempre. El admin no tiene límite entre renders.'),
-      h('div', null, saveBtn)
-    );
   }
   replace(panel, ...parts);
 }
