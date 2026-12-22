@@ -64,15 +64,18 @@ export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChang
     const startMs = rawS != null ? Math.max(b.minMs, Math.min(b.maxMs - 500, Math.round(rawS))) : b.minMs;
     const endMs = rawE != null ? Math.max(startMs + 500, Math.min(b.maxMs, Math.round(rawE))) : b.maxMs;
     const isTrimmed = rawS != null || rawE != null;
-    return { startMs, endMs, isTrimmed, rawS, rawE };
+    return { startMs, endMs, isTrimmed, rawS, rawE, fadeIn: !!t.fade_in, fadeOut: !!t.fade_out };
   }
 
-  function commitTrim(startMs, endMs, b) {
+  function commitTrim(startMs, endMs, b, overrides = {}) {
     const nearStart = startMs <= b.minMs + 150;
     const nearEnd = endMs >= b.maxMs - 150;
+    const prev = (getOptions() && getOptions().trim) || {};
     const next = {
       start: nearStart ? null : Math.round(startMs),
       end: nearEnd ? null : Math.round(endMs),
+      fade_in: overrides.fade_in !== undefined ? !!overrides.fade_in : !!prev.fade_in,
+      fade_out: overrides.fade_out !== undefined ? !!overrides.fade_out : !!prev.fade_out,
     };
     onTrimChange(next);
   }
@@ -515,15 +518,48 @@ export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChang
         curStart = b.minMs;
         curEnd = b.maxMs;
         syncVisuals();
-        onTrimChange({ start: null, end: null });
+        onTrimChange({ start: null, end: null, fade_in: false, fade_out: false });
+        render();
       },
       title: 'Quita el recorte y vuelve a renderizar el mapa entero.',
+    });
+
+    let curFadeIn = r.fadeIn;
+    let curFadeOut = r.fadeOut;
+    const fadeInBtn = h(
+      'button',
+      {
+        type: 'button',
+        class: 'chip',
+        'aria-pressed': curFadeIn ? 'true' : 'false',
+        title: 'Añade un fade in suave (0.5 s de vídeo y audio) al empezar el recorte.',
+      },
+      'Fade in'
+    );
+    fadeInBtn.addEventListener('click', () => {
+      curFadeIn = !curFadeIn;
+      fadeInBtn.setAttribute('aria-pressed', curFadeIn ? 'true' : 'false');
+      commitTrim(curStart, curEnd, b, { fade_in: curFadeIn, fade_out: curFadeOut });
+    });
+    const fadeOutBtn = h(
+      'button',
+      {
+        type: 'button',
+        class: 'chip',
+        'aria-pressed': curFadeOut ? 'true' : 'false',
+        title: 'Añade un fade out suave (0.5 s de vídeo y audio) al terminar el recorte.',
+      },
+      'Fade out'
+    );
+    fadeOutBtn.addEventListener('click', () => {
+      curFadeOut = !curFadeOut;
+      fadeOutBtn.setAttribute('aria-pressed', curFadeOut ? 'true' : 'false');
+      commitTrim(curStart, curEnd, b, { fade_in: curFadeIn, fade_out: curFadeOut });
     });
 
     const missCount = b.timeline && Array.isArray(b.timeline.misses) ? b.timeline.misses.length : 0;
     const legendParts = [
       `${fmtTimeInput(b.minMs)} — ${fmtTimeInput(b.maxMs)}`,
-      b.timeline ? 'densidad de notas' : null,
       missCount > 0 ? `${missCount} miss${missCount === 1 ? '' : 'es'} en rojo` : null,
     ].filter(Boolean);
 
@@ -553,7 +589,7 @@ export function createTrimmer({ apiBase = '', getReplay, getOptions, onTrimChang
         { class: 'trimmer-controls' },
         h('label', { class: 'field' }, h('span', { class: 'trimmer-lbl' }, 'inicio'), startInput),
         h('label', { class: 'field' }, h('span', { class: 'trimmer-lbl' }, 'fin'), endInput),
-        h('span', { class: 'small muted trimmer-legend' }, legendParts.join(' · '))
+        h('div', { class: 'row trimmer-legend' }, fadeInBtn, fadeOutBtn, h('span', { class: 'small muted tabular' }, legendParts.join(' · ')))
       )
     );
   }

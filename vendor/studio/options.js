@@ -50,7 +50,7 @@ const DEFAULT_OPTIONS = {
         hitsound_volume: 1.0,
         bitrate: '128k',
     },
-    trim: { start: null, end: null },
+    trim: { start: null, end: null, fade_in: false, fade_out: false },
     skin_id: null,
     mods: null,
     rate: 1.0,
@@ -210,6 +210,8 @@ function normalize(input, { strict = true } = {}) {
 
     o.trim.start = o.trim.start == null || o.trim.start === '' ? null : Math.max(0, num(Number(o.trim.start), 0));
     o.trim.end = o.trim.end == null || o.trim.end === '' ? null : Math.max(0, num(Number(o.trim.end), 0));
+    o.trim.fade_in = !!o.trim.fade_in;
+    o.trim.fade_out = !!o.trim.fade_out;
     if (o.trim.start != null && o.trim.end != null && o.trim.end <= o.trim.start) throw new Error('trim.end debe ser mayor que trim.start');
 
     o.skin_id = o.skin_id ? String(o.skin_id).slice(0, 64) : null;
@@ -243,7 +245,7 @@ function toRendererPreset(opts) {
         gameplay: o.gameplay,
         hud: o.hud,
         audio: { offset: o.audio.offset, volume: o.audio.volume, bitrate: o.audio.bitrate, hitsounds: o.audio.hitsounds, hitsound_volume: o.audio.hitsound_volume },
-        trim: { start: o.trim.start, end: o.trim.end },
+        trim: { start: o.trim.start, end: o.trim.end, fade_in: !!o.trim.fade_in, fade_out: !!o.trim.fade_out },
         rate: o.rate,
     };
     if (o.mods) preset.mods = o.mods;

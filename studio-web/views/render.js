@@ -587,7 +587,12 @@ export async function mount(root) {
     getReplay: () => state.replays.find((r) => r.id === selectedReplayId) || null,
     getOptions: () => draft.data.options,
     onTrimChange(nextTrim) {
-      draft.data.options.trim = { start: nextTrim.start ?? null, end: nextTrim.end ?? null };
+      draft.data.options.trim = {
+        start: nextTrim.start ?? null,
+        end: nextTrim.end ?? null,
+        fade_in: !!nextTrim.fade_in,
+        fade_out: !!nextTrim.fade_out,
+      };
       draft.save({ options: draft.data.options });
       scheduleEstimate();
     },
