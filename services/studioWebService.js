@@ -880,13 +880,13 @@ async function handleStudioRequest(req, res, pathname) {
             const rendererPreset = opt.toRendererPreset(norm);
             const version = await StudioModel.getNextRenderVersion(ownerId, replayRow.id);
             const jobOptions = {
-                width: norm.width,
-                height: norm.height,
-                fps: norm.fps,
+                width: norm.video.width,
+                height: norm.video.height,
+                fps: norm.video.fps,
                 rate: norm.rate,
                 mods: norm.mods,
-                results: !!norm.results,
-                results_duration: norm.results_duration,
+                results: !!norm.hud.results,
+                results_duration: norm.hud.results_duration,
                 preset: rendererPreset,
                 studio_options: norm
             };
