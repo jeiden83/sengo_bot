@@ -2006,6 +2006,55 @@ function doOsuProfileEmbed(message, osu_userdata, osu_mode, is_detailed = false,
         titleStr = `\n\`\`\`ansi\n${colorear("👑 " + osu_userdata.title, ansiColor, 1)}\n\`\`\``;
     }
 
+    const isDroidProfile = osu_userdata.server === 'droid';
+    let topFields;
+    if (isDroidProfile) {
+        const raw = osu_userdata._droid_raw || {};
+        const totalScore = Number(osu_userdata.statistics?.total_score ?? raw.OverallScore ?? 0);
+        const compactScore = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(totalScore);
+        // ponytail: máximo combo tomado de las jugadas incluidas en la respuesta (Top50 + Last50)
+        const plays = [...(raw.Top50Plays || []), ...(raw.Last50Scores || [])];
+        const maxCombo = plays.reduce((max, s) => Math.max(max, Number(s?.MapCombo || 0)), Number(osu_userdata.statistics?.maximum_combo || 0));
+        const lastLoginMs = raw.LastLogin ? new Date(raw.LastLogin).getTime() : NaN;
+        const lastLoginValue = Number.isFinite(lastLoginMs) ? `<t:${Math.floor(lastLoginMs / 1000)}:R>` : '`N/A`';
+
+        topFields = [
+            {
+                name: t(locale, 'profile.total_score'),
+                value: `\`${compactScore}\``,
+                inline: true
+            },
+            {
+                name: t(locale, 'profile.max_combo'),
+                value: `\`x${formatNumber(maxCombo, locale)}\``,
+                inline: true
+            },
+            {
+                name: t(locale, 'profile.last_login'),
+                value: lastLoginValue,
+                inline: true
+            }
+        ];
+    } else {
+        topFields = [
+            {
+                name: t(locale, 'profile.medals'),
+                value: `\`${osu_userdata.user_achievements.length}\``,
+                inline: true
+            },
+            {
+                name: t(locale, 'profile.play_time'),
+                value: `\`${Math.floor(osu_userdata.statistics.play_time / 3600)} h\``,
+                inline: true
+            },
+            {
+                name: t(locale, 'profile.level'),
+                value: `\`${osu_userdata.statistics.level.current}.${osu_userdata.statistics.level.progress}\``,
+                inline: true
+            }
+        ];
+    }
+
     const embed = new EmbedBuilder()
         .setAuthor({
             name: t(locale, 'profile.author_title', { mode: getDisplayGamemode(osu_mode, osu_userdata.server), teamPrefix, username: osu_userdata.username }),
@@ -2025,21 +2074,7 @@ function doOsuProfileEmbed(message, osu_userdata, osu_mode, is_detailed = false,
             joinDate: join_date
         }))
         .addFields(
-            {
-                name: t(locale, 'profile.medals'),
-                value: `\`${osu_userdata.user_achievements.length}\``,
-                inline: true
-            },
-            {
-                name: t(locale, 'profile.play_time'),
-                value: `\`${Math.floor(osu_userdata.statistics.play_time / 3600)} h\``,
-                inline: true
-            },
-            {
-                name: t(locale, 'profile.level'),
-                value: `\`${osu_userdata.statistics.level.current}.${osu_userdata.statistics.level.progress}\``,
-                inline: true
-            },
+            ...topFields,
             {
                 name: "PP",
                 value: `\`${formatNumber(Math.round(osu_userdata.statistics.pp), locale)}\``,
