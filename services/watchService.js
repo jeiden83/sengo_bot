@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { Readable } = require('stream');
 const { getSupabaseClient } = require('../db/database.js');
-const { TABLE, BUCKET } = require('../models/DroidRenderModel.js');
+const { TABLE, BUCKET, formatReplayMods } = require('../models/DroidRenderModel.js');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DRIVE_ID_RE = /^[A-Za-z0-9_-]{10,}$/;
@@ -167,32 +167,6 @@ function parseJobOptions(raw) {
     };
 }
 
-function formatMods(raw) {
-    if (raw == null) return null;
-    let v = raw;
-    if (typeof raw === 'string') {
-        const s = raw.trim();
-        if (!s) return null;
-        if (s.startsWith('[')) {
-            try {
-                v = JSON.parse(s);
-            } catch {
-                v = s;
-            }
-        }
-    }
-    if (Array.isArray(v)) {
-        const list = v.map((x) => String(x).trim()).filter(Boolean);
-        return list.length ? list.join(' ') : null;
-    }
-    return String(v)
-        .replace(/^\[|\]$/g, '')
-        .replace(/["']/g, '')
-        .split(/[,\s]+/)
-        .filter(Boolean)
-        .join(' ') || null;
-}
-
 async function resolveEntry(id) {
     const job = await getJobById(id);
     if (!job) return null;
@@ -203,7 +177,7 @@ async function resolveEntry(id) {
         id: job.id,
         title: job.title || (job.replay_name ? String(job.replay_name).replace(/\.(odr|edr)$/i, '') : 'Replay'),
         player: job.player || null,
-        mods: formatMods(job.replay_mods),
+        mods: formatReplayMods(job.replay_mods),
         replay_name: job.replay_name || null,
         options: parseJobOptions(job.options),
         size: Number(job.video_size) || null,

@@ -5,6 +5,7 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("
 const { t } = require("../utils/i18n.js");
 const { getEmbedColor } = require("./osuViewHelpers.js");
 const { makeProgressBar } = require("./ordrEmbeds.js");
+const { formatReplayMods } = require("../models/DroidRenderModel.js");
 
 const FOOTER_ICON = "https://jeiden.s-ul.eu/3ssHl9Gd";
 
@@ -23,7 +24,8 @@ function translateStage(stage, locale) {
 function describeJob(job, locale, fallbackKey) {
     const lines = [];
     if (job?.title) lines.push(`🎬 **${job.title}**`);
-    if (job?.player) lines.push(`👤 ${job.player}${job.replay_mods ? ` • \`${job.replay_mods}\`` : ''}`);
+    const mods = formatReplayMods(job?.replay_mods);
+    if (job?.player) lines.push(`👤 ${job.player}${mods ? ` • \`${mods}\`` : ''}`);
     const base = t(locale, fallbackKey);
     return lines.length ? `${lines.join('\n')}\n\n${base}` : base;
 }

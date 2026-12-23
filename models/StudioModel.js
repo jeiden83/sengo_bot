@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { getSupabaseClient } = require('../db/database.js');
-const { TABLE: JOBS_TABLE, BUCKET } = require('./DroidRenderModel.js');
+const { TABLE: JOBS_TABLE, BUCKET, formatReplayMods } = require('./DroidRenderModel.js');
 const opt = require('../vendor/studio/options.js');
 const skinParse = require('../vendor/studio/skin_parse.js');
 const studioDrive = require('../services/studioDrive.js');
@@ -636,15 +636,7 @@ function mapJobToStudioRender(job) {
     const status = job.status === 'processing' ? 'running' : job.status;
     const hasVideo = !!(job.status === 'done' && !job.deleted_at && (job.drive_file_id || job.video_path));
     const title = job.title || (job.replay_name ? String(job.replay_name).replace(/\.(odr|edr)$/i, '') : 'Replay');
-    let modsText = null;
-    if (job.replay_mods) {
-        try {
-            const parsed = JSON.parse(job.replay_mods);
-            modsText = Array.isArray(parsed) ? parsed.join(' ') : String(job.replay_mods);
-        } catch {
-            modsText = String(job.replay_mods);
-        }
-    }
+    const modsText = formatReplayMods(job.replay_mods);
     const opts = job.options && typeof job.options === 'object' ? job.options : {};
     const studioOpts = opts.studio_options && typeof opts.studio_options === 'object' ? opts.studio_options : opts;
     let summary = '';

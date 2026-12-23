@@ -206,6 +206,48 @@ async function cancelJob(id, reason = 'cancelado') {
     }
 }
 
+/**
+ * Limpia y formatea `replay_mods` devolviendo solo los acrónimos válidos (ej. "HD FL PR") o null.
+ * Protege contra dumps multilínea o texto de debug del worker (ej. "[] (cs_rate=1)\nplayer: ...").
+ * @param {string|string[]|null|undefined} raw
+ * @returns {string|null}
+ */
+function formatReplayMods(raw) {
+    if (raw == null) return null;
+    let tokens = null;
+    if (Array.isArray(raw)) {
+        tokens = raw.map((x) => String(x).trim());
+    } else {
+        const firstLine = String(raw).split(/\r?\n/, 1)[0].trim();
+        if (!firstLine) return null;
+        const bracketMatch = firstLine.match(/^\[([^\]]*)\]/);
+        if (bracketMatch) {
+            const inner = bracketMatch[1].trim();
+            if (!inner) return null;
+            tokens = inner.replace(/["']/g, '').split(/[,\s]+/).filter(Boolean);
+        } else {
+            if (/[|=]|\b(?:player|score|combo|cursores)\s*:/i.test(firstLine)) return null;
+            const cleaned = firstLine.replace(/\([^)]*\)/g, '').replace(/["']/g, '').trim();
+            if (!cleaned) return null;
+            tokens = cleaned.split(/[,\s]+/).filter(Boolean);
+        }
+    }
+    const valid = [];
+    for (const tok of tokens) {
+        const t = tok.trim();
+        if (!t) continue;
+        if (/^[A-Za-z][A-Za-z0-9]{1,3}$/.test(t)) {
+            valid.push(t.toUpperCase());
+        } else if (/^\d+(?:\.\d+)?x$/i.test(t)) {
+            valid.push(t.toLowerCase());
+        } else {
+            return null;
+        }
+        if (valid.length >= 12) break;
+    }
+    return valid.length ? valid.join(' ') : null;
+}
+
 module.exports = {
     TABLE,
     BUCKET,
@@ -216,5 +258,6 @@ module.exports = {
     getQueueAhead,
     getVideoUrl,
     removeReplay,
-    cancelJob
+    cancelJob,
+    formatReplayMods
 };
