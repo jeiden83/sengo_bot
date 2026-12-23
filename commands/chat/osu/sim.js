@@ -252,17 +252,20 @@ async function run(messages, args) {
                 if (simOptions.accuracy === null && playFromReply.accuracy) {
                     simOptions.accuracy = playFromReply.accuracy;
                 }
-                if (simOptions.combo === null && playFromReply.combo) {
-                    simOptions.combo = playFromReply.combo;
-                }
-                if (simOptions.misses === null && playFromReply.misses !== undefined) {
-                    simOptions.misses = playFromReply.misses;
-                }
 
-                // Si el usuario incluyó la flag -fc
-                if (simOptions.isFC) {
+                // Al hacer .sim o .sim fc sobre una play sin especificar misses/combo/hits, simular FC con esa misma acc y sin misses
+                const hasExplicitNonFc = simOptions.misses !== null || simOptions.combo !== null ||
+                    simOptions.fixed300 !== null || simOptions.fixed100 !== null || simOptions.fixed50 !== null;
+                if (simOptions.isFC || !hasExplicitNonFc) {
                     simOptions.misses = 0;
                     simOptions.combo = null; // Se calculará al Max Combo del mapa
+                } else {
+                    if (simOptions.combo === null && playFromReply.combo) {
+                        simOptions.combo = playFromReply.combo;
+                    }
+                    if (simOptions.misses === null && playFromReply.misses !== undefined) {
+                        simOptions.misses = playFromReply.misses;
+                    }
                 }
             } else if (embed.url) {
                 const match = embed.url.match(/osu\.ppy\.sh\/b(?:eatmaps)?\/(\d+)/) ||

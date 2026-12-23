@@ -90,13 +90,13 @@ function parsePlayEmbed(embed) {
         }
     }
 
-    const ppMatch = cleanText.match(/(\d+(?:\.\d+)?)PP\//i) || cleanText.match(/(\d+(?:\.\d+)?)\s*pp/i);
-    const livePP = ppMatch ? parseFloat(ppMatch[1]) : null;
+    const ppMatch = cleanText.match(/(\d+(?:[.,]\d+)?)PP\//i) || cleanText.match(/(\d+(?:[.,]\d+)?)\s*pp/i);
+    const livePP = ppMatch ? parseFloat(ppMatch[1].replace(',', '.')) : null;
 
-    const accMatch = cleanText.match(/(\d+(?:\.\d+)?)%/);
-    const accuracy = accMatch ? parseFloat(accMatch[1]) : null;
+    const accMatch = cleanText.match(/(\d+(?:[.,]\d+)?)%/);
+    const accuracy = accMatch ? parseFloat(accMatch[1].replace(',', '.')) : null;
 
-    const comboMatch = cleanText.match(/x(\d+)\/(\d+)/) || cleanText.match(/combo:\s*x?(\d+)/i);
+    const comboMatch = cleanText.match(/x(\d+)\/(\d+)/) || cleanText.match(/(\d+)x\/(\d+)x?/i) || cleanText.match(/combo:\s*x?(\d+)/i);
     const combo = comboMatch ? parseInt(comboMatch[1]) : null;
     const maxCombo = comboMatch && comboMatch[2] ? parseInt(comboMatch[2]) : null;
 
