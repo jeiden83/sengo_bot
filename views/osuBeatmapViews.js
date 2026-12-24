@@ -7,7 +7,8 @@ const { t } = require("../utils/i18n.js");
  */
 function doOsuBgEmbed(message, beatmap) {
     const beatmapset_id = beatmap.beatmapset_id;
-    const bg_url = `https://assets.ppy.sh/beatmaps/${beatmapset_id}/covers/fullsize.jpg`;
+    const coverQuery = beatmap.beatmapset?.covers?.cover?.split('?')[1];
+    const bg_url = `https://assets.ppy.sh/beatmaps/${beatmapset_id}/covers/fullsize.jpg${coverQuery ? `?${coverQuery}` : ''}`;
     const embedColor = getEmbedColor(message);
     const locale = message.locale || 'es';
 
