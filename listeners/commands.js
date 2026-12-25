@@ -691,7 +691,8 @@ function purgeHotReloadCache() {
         path.join(root, "models", "MappingTrackerModel.js"),
         path.join(root, "models", "MapperCardModel.js"),
         path.join(root, "models", "SkillsModel.js"),
-        path.join(root, "models", "BlacklistModel.js")
+        path.join(root, "models", "BlacklistModel.js"),
+        path.join(root, "models", "CurrencyModel.js")
     ]);
     const protectedFiles = new Set([
         path.join(root, "commands", "utils", "webhook.js")

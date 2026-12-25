@@ -467,6 +467,9 @@
     "brecha": {
       "header": "Calculate the exchange rate gap in Venezuela (BCV vs Binance P2P)"
     },
+    "cambio": {
+      "header": "Convert amounts between BCV, Binance P2P (USDT), VES, international fiat, and crypto"
+    },
     "classic": {
       "header": "Shows the referenced play in Classic Score format"
     },
@@ -2888,5 +2891,43 @@
     "err_server_no_linked": "❌ There are no linked members in this Discord server yet.",
     "err_friends_not_linked": "❌ No active OAuth link was found for **{filter}**. Link your account with `.link` to view the friends ranking.",
     "err_friends_auth": "❌ The OAuth token for **{username}** lacks permissions or has expired. Please re-link with `.link`."
+  },
+  "currency": {
+    "trade_buy": "Buy 🟢",
+    "trade_sell": "Sell 🔴",
+    "bcv_rate": "**Official BCV Rate:** `Bs. {value}` per *{currency}*\n- **Value date:** `{date}`",
+    "bcv_unsupported": "❌ Currency `{currency}` is not supported by BCV. Valid options: `dolar`, `euro`, `yuan`, `lira`, `rublo`.",
+    "bcv_error": "❌ An error occurred while fetching the exchange rate from BCV: {error}",
+    "binance_text": "**Binance P2P Rate (Average):** `{average}` per *{crypto}* ({tradeType})\n- **Filters:** Amount: `{amount}` | Payment: `{methods}` | `{verified}`{fallback}",
+    "binance_embed_author": "Binance P2P — Average Rate",
+    "binance_embed_desc": "Average rate calculated from the top eligible P2P listings.",
+    "binance_field_avg": "📈 Calculated Average",
+    "binance_field_filters": "⚙️ Applied Filters",
+    "binance_lbl_op": "Operation",
+    "binance_lbl_pair": "Pair",
+    "binance_lbl_amount": "Reference Amount",
+    "binance_lbl_methods": "Payment Methods",
+    "binance_lbl_filter": "Filter",
+    "binance_all_methods": "All",
+    "binance_any_amount": "Any",
+    "binance_verified_only": "Verified Only",
+    "binance_unverified_only": "Unverified Only",
+    "binance_all_verified": "All (Verified & Unverified)",
+    "binance_fallback": "*(Fallback to all listings)*",
+    "binance_footer": "Sengo • Requested by {user}",
+    "binance_error": "❌ An error occurred while fetching Binance P2P rates: {error}",
+    "brecha_text": "**Exchange rate gap:** `Bs. {brecha}` (`{porcentaje}%`)\n- **BCV:** `Bs. {bcv}` | **USDT:** `Bs. {usdt}`",
+    "brecha_error": "❌ An error occurred while fetching exchange rates: {error}",
+    "conv_bcv": "💱 **{from}** = **{to}**\n- **BCV ({currency}):** `{rate}` • `{date}`",
+    "conv_binance": "💱 **{from}** = **{to}**\n- **Binance P2P ({tradeType}):** `{rate}`",
+    "conv_usdt_to_bcv": "💱 **{from}** ≈ **{to}** (`{bs}`)\n- **Binance P2P ({tradeType}):** `{binanceRate}` | **BCV ({bcvCurrency}):** `{bcvRate}`",
+    "conv_bcv_to_usdt": "💱 **{from}** ≈ **{to}** (`{bs}`)\n- **BCV ({bcvCurrency}):** `{bcvRate}` | **Binance P2P ({tradeType}):** `{binanceRate}`",
+    "conv_via_bcv": "💱 **{from}** ≈ **{to}** (`{usd}`)\n- **BCV (USD):** `{bcvRate}`",
+    "conv_generic": "💱 **{from}** = **{to}**\n- **Rate:** `{rateLine}`",
+    "err_parse": "❌ Couldn't parse that conversion. Examples: `s.cambio 100$ to bcv`, `s.cambio 100 usdt to bcv`, `s.cambio 500 mxn to usd`, `s.cambio 5000 bs to usdt`.",
+    "err_invalid_amount": "❌ Please provide a valid numeric amount greater than 0.",
+    "err_unsupported_currency": "❌ Could not convert from `{from}` to `{to}`. Check the currency codes (e.g. `USD`, `BCV`, `USDT`, `VES`, `MXN`, `COP`, `EUR`, `BTC`).",
+    "err_no_binance_ads": "❌ No available Binance P2P listings found for `{pair}`.",
+    "err_generic": "❌ An error occurred while calculating the conversion: {error}"
   }
 }

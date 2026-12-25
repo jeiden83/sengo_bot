@@ -158,6 +158,9 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
     * `cómo están mis skills` ➔ `s.skills`
     * `qué necesito para subir` ➔ `s.subir`
     * `a cuánto está el dólar bcv` ➔ `s.bcv`
+    * `cuánto es 100$ a bcv` ➔ `s.cambio 100 USD a BCV`
+    * `cuánto es 100 usdt a bcv` ➔ `s.cambio 100 USDT a BCV`
+    * `cuánto es 500 mxn a usd` ➔ `s.cambio 500 MXN a USD`
     * `cuál es el reto diario` ➔ `s.daily`
     * `compara mi score en este mapa: <enlace>` ➔ `s.c <enlace>`
     * `¿me puedo pasar este mapa?` ➔ `s.puedo <enlace>`
@@ -485,11 +488,13 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
   Envía un reporte de bug directamente a los desarrolladores. Soporta adjuntos de imágenes y responder a mensajes con errores.
 * **`s.sugerencia <texto>`**
   Envía una propuesta de mejora o nueva función directamente a los desarrolladores.
-* **`s.bcv [moneda]`**
-  Muestra la tasa oficial de cambio del Banco Central de Venezuela (USD, EUR, CNY, etc.).
-* **`s.binance [par]`**
-  Muestra el precio en tiempo real de criptomonedas o el promedio de Binance P2P.
-* **`s.brecha`**
+* **`s.cambio <monto> <origen> [a] <destino> [-buy|-sell]`** (o `/cambio`, alias: `s.convertir`, `s.conv`, `s.divisa`, `s.fx`, `s.tasa`)
+  Convierte montos de forma rápida y concisa entre BCV oficial, Binance P2P (USDT), bolívares (VES), divisas internacionales (MXN, COP, CLP, ARS, PEN, BRL, EUR, USD, etc.) y criptomonedas (BTC, ETH, SOL, etc.). Soporta también lenguaje natural vía TypeSafe Jev (ej: `cuánto es 100$ a bcv`, `100 usdt a bcv`, `500 mxn a usd`, `5000 bs a usdt`).
+* **`s.bcv [moneda|monto]`** (o `/bcv`, alias: `s.dolar`, `s.euro`)
+  Muestra la tasa oficial de cambio del Banco Central de Venezuela (USD, EUR, CNY, TRY, RUB) con caché rápido, o convierte un monto directamente (ej: `s.bcv 100`, `s.bcv 100 euro`, `s.bcv 5000 bs`).
+* **`s.binance [monto|flags]`** (o `/binance`, alias: `s.p2p`, `s.usdt`)
+  Muestra el promedio de la tasa P2P en Binance con filtros (`-buy`, `-sell`, `-cripto`, `-fiat`, `-amount`, `-methods`, `-verified`, `-unverified`, `-d`) o convierte montos directamente (ej: `s.binance 100`, `s.usdt 100 a bcv`).
+* **`s.brecha`** (o `/brecha`)
   Calcula la brecha cambiaria en bolívares entre la tasa oficial del BCV y el mercado P2P de Binance.
 * **`s.emojis`**
   Herramienta para listar, inspeccionar y exportar emojis del servidor (Owner / Admins).

@@ -1,77 +1,88 @@
-const axios = require('axios');
-const cheerio = require('cheerio');
-const https = require('https');
+const { t } = require('../../../utils/i18n.js');
+const { getBcvRates, convertCurrency, parseAmount, parseCurrencyExpression } = require('../../../models/CurrencyModel.js');
+const { renderBcvRate, renderConversion } = require('../../../views/currencyViews.js');
+
+const BCV_INPUT_TO_CODE = {
+    dolar: 'USD',
+    usd: 'USD',
+    '$': 'USD',
+    euro: 'EUR',
+    eur: 'EUR',
+    '€': 'EUR',
+    yuan: 'CNY',
+    cny: 'CNY',
+    lira: 'TRY',
+    try: 'TRY',
+    rublo: 'RUB',
+    rub: 'RUB'
+};
 
 async function run(messages, args) {
     const { message } = messages;
+    const locale = message?.locale || 'es';
 
-    // Soporta dolar (default), euro, yuan, lira, rublo según el sitio del BCV
-    let moneda = (args[0] || 'dolar').toLowerCase();
+    const cleanArgs = (args || []).filter(a => a !== null && a !== undefined && String(a).trim() !== '');
+    const joined = cleanArgs.join(' ').trim();
 
-    // Normalizar nombres comunes
-    if (moneda === 'usd') moneda = 'dolar';
-    if (moneda === 'eur') moneda = 'euro';
-    if (moneda === 'cny') moneda = 'yuan';
-    if (moneda === 'try') moneda = 'lira';
-    if (moneda === 'rub') moneda = 'rublo';
+    // Si incluye un monto (ej: "s.bcv 100", "s.bcv 100 euro", "s.bcv 5000 bs", "s.bcv 100 usdt")
+    const firstAmount = cleanArgs.find(a => parseAmount(String(a)) !== null);
+    if (firstAmount) {
+        try {
+            const parsed = parseCurrencyExpression(joined);
+            if (parsed) {
+                const conv = await convertCurrency(parsed);
+                return renderConversion(conv, locale);
+            }
+            // Fallback: solo número ("s.bcv 100") -> USD a BCV (Bs.)
+            const num = parseAmount(String(firstAmount));
+            if (num !== null) {
+                const otherToken = cleanArgs.find(a => a !== firstAmount)?.toLowerCase();
+                const code = BCV_INPUT_TO_CODE[otherToken] || 'USD';
+                const from = code === 'EUR' ? 'EUR' : (code === 'USD' ? 'USD' : code);
+                const conv = await convertCurrency({ amount: num, from, to: 'BCV' });
+                return renderConversion(conv, locale);
+            }
+        } catch (error) {
+            console.error('❌ Error BCV (conversión):', error.message);
+            return t(locale, 'currency.bcv_error', { error: error.message });
+        }
+    }
 
-    const validMonedas = ['dolar', 'euro', 'yuan', 'lira', 'rublo'];
-    if (!validMonedas.includes(moneda)) {
-        return `Moneda \`${moneda}\` no soportada. Opciones válidas: \`dolar\`, \`euro\`, \`yuan\`, \`lira\`, \`rublo\`.`;
+    // Consulta simple de tasa oficial (dolar por defecto)
+    const rawMoneda = (cleanArgs[0] || 'dolar').toLowerCase();
+    const currencyCode = BCV_INPUT_TO_CODE[rawMoneda];
+
+    if (!currencyCode) {
+        return t(locale, 'currency.bcv_unsupported', { currency: rawMoneda });
     }
 
     try {
-        const agent = new https.Agent({ rejectUnauthorized: false });
-        const { data } = await axios.get('https://www.bcv.org.ve/', { 
-            httpsAgent: agent, 
-            timeout: 10000,
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-            }
-        });
-        const $ = cheerio.load(data);
-
-        const valorElemento = $(`#${moneda} strong`);
-        
-        if (!valorElemento.length) {
-            return `No se pudo encontrar la tasa para la moneda \`${moneda}\` en el sitio del BCV.`;
+        const bcvData = await getBcvRates();
+        if (!bcvData.rates[currencyCode]) {
+            return t(locale, 'currency.bcv_unsupported', { currency: rawMoneda });
         }
-
-        const valor = valorElemento.text().trim();
-        const fechaAttr = $('span.date-display-single').attr('content');
-        const fecha = fechaAttr ? new Date(fechaAttr) : new Date();
-
-        const nombresMonedas = {
-            'dolar': 'USD 🇺🇸',
-            'euro': 'EUR 🇪🇺',
-            'yuan': 'CNY 🇨🇳',
-            'lira': 'TRY 🇹🇷',
-            'rublo': 'RUB 🇷🇺'
-        };
-
-        const respuesta = `**Tasa Oficial del BCV: **\`Bs. ${valor}\` por *${nombresMonedas[moneda]}*\n- **Fecha valor**: \`${fecha.toLocaleDateString('es-VE')}\``;
-        
-        return respuesta;
-
+        return renderBcvRate(bcvData, currencyCode, locale);
     } catch (error) {
         console.error('❌ Error BCV:', error.message);
-        return `Ocurrió un error al obtener la tasa de cambio desde el BCV: ${error.message}`;
+        return t(locale, 'currency.bcv_error', { error: error.message });
     }
 }
 
 run.alias = {
-    "dolar" : {
-        "args" : ""
+    "dolar": {
+        "args": ""
     },
-    "euro" : {
-        "args" : "euro"
+    "euro": {
+        "args": "euro"
     }
-}
+};
+
+run.flags = ['bcv_options'];
 
 run.description = {
-    header: 'Consulta la tasa oficial de cambio según el Banco Central de Venezuela (BCV)',
-    body: 'Permite consultar el valor del Dólar y otras divisas extranjeras directamente desde el portal oficial del BCV.\n\n**Monedas soportadas:**\n- `dolar` / `usd` (Dólar estadounidense 🇺🇸)\n- `euro` / `eur` (Euro 🇪🇺)\n- `yuan` / `cny` (Yuan chino 🇨🇳)\n- `lira` / `try` (Lira turca 🇹🇷)\n- `rublo` / `rub` (Rublo ruso 🇷🇺)',
-    usage: 's.bcv [moneda]  (Ej: s.bcv cny)\ns.dolar\ns.euro'
+    header: 'Consulta la tasa oficial de cambio según el Banco Central de Venezuela (BCV) o convierte montos',
+    body: 'Permite consultar el valor del Dólar y otras divisas extranjeras desde el portal oficial del BCV (con caché rápido) y convertir montos directamente.\n\n**Monedas soportadas:**\n- `dolar` / `usd` (Dólar estadounidense 🇺🇸)\n- `euro` / `eur` (Euro 🇪🇺)\n- `yuan` / `cny` (Yuan chino 🇨🇳)\n- `lira` / `try` (Lira turca 🇹🇷)\n- `rublo` / `rub` (Rublo ruso 🇷🇺)',
+    usage: 's.bcv [moneda|monto]\ns.bcv 100\ns.bcv 100 euro\ns.bcv 5000 bs\ns.dolar\ns.euro'
 };
 
 module.exports = { run };

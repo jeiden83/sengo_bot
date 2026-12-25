@@ -620,6 +620,51 @@ const FLAG_HANDLERS = {
     // 42. Texto de carga útil para sugerencias y reportes de bug
     report_text: (answers, entities) => {
         return entities.reportText || entities.quotedText || null;
+    },
+
+    // 43. Conversión de divisas (cambio)
+    currency_conversion: (answers, entities) => {
+        const q = entities.currencyQuery;
+        if (!q || !q.amount || !q.from || !q.to) return null;
+        const args = [String(q.amount), q.from, 'a', q.to];
+        if (q.tradeType === 'BUY') args.push('-buy');
+        return args;
+    },
+
+    // 44. Opciones de tasa BCV (dolar, euro, yuan, lira, rublo)
+    bcv_options: (answers, entities) => {
+        const text = entities.cleanText || '';
+        if (/\b(?:euro|euros|eur|€)\b/i.test(text)) return 'euro';
+        if (/\b(?:yuan|yuanes|cny)\b/i.test(text)) return 'yuan';
+        if (/\b(?:lira|liras|try)\b/i.test(text)) return 'lira';
+        if (/\b(?:rublo|rublos|rub)\b/i.test(text)) return 'rublo';
+        return null;
+    },
+
+    // 45. Opciones de tasa Binance P2P (-buy/-sell, -fiat, -cripto, -verified, -d)
+    binance_options: (answers, entities) => {
+        const text = entities.cleanText || '';
+        const args = [];
+        if (/\b(?:compra|comprar|buy)\b/i.test(text)) args.push('-buy');
+        else if (/\b(?:venta|vender|sell)\b/i.test(text)) args.push('-sell');
+
+        const fiatMatch = text.match(/\b(?:en|fiat|a)\s+(ves|cop|mxn|ars|clp|pen|brl|usd|eur|dop|uyu|bob)\b/i);
+        if (fiatMatch) args.push('-fiat', fiatMatch[1].toUpperCase());
+
+        const cryptoMatch = text.match(/\b(btc|bitcoin|eth|ethereum|bnb|sol|solana|usdc|ltc|trx|xrp|doge|ton)\b/i);
+        if (cryptoMatch) {
+            const cMap = { bitcoin: 'BTC', ethereum: 'ETH', solana: 'SOL' };
+            const rawC = cryptoMatch[1].toLowerCase();
+            args.push('-cripto', cMap[rawC] || cryptoMatch[1].toUpperCase());
+        }
+
+        if (/\b(?:no\s+verificados?|unverified)\b/i.test(text)) args.push('-unverified');
+        else if (/\b(?:verificados?|verified)\b/i.test(text)) args.push('-verified');
+
+        if (answers.is_detailed?.noul > 0.70 || /\b(?:detallad[oa]|embed|completo)\b/i.test(text)) {
+            args.push('-d');
+        }
+        return args.length > 0 ? args : null;
     }
 };
 
@@ -826,14 +871,20 @@ const COMMAND_DEFINITIONS = {
         flags: []
     },
     bcv: {
-        intent: "Consultar la tasa del dólar oficial BCV en Venezuela (bcv, tasa bcv, dolar bcv, precio del dólar bcv, a cuánto está el bcv)",
+        intent: "Consultar únicamente la tasa oficial del dólar, euro u otra divisa en el BCV de Venezuela sin convertir un monto específico (bcv, tasa bcv, dolar bcv, euro bcv, precio del dólar bcv, a cuánto está el bcv)",
         category: "utils",
-        flags: []
+        flags: ['bcv_options']
     },
     binance: {
-        intent: "Consultar el precio o tasa de Binance P2P USDT (binance, tasa binance, p2p, precio usdt, dólar binance)",
+        intent: "Consultar únicamente el precio o tasa de Binance P2P USDT sin convertir un monto específico (binance, tasa binance, p2p, precio usdt, a cuánto está el usdt, dólar binance, tasa binance compra/venta)",
         category: "utils",
-        flags: []
+        flags: ['binance_options']
+    },
+    cambio: {
+        intent: "Convertir o calcular un monto entre monedas, divisas, BCV, Binance P2P (USDT), bolívares o criptomonedas (ej: cuánto es 100$ a bcv, 100 usdt a bcv, 100 bcv a usdt, 500 mxn a usd, 5000 bs a dólares, 50 euros a bs, cuántos dólares son 500 mxn, 0.05 btc a usd, pasar pesos a dólares, cambiar divisas)",
+        category: "utils",
+        aliases: ['convertir', 'conv', 'divisa', 'divisas', 'fx', 'tasa'],
+        flags: ['currency_conversion']
     },
     brecha: {
         intent: "Consultar la brecha cambiaria entre dólar paralelo y BCV (brecha, brecha cambiaria, diferencia entre paralelo y bcv)",

@@ -10,6 +10,7 @@
  */
 
 const { getJevCommandCriteria, executeCommandFlags, ALIAS_MAP } = require('./commandRegistry.js');
+const { parseCurrencyExpression } = require('../models/CurrencyModel.js');
 
 const TYPESAFE_API_ENDPOINT = "https://api.typesafe.ai/v1/systemone";
 const TIMEOUT_MS = 3500;
@@ -709,6 +710,9 @@ function extractEntities(rawText) {
         }
     }
 
+    // 20. Extraer expresión de conversión de divisas (ej: "100$ a bcv", "500 mxn a usd", "100 usdt a bcv")
+    const currencyQuery = parseCurrencyExpression(cleanText);
+
     return { 
         cleanText, 
         targetDiscordId, 
@@ -732,7 +736,8 @@ function extractEntities(rawText) {
         comparePlayers,
         targetUsername,
         quotedText,
-        reportText
+        reportText,
+        currencyQuery
     };
 }
 
@@ -751,7 +756,17 @@ function translateJevToSengoCommand(jevAnswers, entities) {
         return null;
     }
 
-    const sengoCommand = ALIAS_MAP[cmdDecision.toLowerCase()] || cmdDecision;
+    let sengoCommand = ALIAS_MAP[cmdDecision.toLowerCase()] || cmdDecision;
+
+    // Si Jev clasificó como 'bcv' o 'binance' pero el usuario incluyó un monto y divisas a convertir,
+    // promover automáticamente a 'cambio' (salvo que pida filtros P2P explícitos de Binance)
+    if ((sengoCommand === 'bcv' || sengoCommand === 'binance') && entities?.currencyQuery) {
+        const hasExplicitP2pFilters = /\b(?:verificados?|unverified|pago\s*m[oó]vil|banesco|mercantil|provincial|zelle|embed|detallad[oa])\b/i.test(entities.cleanText || '');
+        if (!hasExplicitP2pFilters) {
+            sengoCommand = 'cambio';
+        }
+    }
+
     const sengoArgs = executeCommandFlags(sengoCommand, jevAnswers, entities);
 
     return {

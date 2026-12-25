@@ -467,6 +467,9 @@
     "brecha": {
       "header": "Calcula la brecha cambiaria en Venezuela (BCV vs Binance P2P)"
     },
+    "cambio": {
+      "header": "Convierte montos entre BCV, Binance P2P (USDT), bolívares, divisas internacionales y cripto"
+    },
     "classic": {
       "header": "Muestra la jugada referenciada en formato clásico (Classic Score)"
     },
@@ -2888,5 +2891,43 @@
     "err_server_no_linked": "❌ No hay miembros vinculados en este servidor de Discord todavía.",
     "err_friends_not_linked": "❌ No se encontró una vinculación OAuth activa para **{filter}**. Vincula tu cuenta con `.link` para consultar el ranking de amigos.",
     "err_friends_auth": "❌ El token OAuth de **{username}** no tiene permisos o ha expirado. Vuelve a vincular con `.link`."
+  },
+  "currency": {
+    "trade_buy": "Compra 🟢",
+    "trade_sell": "Venta 🔴",
+    "bcv_rate": "**Tasa Oficial del BCV:** `Bs. {value}` por *{currency}*\n- **Fecha valor:** `{date}`",
+    "bcv_unsupported": "❌ Moneda `{currency}` no soportada por el BCV. Opciones válidas: `dolar`, `euro`, `yuan`, `lira`, `rublo`.",
+    "bcv_error": "❌ Ocurrió un error al obtener la tasa de cambio desde el BCV: {error}",
+    "binance_text": "**Tasa Binance P2P (Promedio):** `{average}` por *{crypto}* ({tradeType})\n- **Filtros:** Monto: `{amount}` | Pago: `{methods}` | `{verified}`{fallback}",
+    "binance_embed_author": "Binance P2P — Tasa Promedio",
+    "binance_embed_desc": "Tasa promedio obtenida a partir de los mejores anuncios elegibles.",
+    "binance_field_avg": "📈 Promedio Calculado",
+    "binance_field_filters": "⚙️ Filtros Aplicados",
+    "binance_lbl_op": "Operación",
+    "binance_lbl_pair": "Par",
+    "binance_lbl_amount": "Monto de Referencia",
+    "binance_lbl_methods": "Métodos de pago",
+    "binance_lbl_filter": "Filtrado",
+    "binance_all_methods": "Todos",
+    "binance_any_amount": "Cualquiera",
+    "binance_verified_only": "Solo Verificados",
+    "binance_unverified_only": "Solo No Verificados",
+    "binance_all_verified": "Todos (Verificados y No Verificados)",
+    "binance_fallback": "*(Fallback a todos los anuncios)*",
+    "binance_footer": "Sengo • Solicitado por {user}",
+    "binance_error": "❌ Ocurrió un error al obtener las tasas de Binance P2P: {error}",
+    "brecha_text": "**La brecha es de:** `Bs. {brecha}` (`{porcentaje}%`)\n- **BCV:** `Bs. {bcv}` | **USDT:** `Bs. {usdt}`",
+    "brecha_error": "❌ Ocurrió un error al obtener las tasas de cambio: {error}",
+    "conv_bcv": "💱 **{from}** = **{to}**\n- **BCV ({currency}):** `{rate}` • `{date}`",
+    "conv_binance": "💱 **{from}** = **{to}**\n- **Binance P2P ({tradeType}):** `{rate}`",
+    "conv_usdt_to_bcv": "💱 **{from}** ≈ **{to}** (`{bs}`)\n- **Binance P2P ({tradeType}):** `{binanceRate}` | **BCV ({bcvCurrency}):** `{bcvRate}`",
+    "conv_bcv_to_usdt": "💱 **{from}** ≈ **{to}** (`{bs}`)\n- **BCV ({bcvCurrency}):** `{bcvRate}` | **Binance P2P ({tradeType}):** `{binanceRate}`",
+    "conv_via_bcv": "💱 **{from}** ≈ **{to}** (`{usd}`)\n- **BCV (USD):** `{bcvRate}`",
+    "conv_generic": "💱 **{from}** = **{to}**\n- **Tasa:** `{rateLine}`",
+    "err_parse": "❌ No entendí la conversión. Ejemplos: `s.cambio 100$ a bcv`, `s.cambio 100 usdt a bcv`, `s.cambio 500 mxn a usd`, `s.cambio 5000 bs a usdt`.",
+    "err_invalid_amount": "❌ Debes indicar un monto numérico válido mayor a 0.",
+    "err_unsupported_currency": "❌ No se pudo convertir de `{from}` a `{to}`. Verifica los códigos de moneda (ej: `USD`, `BCV`, `USDT`, `VES`, `MXN`, `COP`, `EUR`, `BTC`).",
+    "err_no_binance_ads": "❌ No se encontraron anuncios disponibles en Binance P2P para `{pair}`.",
+    "err_generic": "❌ Ocurrió un error al calcular la conversión: {error}"
   }
 }
