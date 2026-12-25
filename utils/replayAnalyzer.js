@@ -1,6 +1,7 @@
-const lzma = require('lzma');
 const { createCanvas } = require('canvas');
-const { parseOSR, OSRParser } = require('../commands/utils/osr_parser.js');
+const { parseOSR, OSRParser, safeLzmaDecompress } = require('../commands/utils/osr_parser.js');
+
+const MAX_REPLAY_DECOMPRESSED_BYTES = 12 * 1024 * 1024;
 
 /**
  * Parsea el búfer binario de una replay .osr extrayendo metadatos y frames descomprimidos.
@@ -14,12 +15,15 @@ function parseReplayBuffer(buffer) {
     p.readShort(); p.readShort(); p.readShort(); p.readShort(); p.readShort(); p.readShort();
     p.readInt(); p.readShort(); p.readByte(); p.readInt(); p.readString(); p.readLong();
     const streamLen = p.readInt();
+    if (streamLen <= 0 || p.offset + streamLen > buffer.length) {
+        return null;
+    }
     const compressed = buffer.slice(p.offset, p.offset + streamLen);
     
     let frameString = '';
     try {
-        const decomp = lzma.decompress(compressed);
-        frameString = typeof decomp === 'string' ? decomp : Buffer.from(decomp).toString('utf8');
+        const decomp = safeLzmaDecompress(compressed, MAX_REPLAY_DECOMPRESSED_BYTES);
+        frameString = decomp.toString('utf8');
     } catch (err) {
         console.error('[ReplayAnalyzer] Error descomprimiendo stream LZMA:', err.message);
     }

@@ -1,6 +1,21 @@
 const dns = require('dns');
 dns.setDefaultResultOrder('ipv4first');
 
+const Logger = require("./utils/logger.js");
+
+// Red de seguridad global para evitar caídas inmediatas ante promesas rechazadas sin capturar
+process.on('unhandledRejection', (reason) => {
+    const msg = reason instanceof Error ? (reason.stack || reason.message) : String(reason);
+    console.error('[PROCESO] Promesa rechazada no controlada:', msg);
+    try { Logger.system(`[ERROR] Promesa rechazada no controlada: ${msg.slice(0, 500)}`); } catch {}
+});
+
+process.on('uncaughtException', (err) => {
+    const msg = err instanceof Error ? (err.stack || err.message) : String(err);
+    console.error('[PROCESO] Excepción no capturada:', msg);
+    try { Logger.system(`[CRÍTICO] Excepción no capturada: ${msg.slice(0, 500)}`); } catch {}
+});
+
 const { Client, GatewayIntentBits, ActivityType, Partials } = require("discord.js");
 const { load_listeners } = require("./listeners/commands.js");
 const { connectDB } = require("./db/database.js");
@@ -8,7 +23,6 @@ const { login } = require("./listeners/login.js");
 const config = require("./config.js");
 const readline = require('readline');
 
-const Logger = require("./utils/logger.js");
 const { analyzeTodayLogs } = require("./services/syncLogs.js");
 const fs = require('fs');
 const path = require('path');

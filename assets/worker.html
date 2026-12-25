@@ -482,7 +482,6 @@
                     }
 
                     const maps = batchData.maps || [];
-                    const token = batchData.supporterToken;
 
                     if (maps.length === 0) {
                         log('Sin más mapas pendientes en este momento.', 'success');
@@ -502,34 +501,13 @@
                         const bId = maps[i];
                         let scoreData = null;
 
-                        // 1. Intentar consulta directa a la API de osu! para evitar consumo de red en Render
-                        if (token) {
-                            try {
-                                const directRes = await fetch(`https://osu.ppy.sh/api/v2/beatmaps/${bId}/scores?mode=osu&type=country`, {
-                                    headers: {
-                                        'Authorization': `Bearer ${token}`,
-                                        'x-api-version': '20220705'
-                                    }
-                                });
-                                if (directRes.ok) {
-                                    scoreData = await directRes.json();
-                                } else if (directRes.status === 429) {
-                                    await new Promise(r => setTimeout(r, 1500));
-                                }
-                            } catch (eDirect) {
-                                // Ignorar error de CORS/Red y caer en el proxy de respaldo
-                            }
-                        }
-
-                        // 2. Respaldo por el proxy optimizado de Render si la petición directa falla
-                        if (!scoreData) {
-                            const proxyUrl = `${SERVER}/api/worker/osu-scores?key=${encodeURIComponent(KEY)}&country=${encodeURIComponent(COUNTRY)}&beatmap_id=${bId}`;
-                            try {
-                                const osuRes = await fetch(proxyUrl);
-                                scoreData = await osuRes.json();
-                            } catch (eProxy) {
-                                scoreData = { error: eProxy.message };
-                            }
+                        // Consultar siempre a través del proxy seguro del servidor (sin exponer tokens OAuth)
+                        const proxyUrl = `${SERVER}/api/worker/osu-scores?key=${encodeURIComponent(KEY)}&country=${encodeURIComponent(COUNTRY)}&beatmap_id=${bId}`;
+                        try {
+                            const osuRes = await fetch(proxyUrl);
+                            scoreData = await osuRes.json();
+                        } catch (eProxy) {
+                            scoreData = { error: eProxy.message };
                         }
 
                         try {

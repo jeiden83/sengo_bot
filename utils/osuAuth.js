@@ -5,11 +5,12 @@ const CONFIG = require('../config.js');
 const STATE_TTL_MS = 15 * 60 * 1000; // 15 minutos
 
 function getStateSecret() {
-    return process.env.OSU_CLIENT_SECRET || CONFIG.OSU_CLIENT_SECRET || process.env.DISCORD_TOKEN || CONFIG.TOKEN;
+    // Priorizar secreto dedicado; nunca caer a DISCORD_TOKEN para evitar reutilización de credenciales
+    return process.env.OAUTH_STATE_SECRET || process.env.OSU_CLIENT_SECRET || CONFIG.OSU_CLIENT_SECRET || null;
 }
 
 /**
- * Genera un parámetro state firmado con HMAC-SHA256 para prevenir Login CSRF.
+ * Genera un parámetro state firmado con HMAC-SHA256 (128 bits) para prevenir Login CSRF.
  */
 function generateAuthState(discordId) {
     const cleanId = String(discordId || '').trim();
@@ -22,7 +23,7 @@ function generateAuthState(discordId) {
         .createHmac('sha256', secret)
         .update(`${cleanId}:${timestamp}`)
         .digest('hex')
-        .slice(0, 16);
+        .slice(0, 32);
     return `${cleanId}_${timestamp}_${hmac}`;
 }
 
@@ -35,7 +36,7 @@ function verifyAuthState(state) {
     if (parts.length !== 3) return null;
 
     const [discordId, timestampStr, hmac] = parts;
-    if (!/^\d+$/.test(discordId) || !/^\d+$/.test(timestampStr) || !/^[a-f0-9]{16}$/i.test(hmac)) {
+    if (!/^\d+$/.test(discordId) || !/^\d+$/.test(timestampStr) || !/^[a-f0-9]{32}$/i.test(hmac)) {
         return null;
     }
 
@@ -52,7 +53,7 @@ function verifyAuthState(state) {
         .createHmac('sha256', secret)
         .update(`${discordId}:${timestampStr}`)
         .digest('hex')
-        .slice(0, 16);
+        .slice(0, 32);
 
     const a = Buffer.from(hmac.toLowerCase(), 'utf8');
     const b = Buffer.from(expectedHmac.toLowerCase(), 'utf8');
@@ -64,19 +65,21 @@ function verifyAuthState(state) {
 }
 
 /**
- * Obtiene la URL de redirección (Callback) de forma dinámica.
+ * Obtiene la URL de redirección (Callback) usando la URL pública configurada.
  */
 function getRedirectUri(req) {
-    const baseUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
+    const baseUrl = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || process.env.STUDIO_PUBLIC_URL || process.env.NGROK_URL || '').trim();
     if (baseUrl) {
         return `${baseUrl.replace(/\/+$/, '')}/oauth/callback`;
     }
     if (req && req.headers && req.headers.host) {
-        // En desarrollo local a través de ngrok u otros proxies
-        const protocol = req.headers['x-forwarded-proto'] || 'http';
-        return `${protocol}://${req.headers.host}/oauth/callback`;
+        const host = String(req.headers.host).trim();
+        // Solo aceptar cabecera Host si apunta a loopback en desarrollo local
+        if (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)) {
+            return `http://${host}/oauth/callback`;
+        }
     }
-    return 'https://stoppable-passcode-riot.ngrok-free.dev/oauth/callback';
+    throw new Error('PUBLIC_URL no está configurada para generar el redirect_uri de OAuth.');
 }
 
 /**
@@ -183,7 +186,7 @@ function generateStudioAuthState(anonRef) {
         .createHmac('sha256', secret)
         .update(`studio:${cleanRef}:${timestamp}`)
         .digest('hex')
-        .slice(0, 16);
+        .slice(0, 32);
     return `studio_${cleanRef}_${timestamp}_${hmac}`;
 }
 
@@ -196,7 +199,7 @@ function verifyStudioAuthState(state) {
     if (parts.length !== 4) return null;
 
     const [, anonRef, timestampStr, hmac] = parts;
-    if (!/^[a-zA-Z0-9-]{1,64}$/.test(anonRef) || !/^\d+$/.test(timestampStr) || !/^[a-f0-9]{16}$/i.test(hmac)) {
+    if (!/^[a-zA-Z0-9-]{1,64}$/.test(anonRef) || !/^\d+$/.test(timestampStr) || !/^[a-f0-9]{32}$/i.test(hmac)) {
         return null;
     }
 
@@ -213,7 +216,7 @@ function verifyStudioAuthState(state) {
         .createHmac('sha256', secret)
         .update(`studio:${anonRef}:${timestampStr}`)
         .digest('hex')
-        .slice(0, 16);
+        .slice(0, 32);
 
     const a = Buffer.from(hmac.toLowerCase(), 'utf8');
     const b = Buffer.from(expectedHmac.toLowerCase(), 'utf8');

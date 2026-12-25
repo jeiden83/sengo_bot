@@ -577,21 +577,30 @@ function extractImageUrls(rawBody) {
     return [...new Set(urls)];
 }
 
+const { safeFetchBuffer } = require('../utils/safeHttp.js');
+const ALLOWED_FORM_HOSTS = new Set(['docs.google.com', 'forms.gle']);
+
 /**
  * Inspecciona un formulario de Google (Forms) para extraer divisiones y rangos de inscripción.
  */
 async function inspectGoogleFormForRanks(formUrl) {
     if (!formUrl || typeof formUrl !== 'string') return null;
-    if (!formUrl.includes('docs.google.com/forms') && !formUrl.includes('forms.gle')) return null;
 
     try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 6000);
-        const res = await fetch(formUrl, { signal: controller.signal, headers: { 'User-Agent': 'Mozilla/5.0' } });
-        clearTimeout(timeoutId);
-        if (!res.ok) return null;
+        const parsed = new URL(formUrl);
+        const host = parsed.hostname.toLowerCase();
+        if (!ALLOWED_FORM_HOSTS.has(host)) return null;
+        if (host === 'docs.google.com' && !parsed.pathname.startsWith('/forms')) return null;
 
-        const html = await res.text();
+        const { buffer } = await safeFetchBuffer(parsed.toString(), {
+            allowedHosts: ALLOWED_FORM_HOSTS,
+            maxBytes: 4 * 1024 * 1024,
+            timeoutMs: 6000,
+            maxRedirects: 2,
+            headers: { 'User-Agent': 'Mozilla/5.0' }
+        });
+
+        const html = buffer.toString('utf8');
         const $ = cheerio.load(html);
 
         // 1. Buscar divisiones en el HTML del form: ej. Division 1 (#1000-#30000), Tier 1 (#1k - #50k)
@@ -653,16 +662,14 @@ async function parseWithGeminiVision(imageUrl, title) {
     if (!GEMINI_API_KEY || !imageUrl) return null;
 
     try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 8000);
-        const imgRes = await fetch(imageUrl, { signal: controller.signal });
-        clearTimeout(timeoutId);
-        if (!imgRes.ok) return null;
+        const { buffer: rawBuffer } = await safeFetchBuffer(imageUrl, {
+            maxBytes: 5 * 1024 * 1024,
+            timeoutMs: 8000,
+            maxRedirects: 2
+        });
 
-        const rawBuffer = Buffer.from(await imgRes.arrayBuffer());
-
-        // Optimizar y redimensionar con Sharp a max 1200px para respuestas ultra rápidas
-        const optBuffer = await sharp(rawBuffer)
+        // Optimizar y redimensionar con Sharp a max 1200px con límite estricto de píxeles contra bombas de imagen
+        const optBuffer = await sharp(rawBuffer, { limitInputPixels: 25_000_000 })
             .resize({ width: 1200, withoutEnlargement: true })
             .png({ quality: 85, compressionLevel: 6 })
             .toBuffer();

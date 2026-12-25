@@ -142,9 +142,22 @@ function startCleanupLoop() {
     if (typeof timer.unref === 'function') timer.unref();
 }
 
+const MAX_RATE_BUCKETS = 3000;
+const MAX_SSE_CLIENTS = 200;
+const MAX_SSE_PER_OWNER = 5;
+const MAX_ANON_REPLAYS = 5;
+
 function getClientIp(req) {
-    const fwd = req.headers['x-forwarded-for'];
-    if (fwd && typeof fwd === 'string') return fwd.split(',')[0].trim();
+    const trustProxy = process.env.TRUST_PROXY === 'true' || process.env.RENDER === 'true';
+    if (trustProxy) {
+        const cfIp = req.headers['cf-connecting-ip'];
+        if (cfIp && typeof cfIp === 'string') return cfIp.trim();
+        const fwd = req.headers['x-forwarded-for'];
+        if (fwd && typeof fwd === 'string') {
+            const parts = fwd.split(',').map(s => s.trim()).filter(Boolean);
+            if (parts.length > 0) return parts[parts.length - 1];
+        }
+    }
     return req.socket?.remoteAddress || 'unknown';
 }
 
@@ -155,9 +168,14 @@ function isSecureReq(req) {
 
 function checkRate(key, limit, windowMs = RATE_WINDOW_MS) {
     const now = Date.now();
-    if (rateBuckets.size > 3000) {
+    if (rateBuckets.size >= MAX_RATE_BUCKETS) {
         for (const [k, v] of rateBuckets) {
             if (v.resetAt <= now) rateBuckets.delete(k);
+        }
+        while (rateBuckets.size >= MAX_RATE_BUCKETS) {
+            const oldestKey = rateBuckets.keys().next().value;
+            if (!oldestKey) break;
+            rateBuckets.delete(oldestKey);
         }
     }
     let b = rateBuckets.get(key);
@@ -509,11 +527,19 @@ function parseReplayUpload(req, bodyBuf) {
 async function handleStudioOAuthCallback(req, res, code, state, redirectUri) {
     const verified = osuAuth.verifyStudioAuthState(state);
     if (!code || !verified) {
-        res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.writeHead(403, { ...BASE_HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
         res.end('<h1>Error 403: Estado de OAuth inválido o expirado</h1><p><a href="/studio">Volver a Sengo Studio</a></p>');
         return;
     }
     try {
+        // Seguridad (SEC-14): vincular state OAuth con la sesión actual del navegador para prevenir Login CSRF
+        const current = await resolveSession(req, null, false);
+        if (!current || String(current.session.id) !== String(verified.anonRef)) {
+            res.writeHead(403, { ...BASE_HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
+            res.end('<h1>Error 403: La sesión no coincide con la solicitud de inicio de sesión</h1><p><a href="/studio">Volver a Sengo Studio</a></p>');
+            return;
+        }
+
         const tokenData = await osuAuth.exchangeCode(code, redirectUri);
         const osuUser = await osuAuth.fetchOsuMe(tokenData.access_token);
         const discordId = await OsuUserModel.findDiscordIdByOsuId(osuUser.id);
@@ -524,9 +550,8 @@ async function handleStudioOAuthCallback(req, res, code, state, redirectUri) {
             discordId
         });
 
-        // Migrar datos de la sesión anónima actual si existe.
-        const current = await resolveSession(req, null, false);
-        if (current && current.session.kind === 'anon') {
+        // Migrar datos de la sesión anónima verificada
+        if (current.session.kind === 'anon') {
             await StudioModel.migrateAnonOwner(current.ownerId, profile.id);
             await StudioModel.revokeSession(current.session.id);
         }
@@ -733,10 +758,15 @@ async function handleStudioRequest(req, res, pathname) {
             return true;
         }
 
-        // 3. SSE Events (poller único)
+        // 3. SSE Events (poller único) con cota global, por IP y por owner (SEC-06)
         if (method === 'GET' && apiPath === '/events') {
+            if (sseClients.size >= MAX_SSE_CLIENTS) {
+                sendText(res, 503, 'límite global de conexiones SSE alcanzado');
+                return true;
+            }
             const ipCount = [...sseClients].filter((c) => c.ip === ip).length;
-            if (ipCount >= 5) {
+            const ownerCount = [...sseClients].filter((c) => c.ownerId === ownerId).length;
+            if (ipCount >= 5 || ownerCount >= MAX_SSE_PER_OWNER) {
                 sendText(res, 429, 'demasiadas conexiones SSE');
                 return true;
             }
@@ -753,6 +783,12 @@ async function handleStudioRequest(req, res, pathname) {
             ensureSseLoop();
             const ping = setInterval(() => {
                 try {
+                    if (res.writableLength > 64 * 1024) {
+                        clearInterval(ping);
+                        sseClients.delete(client);
+                        try { res.destroy(); } catch {}
+                        return;
+                    }
                     res.write(': ping\n\n');
                 } catch {
                     clearInterval(ping);
@@ -774,10 +810,17 @@ async function handleStudioRequest(req, res, pathname) {
         }
 
         if (apiPath === '/replays' && method === 'POST') {
-            const rLimit = checkRate(`studio-up:${ip}`, 30);
+            const rLimit = checkRate(`studio-up:${ip}`, profile ? 30 : 10);
             if (rLimit) {
                 sendJson(res, 429, { error: 'demasiadas subidas, espera un poco', retry_after: rLimit });
                 return true;
+            }
+            if (!profile) {
+                const existingReplays = await StudioModel.listReplays(ownerId);
+                if (existingReplays.length >= MAX_ANON_REPLAYS) {
+                    sendJson(res, 429, { error: `límite de ${MAX_ANON_REPLAYS} replays en modo invitado; inicia sesión con osu! o borra uno antiguo` });
+                    return true;
+                }
             }
             const bodyBuf = await readBodyBuffer(req, MAX_REPLAY_UPLOAD_BYTES);
             const { name, buffer } = parseReplayUpload(req, bodyBuf);
@@ -883,8 +926,9 @@ async function handleStudioRequest(req, res, pathname) {
                 StudioModel.countActiveRendersByOwner(ownerId),
                 StudioModel.countActiveRendersGlobal()
             ]);
-            if (mineActive >= MAX_ACTIVE_PER_OWNER) {
-                sendJson(res, 429, { error: `máximo ${MAX_ACTIVE_PER_OWNER} renders activos por usuario` });
+            const maxOwnerRenders = profile ? MAX_ACTIVE_PER_OWNER : 1;
+            if (mineActive >= maxOwnerRenders) {
+                sendJson(res, 429, { error: `máximo ${maxOwnerRenders} render(s) activos${profile ? ' por usuario' : ' en modo invitado; inicia sesión con osu! para más'}` });
                 return true;
             }
             if (globalActive >= MAX_ACTIVE_GLOBAL) {

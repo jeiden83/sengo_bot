@@ -193,7 +193,7 @@ async function run({ message, res, reply, logger }, args) {
     // ----------------------------------------------------
     // 9. SUBCOMANDO: <PAÍS> (Iniciar poblamiento para un país)
     // ----------------------------------------------------
-    if (arg1 && arg1.length === 2) {
+    if (arg1 && /^[A-Za-z]{2}$/.test(arg1)) {
         const countryCode = arg1.toUpperCase();
 
         let workerMode = 'ps';

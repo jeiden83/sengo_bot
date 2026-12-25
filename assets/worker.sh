@@ -54,7 +54,6 @@ while true; do
     fi
 
     MAPS_JSON=$(python3 -c "import sys, json; data=json.loads(sys.stdin.read()); print(json.dumps(data.get('maps', [])))" <<< "$BATCH_RES" 2>/dev/null)
-    TOKEN=$(python3 -c "import sys, json; data=json.loads(sys.stdin.read()); print(data.get('supporterToken', ''))" <<< "$BATCH_RES" 2>/dev/null)
 
     MAPS_COUNT=$(python3 -c "import sys, json; data=json.loads(sys.stdin.read()); print(len(data))" <<< "$MAPS_JSON" 2>/dev/null)
 
@@ -67,20 +66,19 @@ while true; do
     echo -e "\033[1;37m[$TIME_STR] Lote de $MAPS_COUNT mapas recibido. Raspando...\033[0m"
 
     SUBMIT_BODY=$(python3 -c "
-import sys, json, urllib.request, time
+import sys, json, urllib.request, urllib.parse, time
 
 key = '$KEY'
 country = '$COUNTRY'
-token = '$TOKEN'
+server = '$SERVER'
 maps = json.loads('''$MAPS_JSON''')
 scores_to_submit = []
 
 for i, b_id in enumerate(maps):
-    url = f'https://osu.ppy.sh/api/v2/beatmaps/{b_id}/scores?mode=osu&type=country'
+    qs = urllib.parse.urlencode({'key': key, 'country': country, 'beatmap_id': b_id})
+    url = f'{server}/api/worker/osu-scores?{qs}'
     req = urllib.request.Request(url, headers={
-        'Authorization': f'Bearer {token}',
-        'x-api-version': '20220705',
-        'User-Agent': 'osu-api-extended v3.4.7'
+        'User-Agent': 'Sengo-Worker/1.0'
     })
     
     try:

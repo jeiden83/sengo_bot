@@ -238,7 +238,10 @@ class PopulationService {
      * Genera o recupera una Worker Key para un colaborador y país
      */
     static async createWorkerSession(discordId, username, countryCode) {
-        const country = countryCode.toUpperCase();
+        if (typeof countryCode !== 'string' || !/^[A-Za-z]{2}$/.test(countryCode.trim())) {
+            return { error: 'INVALID_COUNTRY', message: 'Código de país inválido (debe ser de 2 letras, ej. VE, MX).' };
+        }
+        const country = countryCode.trim().toUpperCase();
         
         // 1. Limpieza de claves inactivas (>30 minutos)
         await this.cleanupInactiveWorkerKeys(30 * 60 * 1000);
@@ -279,17 +282,29 @@ class PopulationService {
             }
         }
 
-        // 5.2 Si el servidor se reinició, buscar en Supabase para rehidratar la clave existente
+        // 5.2 Si el servidor se reinició, buscar en Supabase para rehidratar la clave existente (sin interpolar .or)
         if (supabase) {
             try {
-                const { data: dbExistingWorker } = await supabase
+                let { data: dbExistingWorker } = await supabase
                     .from('population_workers')
                     .select('*')
-                    .or(`discord_id.eq.${strId},username.eq.${username}`)
+                    .eq('discord_id', strId)
                     .eq('country_code', country)
                     .order('last_active_at', { ascending: false })
                     .limit(1)
                     .maybeSingle();
+
+                if (!dbExistingWorker && username) {
+                    const byName = await supabase
+                        .from('population_workers')
+                        .select('*')
+                        .eq('username', String(username))
+                        .eq('country_code', country)
+                        .order('last_active_at', { ascending: false })
+                        .limit(1)
+                        .maybeSingle();
+                    dbExistingWorker = byName.data || null;
+                }
 
                 if (dbExistingWorker) {
                     const existingKey = dbExistingWorker.worker_key;
@@ -351,13 +366,13 @@ class PopulationService {
             };
         }
 
-        // Limpiar cualquier registro duplicado previo en Supabase si se va a generar una nueva clave
+        // Limpiar cualquier registro duplicado previo en Supabase si se va a generar una nueva clave (sin .or interpolado)
         if (supabase) {
             try {
                 await supabase
                     .from('population_workers')
                     .delete()
-                    .or(`discord_id.eq.${strId},username.eq.${username}`)
+                    .eq('discord_id', strId)
                     .eq('country_code', country);
             } catch (eDel) {}
         }
@@ -414,13 +429,28 @@ class PopulationService {
     }
 
     /**
-     * Valida y recupera (si es necesario desde Supabase) una Worker Key.
+     * Valida y recupera (si es necesario desde Supabase) una Worker Key, aplicando TTL real de 30 min.
      */
     static async isWorkerKeyValid(key) {
         if (!key || typeof key !== 'string' || key.trim() === '') return false;
         const cleanKey = key.trim();
+        const WORKER_KEY_TTL_MS = 30 * 60 * 1000;
+        const now = Date.now();
 
-        if (activeWorkerKeys.has(cleanKey)) return true;
+        if (activeWorkerKeys.has(cleanKey)) {
+            const existing = activeWorkerKeys.get(cleanKey);
+            if (existing.lastActiveAt && (now - existing.lastActiveAt) > WORKER_KEY_TTL_MS) {
+                activeWorkerKeys.delete(cleanKey);
+                const s = activeSessions.get(existing.countryCode);
+                if (s) s.activeWorkers.delete(existing.username);
+                const supabase = getSupabaseClient();
+                if (supabase) {
+                    supabase.from('population_workers').delete().eq('worker_key', cleanKey).then(() => {}).catch(() => {});
+                }
+                return false;
+            }
+            return true;
+        }
 
         try {
             const supabase = getSupabaseClient();
@@ -432,12 +462,18 @@ class PopulationService {
                     .maybeSingle();
 
                 if (dbWorker) {
+                    const lastActive = new Date(dbWorker.last_active_at).getTime();
+                    if (!Number.isFinite(lastActive) || (now - lastActive) > WORKER_KEY_TTL_MS) {
+                        supabase.from('population_workers').delete().eq('worker_key', cleanKey).then(() => {}).catch(() => {});
+                        return false;
+                    }
+
                     activeWorkerKeys.set(cleanKey, {
                         discordId: dbWorker.discord_id,
                         username: dbWorker.username,
                         countryCode: dbWorker.country_code,
                         createdAt: new Date(dbWorker.created_at).getTime(),
-                        lastActiveAt: new Date(dbWorker.last_active_at).getTime(),
+                        lastActiveAt: lastActive,
                         batchesRequested: Number(dbWorker.batches_requested || 0),
                         scoresSubmitted: Number(dbWorker.scores_submitted || 0)
                     });
@@ -464,11 +500,14 @@ class PopulationService {
      * Entrega el siguiente lote de 100 beatmaps no poblados para el país
      */
     static async getNextBatch(key, countryCode) {
-        const country = countryCode ? countryCode.toUpperCase() : 'MX';
-
-        if (!key || !(await this.isWorkerKeyValid(key))) {
+        if (!key || typeof key !== 'string' || !(await this.isWorkerKeyValid(key))) {
             return { error: 'UNAUTHORIZED', message: 'Clave de trabajador inválida o expirada.' };
         }
+        const rawCountry = typeof countryCode === 'string' ? countryCode.trim().toUpperCase() : 'MX';
+        if (!/^[A-Z]{2}$/.test(rawCountry)) {
+            return { error: 'INVALID_COUNTRY', message: 'Código de país inválido.' };
+        }
+        const country = rawCountry;
 
         if (activeWorkerKeys.has(key)) {
             const worker = activeWorkerKeys.get(key);
@@ -627,10 +666,10 @@ class PopulationService {
             return { status: 'completed', message: 'Poblamiento finalizado al 100% para este país.' };
         }
 
+        // Seguridad (SEC-03): nunca devolver supporterToken al cliente; los workers consultan /api/worker/osu-scores
         return {
             status: 'ok',
-            maps: pendingMaps,
-            supporterToken: supporterData.token
+            maps: pendingMaps
         };
     }
 
@@ -638,11 +677,13 @@ class PopulationService {
      * Recibe e inserta los récords #1 raspados en la base de datos Turso 'sengo-db'
      */
     static async submitBatch(key, countryCode, scores) {
-        const country = countryCode ? countryCode.toUpperCase() : 'MX';
-
         // 1. Validar autenticación por Worker Key previa a cualquier procesamiento
-        if (!key || !(await this.isWorkerKeyValid(key))) {
+        if (!key || typeof key !== 'string' || !(await this.isWorkerKeyValid(key))) {
             return { error: 'UNAUTHORIZED', message: 'Clave de trabajador inválida o expirada.', saved: 0 };
+        }
+        const country = typeof countryCode === 'string' ? countryCode.trim().toUpperCase() : 'MX';
+        if (!/^[A-Z]{2}$/.test(country)) {
+            return { error: 'INVALID_COUNTRY', message: 'Código de país inválido.', saved: 0 };
         }
 
         const workerRecord = activeWorkerKeys.get(key);
@@ -1077,11 +1118,19 @@ class PopulationService {
      * Proxy para consultas de scores de osu! API desde el Worker Web (evita CORS del navegador)
      */
     static async proxyOsuScores(key, countryCode, beatmapId) {
-        if (!key || !(await this.isWorkerKeyValid(key))) {
+        if (!key || typeof key !== 'string' || !(await this.isWorkerKeyValid(key))) {
             return { error: 'UNAUTHORIZED', scores: [] };
         }
 
-        const country = countryCode ? countryCode.toUpperCase() : 'MX';
+        const cleanBeatmapId = String(beatmapId ?? '').trim();
+        if (!/^\d{1,12}$/.test(cleanBeatmapId)) {
+            return { error: 'INVALID_BEATMAP_ID', scores: [] };
+        }
+
+        const country = typeof countryCode === 'string' ? countryCode.trim().toUpperCase() : 'MX';
+        if (!/^[A-Z]{2}$/.test(country)) {
+            return { error: 'INVALID_COUNTRY', scores: [] };
+        }
         const worker = activeWorkerKeys.get(key);
         if (worker && worker.countryCode && worker.countryCode.toUpperCase() !== country) {
             return { error: 'FORBIDDEN_COUNTRY', scores: [] };
@@ -1097,7 +1146,7 @@ class PopulationService {
         }
 
         try {
-            let osuRes = await osuApiQueue.add(() => fetch(`https://osu.ppy.sh/api/v2/beatmaps/${beatmapId}/scores?mode=osu&type=country`, {
+            let osuRes = await osuApiQueue.add(() => fetch(`https://osu.ppy.sh/api/v2/beatmaps/${cleanBeatmapId}/scores?mode=osu&type=country`, {
                 headers: {
                     'Authorization': `Bearer ${supporterData.token}`,
                     'x-api-version': '20220705',
@@ -1110,7 +1159,7 @@ class PopulationService {
                 await new Promise(r => setTimeout(r, 1500));
                 supporterData = await OsuUserModel.getSupporterTokenForCountry(country);
                 if (supporterData && supporterData.token) {
-                    osuRes = await osuApiQueue.add(() => fetch(`https://osu.ppy.sh/api/v2/beatmaps/${beatmapId}/scores?mode=osu&type=country`, {
+                    osuRes = await osuApiQueue.add(() => fetch(`https://osu.ppy.sh/api/v2/beatmaps/${cleanBeatmapId}/scores?mode=osu&type=country`, {
                         headers: {
                             'Authorization': `Bearer ${supporterData.token}`,
                             'x-api-version': '20220705',

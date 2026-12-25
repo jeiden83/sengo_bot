@@ -58,7 +58,12 @@ class Logger {
                 Logger.currentLogDate = today;
             }
             const timestamp = Logger.getTimestamp();
-            Logger.logStream.write(`[${timestamp}] ${rawText}\n`);
+            // Sanitizar saltos de línea y caracteres de control para prevenir log injection (SEC-17)
+            const safeText = String(rawText ?? '')
+                .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+                .replace(/[\r\n]+/g, ' ')
+                .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
+            Logger.logStream.write(`[${timestamp}] ${safeText}\n`);
         } catch (error) {
             console.error("Error escribiendo en el archivo de log:", error);
         }

@@ -308,6 +308,12 @@ class OsuApiQueue {
             return this.inFlightRequests.get(dedupeKey);
         }
 
+        // Seguridad (SEC-10/19): acotar cola en memoria para evitar OOM bajo ráfagas o abuso
+        const MAX_QUEUE_SIZE = 300;
+        if (this.queue.length >= MAX_QUEUE_SIZE) {
+            throw new Error('Cola de API de osu! saturada temporalmente, intenta nuevamente en unos segundos.');
+        }
+
         const promise = new Promise((resolve, reject) => {
             this.queue.push({
                 requestFn,

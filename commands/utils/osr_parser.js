@@ -1,8 +1,38 @@
 const fs = require('fs');
 const lzma = require('lzma');
 
+const MAX_OSR_BYTES = 15 * 1024 * 1024;
+const MAX_LZMA_COMPRESSED_BYTES = 5 * 1024 * 1024;
+const UNKNOWN_LZMA_SIZE = 0xFFFFFFFFFFFFFFFFn;
+
+/**
+ * Descomprime un stream LZMA validando su cabecera para evitar bombas de descompresión (OOM).
+ */
+function safeLzmaDecompress(compressed, maxOutputBytes = 12 * 1024 * 1024) {
+    if (!Buffer.isBuffer(compressed) || compressed.length < 13) {
+        throw new Error('Stream LZMA inválido o incompleto');
+    }
+    if (compressed.length > MAX_LZMA_COMPRESSED_BYTES) {
+        throw new Error('Stream LZMA comprimido excede el límite permitido');
+    }
+    // Cabecera LZMA estándar: [props:1][dictSize:4][uncompressedSize:8 uint64 LE]
+    const declaredSize = compressed.readBigUInt64LE(5);
+    if (declaredSize === UNKNOWN_LZMA_SIZE || declaredSize > BigInt(maxOutputBytes)) {
+        throw new Error(`Tamaño descomprimido LZMA rechazado por seguridad (máx ${maxOutputBytes} bytes)`);
+    }
+    const decomp = lzma.decompress(compressed);
+    const outBuf = typeof decomp === 'string' ? Buffer.from(decomp, 'utf8') : Buffer.from(decomp);
+    if (outBuf.length > maxOutputBytes) {
+        throw new Error('Salida descomprimida LZMA excede el límite permitido');
+    }
+    return outBuf;
+}
+
 class OSRParser {
     constructor(buffer) {
+        if (!Buffer.isBuffer(buffer) || buffer.length > MAX_OSR_BYTES) {
+            throw new Error('Archivo .osr inválido o demasiado grande');
+        }
         this.buffer = buffer;
         this.offset = 0;
     }
@@ -35,13 +65,13 @@ class OSRParser {
     readULEB128() {
         let result = 0;
         let shift = 0;
-        while (true) {
+        while (shift <= 28) {
             const byte = this.readByte();
             result |= (byte & 0x7F) << shift;
-            if ((byte & 0x80) === 0) break;
+            if ((byte & 0x80) === 0) return result >>> 0;
             shift += 7;
         }
-        return result;
+        throw new Error('ULEB128 inválido en archivo .osr');
     }
 
     readString() {
@@ -51,6 +81,9 @@ class OSRParser {
         }
         if (flag === 0x0b) {
             const length = this.readULEB128();
+            if (length < 0 || this.offset + length > this.buffer.length) {
+                throw new Error('Longitud de cadena fuera de rango en .osr');
+            }
             const str = this.buffer.toString('utf8', this.offset, this.offset + length);
             this.offset += length;
             return str;
@@ -79,7 +112,10 @@ class OSRParser {
             data.lifeBar = this.readString();
             data.timestamp = this.readLong();
             data.replayLength = this.readInt();
-            // We can skip parsing the actual replay data since it's compressed lzma.
+            if (data.replayLength < 0 || this.offset + data.replayLength > this.buffer.length) {
+                throw new Error('replayLength fuera de rango en archivo .osr');
+            }
+            // Omitimos los frames comprimidos en el parseo de cabecera
             this.offset += data.replayLength;
             if (this.offset + 8 <= this.buffer.length) {
                 data.scoreId = this.readLong();
@@ -87,28 +123,32 @@ class OSRParser {
                 data.scoreId = 0n;
             }
             
-            // Lazer Extra JSON
+            // Lazer Extra JSON (limitado a 1 MB descomprimido contra bombas LZMA)
             const extra = this.buffer.slice(this.offset);
-            if (extra.length > 4) {
-                const len = extra.readUInt32LE(0);
+            if (extra.length > 17 && extra.length <= 512 * 1024) {
                 const lzmaData = extra.slice(4);
                 try {
-                    const decompressed = lzma.decompress(lzmaData);
+                    const decompressed = safeLzmaDecompress(lzmaData, 1024 * 1024);
                     data.lazerScoreInfo = JSON.parse(decompressed.toString('utf8'));
                 } catch {}
             }
             
             return data;
         } catch (e) {
-            console.error("Error parsing osr:", e);
+            console.error("Error al parsear archivo .osr:", e.message);
             return null;
         }
     }
 }
 
 function parseOSR(buffer) {
-    const parser = new OSRParser(buffer);
-    return parser.parse();
+    try {
+        const parser = new OSRParser(buffer);
+        return parser.parse();
+    } catch (e) {
+        console.error("Error al inicializar OSRParser:", e.message);
+        return null;
+    }
 }
 
-module.exports = { parseOSR, OSRParser };
+module.exports = { parseOSR, OSRParser, safeLzmaDecompress };

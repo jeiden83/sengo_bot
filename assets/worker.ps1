@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Key = "__WORKER_KEY__",
     [string]$Country = "__WORKER_COUNTRY__",
     [string]$Server = "__SERVER_URL__"
@@ -61,7 +61,6 @@ while ($true) {
     }
 
     $maps = $batchRes.maps
-    $token = $batchRes.supporterToken
     if (-not $maps -or $maps.Count -eq 0) {
         Write-Host " Sin mas mapas pendientes en este momento." -ForegroundColor Green
         break
@@ -76,15 +75,13 @@ while ($true) {
 
     for ($i = 0; $i -lt $maps.Count; $i++) {
         $bId = $maps[$i]
-        $osuUrl = "https://osu.ppy.sh/api/v2/beatmaps/" + $bId + "/scores?mode=osu&type=country"
+        $osuUrl = $Server + "/api/worker/osu-scores?key=" + $Key + "&country=" + $Country + "&beatmap_id=" + $bId
         
         try {
-            $headers = @{
-                "Authorization" = "Bearer " + $token
-                "x-api-version" = "20220705"
-                "User-Agent" = "osu-api-extended v3.4.7"
+            $osuRes = Invoke-RestMethod -Uri $osuUrl -Method Get -ErrorAction Stop
+            if ($osuRes.error) {
+                throw $osuRes.error
             }
-            $osuRes = Invoke-RestMethod -Uri $osuUrl -Headers $headers -Method Get -ErrorAction Stop
             
             if ($osuRes.scores -and $osuRes.scores.Count -gt 0) {
                 $top1 = $osuRes.scores[0]

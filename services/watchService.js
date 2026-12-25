@@ -48,18 +48,33 @@ function clipText(str, max = 300) {
     return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
+const MAX_RATE_BUCKETS = 2000;
+
 function getClientIp(req) {
-    const fwd = req.headers['x-forwarded-for'];
-    if (fwd && typeof fwd === 'string') return fwd.split(',')[0].trim();
+    const trustProxy = process.env.TRUST_PROXY === 'true' || process.env.RENDER === 'true';
+    if (trustProxy) {
+        const cfIp = req.headers['cf-connecting-ip'];
+        if (cfIp && typeof cfIp === 'string') return cfIp.trim();
+        const fwd = req.headers['x-forwarded-for'];
+        if (fwd && typeof fwd === 'string') {
+            const parts = fwd.split(',').map(s => s.trim()).filter(Boolean);
+            if (parts.length > 0) return parts[parts.length - 1];
+        }
+    }
     return req.socket?.remoteAddress || 'unknown';
 }
 
 /** Rate limit simple en memoria por IP (retorna segundos de espera si excede, o 0). */
 function checkRate(key, limit, windowMs = RATE_WINDOW_MS) {
     const now = Date.now();
-    if (rateBuckets.size > 2000) {
+    if (rateBuckets.size >= MAX_RATE_BUCKETS) {
         for (const [k, v] of rateBuckets) {
             if (v.resetAt <= now) rateBuckets.delete(k);
+        }
+        while (rateBuckets.size >= MAX_RATE_BUCKETS) {
+            const oldestKey = rateBuckets.keys().next().value;
+            if (!oldestKey) break;
+            rateBuckets.delete(oldestKey);
         }
     }
     let bucket = rateBuckets.get(key);

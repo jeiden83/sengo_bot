@@ -4,9 +4,11 @@ const path = require('path');
 const os = require('os');
 const { exec, spawn } = require('child_process');
 const axios = require('axios');
+const sharp = require('sharp');
 const Logger = require('../../utils/logger.js');
 const { EmbedBuilder, ActivityType } = require('discord.js');
 const url = require('url');
+const { safeFetchBuffer } = require('../../utils/safeHttp.js');
 const { getRedirectUri, getAuthUrl, verifyAuthState, exchangeCode, fetchOsuMe } = require('../../utils/osuAuth.js');
 const { getOsuUser, getUserTopScores } = require('../utils/osu.js');
 const OsuUserModel = require('../../models/OsuUserModel.js');
@@ -45,18 +47,80 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
+function timingSafeStrEqual(a, b) {
+    if (typeof a !== 'string' || typeof b !== 'string') return false;
+    const bufA = Buffer.from(a, 'utf8');
+    const bufB = Buffer.from(b, 'utf8');
+    return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * Extrae un parámetro de query asegurando que sea string escalar (rechaza arrays ?a=1&a=2).
+ * Devuelve null si el parámetro vino repetido como array.
+ */
+function scalarQuery(val, fallback = '') {
+    if (Array.isArray(val)) return null;
+    if (val === undefined || val === null) return fallback;
+    return String(val);
+}
+
+function getWebhookClientIp(req) {
+    const trustProxy = process.env.TRUST_PROXY === 'true' || process.env.RENDER === 'true';
+    if (trustProxy) {
+        const cfIp = req.headers['cf-connecting-ip'];
+        if (cfIp && typeof cfIp === 'string') return cfIp.trim();
+        const fwd = req.headers['x-forwarded-for'];
+        if (fwd && typeof fwd === 'string') {
+            const parts = fwd.split(',').map(s => s.trim()).filter(Boolean);
+            if (parts.length > 0) return parts[parts.length - 1];
+        }
+    }
+    return req.socket?.remoteAddress || 'unknown';
+}
+
+const webhookRateBuckets = new Map();
+const MAX_WEBHOOK_RATE_BUCKETS = 3000;
+function checkWebhookRate(key, limit, windowMs = 60 * 1000) {
+    const now = Date.now();
+    if (webhookRateBuckets.size >= MAX_WEBHOOK_RATE_BUCKETS) {
+        for (const [k, v] of webhookRateBuckets) {
+            if (v.resetAt <= now) webhookRateBuckets.delete(k);
+        }
+        // Eviction FIFO si sigue lleno bajo ataque de IPs únicas
+        while (webhookRateBuckets.size >= MAX_WEBHOOK_RATE_BUCKETS) {
+            const oldestKey = webhookRateBuckets.keys().next().value;
+            if (!oldestKey) break;
+            webhookRateBuckets.delete(oldestKey);
+        }
+    }
+    let b = webhookRateBuckets.get(key);
+    if (!b || b.resetAt <= now) {
+        b = { count: 0, resetAt: now + windowMs };
+        webhookRateBuckets.set(key, b);
+    }
+    b.count++;
+    return b.count > limit ? Math.max(1, Math.ceil((b.resetAt - now) / 1000)) : 0;
+}
+
+const processedGithubDeliveries = new Map(); // deliveryId -> expiresAt
+const GITHUB_DELIVERY_TTL_MS = 60 * 60 * 1000;
+const MAX_INFLIGHT_CARD_REQUESTS = 30;
+const ALLOWED_CARD_MODES = new Set(['osu', 'taiko', 'fruits', 'mania', 'catch', 'ctb']);
+const ALLOWED_CARD_PRESETS = new Set([
+    'standard', 'compact', 'single_row', 'single_row_play', 'single_row_all', 'ultra', 'mini_card'
+]);
+
 function isAuthorizedAdminRequest(req, parsedUrl, config) {
     const expectedToken = process.env.SHUTDOWN_TOKEN || (config && config.OSU_CLIENT_SECRET) || process.env.OSU_CLIENT_SECRET;
     if (!expectedToken || typeof expectedToken !== 'string' || !expectedToken.trim()) {
         return false;
     }
-    const providedToken = req.headers['authorization'] || parsedUrl?.query?.token;
+    // Seguridad (SEC-09): aceptar token admin únicamente por cabecera (nunca en query string)
+    const providedToken = req.headers['authorization'] || req.headers['x-admin-token'];
     if (!providedToken || typeof providedToken !== 'string') {
         return false;
     }
-    const a = Buffer.from(providedToken);
-    const b = Buffer.from(expectedToken);
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+    return timingSafeStrEqual(providedToken, expectedToken);
 }
 
 function readRequestBodyWithLimit(req, maxBytes = 2 * 1024 * 1024) {
@@ -308,14 +372,21 @@ function initWebhookServer(client, dbRes, config) {
         };
 
         if (ngrokToken) {
-            const configCmd = `"${ngrokCmd}" config add-authtoken ${ngrokToken}`;
-            exec(configCmd, (err) => {
-                if (err) {
+            if (!/^[A-Za-z0-9_-]{8,128}$/.test(ngrokToken)) {
+                Logger.system('Error: NGROK_AUTHTOKEN contiene caracteres no permitidos.');
+            } else {
+                const cfgProc = spawn(ngrokCmd, ['config', 'add-authtoken', ngrokToken], { shell: false });
+                cfgProc.on('close', (code) => {
+                    if (code !== 0) {
+                        Logger.system(`Error configurando token de ngrok (código ${code})`);
+                        return;
+                    }
+                    spawnNgrok();
+                });
+                cfgProc.on('error', (err) => {
                     Logger.system(`Error configurando token de ngrok: ${err.message}`);
-                    return;
-                }
-                spawnNgrok();
-            });
+                });
+            }
         } else {
             spawnNgrok();
         }
@@ -324,6 +395,7 @@ function initWebhookServer(client, dbRes, config) {
 
 function startServer(client, dbRes, port, config) {
     const server = http.createServer(async (req, res) => {
+        try {
         const parsedUrl = url.parse(req.url, true);
         const pathname = parsedUrl.pathname;
 
@@ -358,8 +430,8 @@ function startServer(client, dbRes, port, config) {
         // Ruta GET /osu/:beatmapsetId para lanzar osu!direct en PC
         if (req.method === 'GET' && pathname && pathname.startsWith('/osu/')) {
             const beatmapsetId = pathname.split('/')[2];
-            if (!beatmapsetId || isNaN(beatmapsetId)) {
-                res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+            if (!beatmapsetId || !/^\d{1,12}$/.test(beatmapsetId)) {
+                res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
                 res.end('<h1>Error 400: Beatmapset ID inválido</h1>');
                 return;
             }
@@ -1060,25 +1132,44 @@ function startServer(client, dbRes, port, config) {
         }
 
         if (req.method === 'GET' && pathname === '/api/worker/batch') {
-            const key = parsedUrl.query.key;
-            const country = parsedUrl.query.country || 'MX';
+            const ip = getWebhookClientIp(req);
+            const retry = checkWebhookRate(`worker-batch:${ip}`, 60);
+            if (retry) {
+                res.writeHead(429, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Demasiadas peticiones', retry_after: retry }));
+                return;
+            }
+            const key = scalarQuery(parsedUrl.query.key, '');
+            const country = scalarQuery(parsedUrl.query.country, 'MX');
+            if (key === null || country === null) {
+                res.writeHead(400, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Parámetros de consulta duplicados o inválidos.' }));
+                return;
+            }
             const batchResult = await PopulationService.getNextBatch(key, country);
-            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.writeHead(200, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
             res.end(JSON.stringify(batchResult));
             return;
         }
 
         if (req.method === 'GET' && pathname === '/api/worker/osu-scores') {
-            const key = parsedUrl.query.key;
-            const country = parsedUrl.query.country || 'MX';
-            const beatmapId = parsedUrl.query.beatmap_id;
-            if (!key || !beatmapId) {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: 'Faltan parámetros requeridos.' }));
+            const ip = getWebhookClientIp(req);
+            const retry = checkWebhookRate(`worker-scores:${ip}`, 180);
+            if (retry) {
+                res.writeHead(429, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Demasiadas peticiones', retry_after: retry }));
+                return;
+            }
+            const key = scalarQuery(parsedUrl.query.key, '');
+            const country = scalarQuery(parsedUrl.query.country, 'MX');
+            const beatmapId = scalarQuery(parsedUrl.query.beatmap_id, '');
+            if (key === null || country === null || beatmapId === null || !key || !/^\d{1,12}$/.test(beatmapId)) {
+                res.writeHead(400, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Parámetros requeridos inválidos.' }));
                 return;
             }
             const result = await PopulationService.proxyOsuScores(key, country, beatmapId);
-            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.writeHead(200, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
             res.end(JSON.stringify(result));
             return;
         }
@@ -1104,7 +1195,11 @@ function startServer(client, dbRes, port, config) {
         if (req.method === 'GET' && (pathname === '/card' || pathname === '/editor' || pathname === '/card/editor')) {
             const editorBuffer = getCachedStaticFile('views/web/yo_card_editor.html');
             if (editorBuffer) {
-                res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+                res.writeHead(200, {
+                    'Content-Type': 'text/html; charset=utf-8',
+                    'X-Content-Type-Options': 'nosniff',
+                    'X-Frame-Options': 'DENY'
+                });
                 res.end(editorBuffer);
                 return;
             }
@@ -1113,61 +1208,77 @@ function startServer(client, dbRes, port, config) {
         if (req.method === 'GET' && (pathname === '/api/card/default-template' || pathname === '/api/card/template')) {
             const tplBuffer = getCachedStaticFile('views/templates/yo_card_default.json');
             if (tplBuffer) {
-                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+                res.writeHead(200, {
+                    'Content-Type': 'application/json; charset=utf-8',
+                    'Access-Control-Allow-Origin': '*',
+                    'X-Content-Type-Options': 'nosniff'
+                });
                 res.end(tplBuffer);
                 return;
             }
         }
 
         if (req.method === 'GET' && (pathname === '/api/card/proxy' || pathname === '/api/proxy-image')) {
-            const targetUrl = parsedUrl.query.url;
+            const ip = getWebhookClientIp(req);
+            const retry = checkWebhookRate(`proxy-img:${ip}`, 90);
+            if (retry) {
+                res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+                res.end('Demasiadas peticiones');
+                return;
+            }
+            const targetUrl = scalarQuery(parsedUrl.query.url, '');
             if (!targetUrl) {
-                res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+                res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
                 res.end('URL is required');
                 return;
             }
             try {
-                const parsedTarget = new URL(targetUrl);
-                if (!['http:', 'https:'].includes(parsedTarget.protocol)) {
-                    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                    res.end('Protocolo no permitido');
-                    return;
-                }
                 const ALLOWED_IMAGE_HOSTS = new Set([
                     'assets.ppy.sh', 'a.ppy.sh', 'osu.ppy.sh', 's.ppy.sh', 'b.ppy.sh', 'i.ppy.sh',
                     'cdn.discordapp.com', 'media.discordapp.net', 'flagcdn.com',
                     'raw.githubusercontent.com', 'avatars.githubusercontent.com'
                 ]);
-                if (!ALLOWED_IMAGE_HOSTS.has(parsedTarget.hostname.toLowerCase())) {
-                    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                    res.end('Dominio no permitido por el proxy de imágenes');
-                    return;
-                }
-                const imgRes = await axios.get(parsedTarget.toString(), {
-                    responseType: 'arraybuffer',
-                    timeout: 8000,
-                    maxContentLength: 5 * 1024 * 1024,
-                    maxBodyLength: 5 * 1024 * 1024,
+                // Seguridad (SEC-04): validar host/DNS en cada redirección y re-codificar a PNG con sharp para neutralizar XSS (SVG/HTML)
+                const { buffer: rawImg } = await safeFetchBuffer(targetUrl, {
+                    allowedHosts: ALLOWED_IMAGE_HOSTS,
+                    maxBytes: 5 * 1024 * 1024,
+                    timeoutMs: 8000,
                     maxRedirects: 2
                 });
+                const safePng = await sharp(rawImg, { limitInputPixels: 25_000_000 })
+                    .png({ compressionLevel: 6 })
+                    .toBuffer();
+
                 res.writeHead(200, {
-                    'Content-Type': imgRes.headers['content-type'] || 'image/jpeg',
+                    'Content-Type': 'image/png',
+                    'Content-Length': safePng.length,
+                    'Content-Disposition': 'inline; filename="image.png"',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Content-Security-Policy': "default-src 'none'; sandbox",
                     'Access-Control-Allow-Origin': '*',
                     'Cache-Control': 'public, max-age=86400'
                 });
-                res.end(imgRes.data);
+                res.end(safePng);
             } catch (e) {
-                res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                res.end('Error fetching image: ' + e.message);
+                const status = e.statusCode && Number.isInteger(e.statusCode) ? e.statusCode : 415;
+                res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+                res.end('No se pudo procesar la imagen solicitada');
             }
             return;
         }
 
         if (req.method === 'GET' && (pathname === '/api/card/user' || pathname === '/api/osu-user')) {
-            const username = parsedUrl.query.username;
-            if (!username) {
-                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ error: 'Username is required' }));
+            const ip = getWebhookClientIp(req);
+            const retry = checkWebhookRate(`card-user:${ip}`, 30);
+            if (retry) {
+                res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Demasiadas peticiones', retry_after: retry }));
+                return;
+            }
+            const username = scalarQuery(parsedUrl.query.username, '').trim();
+            if (!username || username.length > 40 || /[\r\n]/.test(username)) {
+                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Username inválido o requerido' }));
                 return;
             }
 
@@ -1228,68 +1339,89 @@ function startServer(client, dbRes, port, config) {
         if (req.method === 'GET' && (pathname === '/mapper-card' || pathname === '/editor-mapper' || pathname === '/card/mapper')) {
             const mapperEditorBuffer = getCachedStaticFile('views/web/mapper_card_editor.html');
             if (mapperEditorBuffer) {
-                res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+                res.writeHead(200, {
+                    'Content-Type': 'text/html; charset=utf-8',
+                    'X-Content-Type-Options': 'nosniff',
+                    'X-Frame-Options': 'DENY'
+                });
                 res.end(mapperEditorBuffer);
                 return;
             }
         }
 
         if (req.method === 'GET' && (pathname === '/api/mapper-card/user' || pathname === '/api/mapper-user')) {
-            const username = parsedUrl.query.username;
-            if (!username) {
-                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ error: 'Username is required' }));
+            const ip = getWebhookClientIp(req);
+            const retry = checkWebhookRate(`mapper-user:${ip}`, 30);
+            if (retry) {
+                res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Demasiadas peticiones', retry_after: retry }));
+                return;
+            }
+            const username = scalarQuery(parsedUrl.query.username, '').trim();
+            const guildId = scalarQuery(parsedUrl.query.guild_id, '') || null;
+            if (!username || username.length > 40 || /[\r\n]/.test(username)) {
+                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Username inválido o requerido' }));
                 return;
             }
             try {
                 const osuUser = await getOsuUser({ username: [username], gamemode: 'osu', server: 'bancho' });
                 if (!osuUser || !osuUser.id || typeof osuUser === 'string') {
-                    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+                    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
                     res.end(JSON.stringify({ error: `Usuario ${username} no encontrado en osu!` }));
                     return;
                 }
                 const MapperCardModel = require('../../models/MapperCardModel.js');
-                const data = await MapperCardModel.getMapperCardData(osuUser, { guildId: parsedUrl.query.guild_id || null });
-                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+                const data = await MapperCardModel.getMapperCardData(osuUser, { guildId });
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
                 res.end(JSON.stringify(data));
             } catch (error) {
                 console.error('[MAPPER-CARD-API] Error:', error);
-                res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ error: error.message }));
+                res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Error interno al consultar datos del mapper' }));
             }
             return;
         }
 
         if (req.method === 'GET' && (pathname === '/api/mapper-card/render' || pathname === '/api/mapper-card.png')) {
-            const username = parsedUrl.query.u || parsedUrl.query.user || parsedUrl.query.username;
-            if (!username) {
-                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ error: 'Username is required' }));
+            const ip = getWebhookClientIp(req);
+            const retry = checkWebhookRate(`mapper-render:${ip}`, 15);
+            if (retry) {
+                res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Demasiadas peticiones de render', retry_after: retry }));
+                return;
+            }
+            const username = scalarQuery(parsedUrl.query.u || parsedUrl.query.user || parsedUrl.query.username, '').trim();
+            if (!username || username.length > 40 || /[\r\n]/.test(username)) {
+                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Username inválido o requerido' }));
                 return;
             }
             try {
                 const osuUser = await getOsuUser({ username: [username], gamemode: 'osu', server: 'bancho' });
                 if (!osuUser || !osuUser.id || typeof osuUser === 'string') {
-                    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+                    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
                     res.end(JSON.stringify({ error: `Usuario ${username} no encontrado en osu!` }));
                     return;
                 }
                 const { renderMapperCard } = require('../../views/osuMapperCardViews.js');
+                const canForce = isAuthorizedAdminRequest(req, parsedUrl, config);
                 const buffer = await renderMapperCard(osuUser, null, {
-                    title: parsedUrl.query.title || null,
-                    guildId: parsedUrl.query.guild_id || null,
-                    forceRefresh: Boolean(parsedUrl.query.force || parsedUrl.query.f)
+                    title: scalarQuery(parsedUrl.query.title, '') || null,
+                    guildId: scalarQuery(parsedUrl.query.guild_id, '') || null,
+                    forceRefresh: canForce && Boolean(parsedUrl.query.force || parsedUrl.query.f)
                 });
                 res.writeHead(200, {
                     'Content-Type': 'image/png',
+                    'X-Content-Type-Options': 'nosniff',
                     'Access-Control-Allow-Origin': '*',
                     'Cache-Control': 'public, max-age=180'
                 });
                 res.end(buffer);
             } catch (error) {
                 console.error('[MAPPER-CARD-RENDER-API] Error:', error);
-                res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ error: error.message }));
+                res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Error interno al renderizar mapper card' }));
             }
             return;
         }
@@ -1322,31 +1454,36 @@ function startServer(client, dbRes, port, config) {
 
         // --- ENDPOINT PARA OBTENER TOKEN / ENLACE BBCODE DE USERPAGE ---
         if (req.method === 'GET' && pathname === '/api/card/token') {
-            const rawUser = parsedUrl.query.u || parsedUrl.query.user || parsedUrl.query.username;
-            const masterKey = parsedUrl.query.key || parsedUrl.query.secret;
+            const rawUser = scalarQuery(parsedUrl.query.u || parsedUrl.query.user || parsedUrl.query.username, '');
+            const masterKey = scalarQuery(req.headers['x-card-api-key'] || parsedUrl.query.key || parsedUrl.query.secret, '');
             const secretKey = process.env.CARD_API_KEY || (config && config.OSU_CLIENT_SECRET) || process.env.OSU_CLIENT_SECRET;
 
-            if (!secretKey || !masterKey || masterKey !== secretKey) {
-                res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ error: 'Forbidden: Clave maestra inválida o faltante (?key=...)' }));
+            if (rawUser === null || masterKey === null) {
+                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Parámetros duplicados o inválidos.' }));
                 return;
             }
 
-            if (!rawUser) {
-                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ error: 'Parámetro user (?u=nombre) requerido.' }));
+            if (!secretKey || !masterKey || !timingSafeStrEqual(masterKey, secretKey)) {
+                res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Forbidden: Clave maestra inválida o faltante' }));
                 return;
             }
 
-            const username = String(rawUser).trim();
-            const crypto = require('crypto');
+            const username = rawUser.trim();
+            if (!username || username.length > 40 || /[\r\n]/.test(username)) {
+                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Parámetro user (?u=nombre) requerido o inválido.' }));
+                return;
+            }
+
             const userToken = crypto.createHmac('sha256', secretKey).update(username.toLowerCase()).digest('hex').slice(0, 16);
-            const host = req.headers.host || `localhost:${port}`;
-            const proto = req.headers['x-forwarded-proto'] || 'http';
-            const imageUrl = `${proto}://${host}/api/card.png?u=${encodeURIComponent(username)}&m=osu&token=${userToken}`;
+            const envBase = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || process.env.STUDIO_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+            const baseUrl = envBase || `http://${req.headers.host || `localhost:${port}`}`;
+            const imageUrl = `${baseUrl}/api/card.png?u=${encodeURIComponent(username)}&m=osu&token=${userToken}`;
             const bbcode = `[img]${imageUrl}[/img]`;
 
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
             res.end(JSON.stringify({
                 username,
                 token: userToken,
@@ -1359,32 +1496,50 @@ function startServer(client, dbRes, port, config) {
 
         // --- ENDPOINT PROTEGIDO PARA GENERAR IMAGEN PNG DE LA CARD (USERPAGE / EMBED) ---
         if (req.method === 'GET' && (pathname === '/api/card/image' || pathname === '/api/card.png' || pathname === '/api/card/render')) {
-            const rawUser = parsedUrl.query.u || parsedUrl.query.user || parsedUrl.query.username;
-            if (!rawUser) {
-                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ error: 'Parámetro user (?u=nombre o ID) requerido.' }));
+            const rawUser = scalarQuery(parsedUrl.query.u || parsedUrl.query.user || parsedUrl.query.username, '');
+            const rawModeParam = scalarQuery(parsedUrl.query.m || parsedUrl.query.mode, 'osu');
+            const rawPresetParam = scalarQuery(parsedUrl.query.preset || parsedUrl.query.p, 'standard');
+            const token = scalarQuery(parsedUrl.query.token || parsedUrl.query.key || parsedUrl.query.secret, '');
+
+            if (rawUser === null || rawModeParam === null || rawPresetParam === null || token === null) {
+                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Parámetros de consulta duplicados o inválidos.' }));
                 return;
             }
 
-            const username = String(rawUser).trim();
-            const rawMode = (parsedUrl.query.m || parsedUrl.query.mode || 'osu').toLowerCase();
-            const mode = (rawMode === 'catch' || rawMode === 'ctb') ? 'fruits' : rawMode;
-            const preset = (parsedUrl.query.preset || parsedUrl.query.p || 'standard').toLowerCase();
-            const token = parsedUrl.query.token || parsedUrl.query.key || parsedUrl.query.secret;
+            const username = rawUser.trim();
+            if (!username || username.length > 40 || /[\r\n]/.test(username)) {
+                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Parámetro user (?u=nombre o ID) requerido o inválido.' }));
+                return;
+            }
 
-            // Validación de protección por token / HMAC
-            const crypto = require('crypto');
+            const rawMode = rawModeParam.toLowerCase();
+            if (!ALLOWED_CARD_MODES.has(rawMode)) {
+                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Modo de juego inválido.' }));
+                return;
+            }
+            const mode = (rawMode === 'catch' || rawMode === 'ctb') ? 'fruits' : rawMode;
+            const preset = rawPresetParam.toLowerCase();
+            if (!ALLOWED_CARD_PRESETS.has(preset)) {
+                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Preset de tarjeta inválido.' }));
+                return;
+            }
+
+            // Validación de protección por token / HMAC (comparación en tiempo constante)
             const secretKey = process.env.CARD_API_KEY || (config && config.OSU_CLIENT_SECRET) || process.env.OSU_CLIENT_SECRET;
             if (!secretKey) {
-                res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+                res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
                 res.end(JSON.stringify({ error: 'Servidor sin clave secreta configurada para generar tarjetas.' }));
                 return;
             }
             const expectedUserToken = crypto.createHmac('sha256', secretKey).update(username.toLowerCase()).digest('hex').slice(0, 16);
 
-            const isAuthorized = token && (token === secretKey || token === expectedUserToken);
+            const isAuthorized = token && (timingSafeStrEqual(token, secretKey) || timingSafeStrEqual(token, expectedUserToken));
             if (!isAuthorized) {
-                res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+                res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
                 res.end(JSON.stringify({
                     error: 'Forbidden: Token inválido o no proporcionado.',
                     hint: 'Debes pasar ?token=<CARD_API_KEY> o el token HMAC de tu usuario generado en /api/card/token.'
@@ -1392,13 +1547,18 @@ function startServer(client, dbRes, port, config) {
                 return;
             }
 
-            // Deduplicación de peticiones simultáneas (Request Coalescing / Singleflight)
+            // Deduplicación de peticiones simultáneas (Request Coalescing / Singleflight) con cota de concurrencia
             const flightKey = `${username.toLowerCase()}:${mode}:${preset}`;
 
             try {
                 let renderPromise = inFlightCardRequests.get(flightKey);
 
                 if (!renderPromise) {
+                    if (inFlightCardRequests.size >= MAX_INFLIGHT_CARD_REQUESTS) {
+                        res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+                        res.end(JSON.stringify({ error: 'Servidor ocupado generando tarjetas, intenta en unos segundos.' }));
+                        return;
+                    }
                     renderPromise = (async () => {
                         const osuCardViews = require('../../views/osuCardViews.js');
                         const osuUser = await getOsuUser({ username: [username], gamemode: mode, server: 'bancho' });
@@ -1424,21 +1584,23 @@ function startServer(client, dbRes, port, config) {
                 }
 
                 const buffer = await renderPromise;
+                const etagHash = crypto.createHash('sha256').update(flightKey).digest('hex').slice(0, 16);
 
                 // Headers de caché optimizados para Camo / Cloudflare CDN y navegadores
                 res.writeHead(200, {
                     'Content-Type': 'image/png',
                     'Content-Length': buffer.length,
+                    'X-Content-Type-Options': 'nosniff',
                     'Access-Control-Allow-Origin': '*',
                     'Cache-Control': 'public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400',
-                    'ETag': `"${flightKey}-${Math.floor(Date.now() / (30 * 60 * 1000))}"`
+                    'ETag': `"${etagHash}-${Math.floor(Date.now() / (30 * 60 * 1000))}"`
                 });
                 res.end(buffer);
             } catch (err) {
                 console.error(`[CARD-ENDPOINT] Error generando imagen para ${username}:`, err.message);
                 const statusCode = err.message.includes('no encontrado') ? 404 : 500;
-                res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ error: err.message }));
+                res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: statusCode === 404 ? err.message : 'Error interno generando tarjeta' }));
             }
             return;
         }
@@ -1446,20 +1608,50 @@ function startServer(client, dbRes, port, config) {
             try {
                 const body = await readRequestBodyWithLimit(req, 2 * 1024 * 1024);
                 const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET || process.env.OSU_CLIENT_SECRET;
-                if (webhookSecret) {
-                    const crypto = require('crypto');
-                    const signature = req.headers['x-hub-signature-256'];
-                    const expectedSig = 'sha256=' + crypto.createHmac('sha256', webhookSecret).update(body).digest('hex');
-                    if (!signature || signature.length !== expectedSig.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSig))) {
-                        res.writeHead(401, { 'Content-Type': 'application/json' });
-                        res.end(JSON.stringify({ error: 'Invalid GitHub webhook signature' }));
+                if (!webhookSecret) {
+                    res.writeHead(503, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
+                    res.end(JSON.stringify({ error: 'GitHub webhook secret not configured' }));
+                    return;
+                }
+                const signature = req.headers['x-hub-signature-256'];
+                const expectedSig = 'sha256=' + crypto.createHmac('sha256', webhookSecret).update(body).digest('hex');
+                if (!signature || !timingSafeStrEqual(String(signature), expectedSig)) {
+                    res.writeHead(401, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
+                    res.end(JSON.stringify({ error: 'Invalid GitHub webhook signature' }));
+                    return;
+                }
+
+                // Protección anti-replay por X-GitHub-Delivery
+                const deliveryId = typeof req.headers['x-github-delivery'] === 'string' ? req.headers['x-github-delivery'].trim() : '';
+                const now = Date.now();
+                if (deliveryId) {
+                    if (processedGithubDeliveries.size > 200) {
+                        for (const [id, exp] of processedGithubDeliveries) {
+                            if (exp <= now) processedGithubDeliveries.delete(id);
+                        }
+                    }
+                    const exp = processedGithubDeliveries.get(deliveryId);
+                    if (exp && exp > now) {
+                        res.writeHead(200, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ success: true, duplicate: true }));
                         return;
                     }
+                    processedGithubDeliveries.set(deliveryId, now + GITHUB_DELIVERY_TTL_MS);
                 }
+
                 const payload = JSON.parse(body);
                 const event = req.headers['x-github-event'];
 
                 if (event === 'push') {
+                    const allowedRepo = (process.env.GITHUB_ALLOWED_REPO || 'jeiden83/sengo_bot').trim().toLowerCase();
+                    const payloadRepo = String(payload.repository?.full_name || '').trim().toLowerCase();
+                    const payloadRef = String(payload.ref || '').trim();
+                    if (payloadRepo !== allowedRepo || payloadRef !== 'refs/heads/main') {
+                        res.writeHead(200, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ success: true, ignored: true }));
+                        return;
+                    }
+
                     await handlePushEvent(client, dbRes, payload);
 
                     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1518,8 +1710,28 @@ function startServer(client, dbRes, port, config) {
                 res.end(JSON.stringify({ error: 'Invalid payload' }));
             }
         } else {
-            res.writeHead(404, { 'Content-Type': 'text/plain' });
+            res.writeHead(404, { 'Content-Type': 'text/plain', 'X-Content-Type-Options': 'nosniff' });
             res.end('Not Found');
+        }
+        } catch (unhandledErr) {
+            console.error('[HTTP] Error no controlado en servidor webhook:', unhandledErr.message);
+            if (!res.headersSent) {
+                res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+                res.end(JSON.stringify({ error: 'Error interno del servidor' }));
+            } else {
+                try { res.destroy(); } catch {}
+            }
+        }
+    });
+
+    // Límites defensivos contra Slowloris y agotamiento de sockets (SEC-17)
+    server.maxConnections = 250;
+    server.headersTimeout = 15000;
+    server.requestTimeout = 30000;
+    server.keepAliveTimeout = 15000;
+    server.on('clientError', (err, socket) => {
+        if (socket && socket.writable) {
+            socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
         }
     });
 
@@ -1670,20 +1882,21 @@ async function handlePushEvent(client, dbRes, payload) {
         `• **Commits totales:** \`${commits.length}\` commit(s)\n` +
         `• **Estadísticas:** ${statsLine}`;
 
+    const safeRepoUrl = /^https:\/\/github\.com\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+/.test(repoUrl) ? repoUrl : null;
     const embed = new EmbedBuilder()
         .setTitle(`🚀 Nueva version de Sengo`)
-        .setURL(repoUrl)
         .setDescription(embedDescription)
         .setColor('#24292e') // Color gris oscuro de GitHub
-        .setFooter({ text: `Pushed by ${pusher}`, iconURL: pusherAvatar })
+        .setFooter({ text: `Pushed by ${pusher}`, iconURL: /^https:\/\//.test(pusherAvatar) ? pusherAvatar : undefined })
         .setTimestamp();
+    if (safeRepoUrl) embed.setURL(safeRepoUrl);
 
-    // Enviar el embed a cada canal registrado
+    // Enviar el embed a cada canal registrado sin permitir menciones arbitrarias
     for (const ch of registeredChannels) {
         try {
             const channel = await client.channels.fetch(ch.channel_id);
             if (channel && channel.isTextBased()) {
-                await channel.send({ embeds: [embed] });
+                await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
             }
         } catch (err) {
             console.error(`No se pudo enviar notificación de commits al canal ${ch.channel_id} (Servidor: ${ch.guild_name || 'Desconocido'}):`, err.message);
