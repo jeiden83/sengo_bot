@@ -346,7 +346,7 @@
     "rs": {
       "header": "Obtén la play reciente",
       "body": "Al hacer .rs en un mapa fallido o unranked, accedes a que se guarde en una db local para que luego se pueda usar con el .c y el .gap",
-      "usage": "s.rs : Obtén la play reciente del usuario linkeado al bot.\ns.rs -b : Ordena los recientes por PP y muestra la mejor play.\ns.rs 'usuario' : Obtiene la play reciente del usuario en el argumento.\ns.rs 'usuario' 'modo': Obtiene la play del usuario en el argumento con respecto al modo de juego."
+      "usage": "s.rs : Obtén la play reciente del usuario linkeado al bot.\ns.rs -b : Ordena los recientes por PP y muestra la mejor play.\ns.rs -? \"texto\" : Filtra recientes por título, artista, dificultad o mapper.\ns.rs -m HDHR / -mx DT / -sr >6 / -g 200 / -p : Filtra por mods, estrellas, PP mínimo o solo passes.\ns.rs 'usuario' 'modo': Obtiene la play reciente del usuario en el modo indicado."
     },
     "osu": {
       "header": "Para obtener el perfil de osu!",
@@ -1263,6 +1263,8 @@
   "recent": {
     "err_no_scores_pass": "No tienes scores recientes que no sean fallidas.",
     "err_no_scores": "Pero si no has jugado nada",
+    "err_no_filtered_scores": "No se encontraron jugadas recientes de **{username}** con los filtros aplicados:",
+    "filter_pass": "\n ▸ Solo passes (`-p`)",
     "sorting_loading": "⏳ Obteniendo mapas y calculando PP de las jugadas recientes para ordenar...",
     "index_warning_max": "⚠️ Solo se encontraron **{total}** jugadas recientes. Mostrando la última (#{total}):",
     "index_warning_invalid": "⚠️ Índice inválido. Mostrando la más reciente (#1):",

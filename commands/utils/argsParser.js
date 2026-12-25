@@ -625,6 +625,12 @@ function argsParserNoCommand(args, options = {}) {
     for (let j = 0; j < args_list.length; j++) {
         let current = args_list[j];
 
+        // Soportar -?"texto con espacios" o -?'texto con espacios' sin espacio tras -?
+        if (!inside_quotes && (current.startsWith('-?"') || current.startsWith("-?'"))) {
+            grouped_args.push('-?');
+            current = current.slice(2);
+        }
+
         // Si empieza y termina con la misma comilla (ya sea " o ')
         if ((current.startsWith('"') && current.endsWith('"') && current.length > 1) ||
             (current.startsWith("'") && current.endsWith("'") && current.length > 1)) {

@@ -31,21 +31,18 @@ async function run(messages, args) {
         OsuUserModel.setPreferredScoreMode(message.author.id, 'classic').catch(() => {});
     }
     
-    const filterPass = parser_res.parsed_args.filterPass;
-    if (filterPass && Array.isArray(parser_res.fn_response)) {
-        parser_res.fn_response = parser_res.fn_response.filter(score => score.passed);
-    }
-    
     if (!Array.isArray(parser_res.fn_response) || parser_res.fn_response.length === 0) {
-        return filterPass ? t(locale, 'recent.err_no_scores_pass') : t(locale, 'recent.err_no_scores');
+        return t(locale, 'recent.err_no_scores');
     }
+
+    const OsuScoreModel = require("../../../models/OsuScoreModel.js");
+    const rawUsername = parser_res.fn_response[0]?.user?.username || parser_res.parsed_args.username?.[0] || '';
 
     // Detectar flag de -rework / -rew en s.rs
     const isRework = parser_res.parsed_args.reworkMode || parser_res.parsed_args.reworkQuery !== null || args.some(arg => typeof arg === 'string' && (arg.toLowerCase().startsWith('-rework') || arg.toLowerCase().startsWith('-rew')));
 
-    // ponytail: comprobar snipes en segundo plano para jugadores de países soportados
+    // ponytail: comprobar snipes en segundo plano sobre las jugadas reales antes de filtrar
     try {
-        const OsuScoreModel = require("../../../models/OsuScoreModel.js");
         const playsToCheck = parser_res.fn_response.slice(0, 5);
         for (const play of playsToCheck) {
             if (play.user?.server !== 'droid' && play.beatmap?.id) {
@@ -57,6 +54,57 @@ async function run(messages, args) {
         }
     } catch (err) {
         console.error("[RS-BACKGROUND-SNIPE] Error crítico iniciando comprobación de snipes:", err);
+    }
+
+    // Hidratar metadatos de beatmaps para osu!droid bajo demanda si se filtra por SR o se ordena por stats del mapa
+    const srFilters = parser_res.parsed_args.srFilters;
+    const needsBeatmapStats = Boolean(
+        (srFilters && srFilters.length > 0) ||
+        parser_res.parsed_args.bpmSort ||
+        parser_res.parsed_args.csSort ||
+        parser_res.parsed_args.arSort ||
+        parser_res.parsed_args.odSort ||
+        parser_res.parsed_args.hpSort ||
+        parser_res.parsed_args.durationSort
+    );
+    if (needsBeatmapStats) {
+        await OsuScoreModel.hydrateDroidBeatmaps(parser_res.fn_response);
+    }
+
+    // Aplicar filtros de consulta (-p, -m, -mx, -?, -g, -sr/-diff)
+    const filterPass = parser_res.parsed_args.filterPass;
+    const hasQueryFilters = Boolean(
+        parser_res.parsed_args.modFilter !== null ||
+        parser_res.parsed_args.modContainFilter !== null ||
+        parser_res.parsed_args.searchFilter !== null ||
+        parser_res.parsed_args.ppThreshold !== null ||
+        (srFilters && srFilters.length > 0)
+    );
+
+    if (filterPass || hasQueryFilters) {
+        parser_res.fn_response = OsuScoreModel.filterScores(parser_res.fn_response, parser_res.parsed_args);
+    }
+
+    if (parser_res.fn_response.length === 0) {
+        if (filterPass && !hasQueryFilters) {
+            return t(locale, 'recent.err_no_scores_pass');
+        }
+        let errorMsg = t(locale, 'recent.err_no_filtered_scores', { username: rawUsername });
+        if (filterPass) errorMsg += t(locale, 'recent.filter_pass');
+        if (parser_res.parsed_args.modFilter !== null) errorMsg += t(locale, 'top.filter_exact_mods', { val: parser_res.parsed_args.modFilter });
+        if (parser_res.parsed_args.modContainFilter !== null) errorMsg += t(locale, 'top.filter_contain_mods', { val: parser_res.parsed_args.modContainFilter });
+        if (parser_res.parsed_args.searchFilter !== null) errorMsg += t(locale, 'top.filter_search', { val: parser_res.parsed_args.searchFilter });
+        if (parser_res.parsed_args.ppThreshold !== null) errorMsg += t(locale, 'top.filter_pp', { val: parser_res.parsed_args.ppThreshold });
+        if (srFilters && srFilters.length > 0) {
+            const filterStrings = srFilters.map(f => `${f.op}${f.valStr}`);
+            errorMsg += t(locale, 'top.filter_difficulty', { val: filterStrings.join(t(locale, 'general.and')) });
+        }
+        return errorMsg;
+    }
+
+    // Ordenamiento personalizado (-acc, -c, -bpm, -cs, -ar, -od, -hp, -dur, -r, -rev) cuando no se pide -b
+    if (!parser_res.parsed_args.bestSort && (OsuScoreModel.hasCustomSort(parser_res.parsed_args) || parser_res.parsed_args.reverseSort)) {
+        OsuScoreModel.sortScores(parser_res.fn_response, parser_res.parsed_args, parser_res.parsed_args.gamemode || 'osu');
     }
 
     if (parser_res.parsed_args.bestSort && Array.isArray(parser_res.fn_response) && parser_res.fn_response.length > 0) {
@@ -1006,6 +1054,8 @@ run.alias = {
 		"args" : ""
 	}
 }
+
+run.flags = ['-?', '-m', '-mx', '-sr', '-g', '-p', '-l', '-b', '-i', '-acc', '-c', '-bpm', '-cs', '-ar', '-od', '-hp', '-dur', '-r', '-rev', '-rework', '-lazer', '-stable'];
 
 run.description = {
     'header': t('es', 'commands.rs.header'),

@@ -3190,6 +3190,138 @@ function hasCustomSort(parsed_args = {}) {
 }
 
 /**
+ * Evalúa una condición de Star Rating (ej. >6, <=7.5, =5) sobre el valor de estrellas de un mapa.
+ */
+function matchStarCondition(stars, cond) {
+    const { op, val, hasDecimal } = cond;
+    if (hasDecimal) {
+        switch (op) {
+            case '>': return stars > val;
+            case '<': return stars < val;
+            case '>=': return stars >= val;
+            case '<=': return stars <= val;
+            case '=':
+            case '==':
+                return Math.abs(stars - val) < 0.005;
+        }
+    } else {
+        switch (op) {
+            case '>': return stars >= (val + 1);
+            case '<': return stars < val;
+            case '>=': return stars >= val;
+            case '<=': return stars < (val + 1);
+            case '=':
+            case '==':
+                return stars >= val && stars < (val + 1);
+        }
+    }
+    return false;
+}
+
+/**
+ * Extrae acrónimos de mods normalizados en mayúsculas (oculta CL y RV\d+ salvo petición explícita).
+ */
+function extractScoreModAcronyms(mods, filterStr = '') {
+    const hasExplicitCL = filterStr.includes('CL');
+    const hasExplicitRV = /RV\d*/.test(filterStr);
+    return (Array.isArray(mods) ? mods : [])
+        .map(m => (typeof m === 'string' ? m : m?.acronym))
+        .filter(Boolean)
+        .map(a => a.toUpperCase())
+        .filter(mod => (hasExplicitCL || mod !== 'CL') && (hasExplicitRV || !/^RV\d+$/.test(mod)));
+}
+
+/**
+ * Aplica los filtros de búsqueda y consulta (-p, -m, -mx, -?, -g, -sr/-diff) sobre una lista de scores.
+ * @param {Array} scores
+ * @param {Object} parsed_args
+ * @returns {Array}
+ */
+function filterScores(scores, parsed_args = {}) {
+    if (!Array.isArray(scores) || scores.length === 0) return [];
+    let filtered = scores;
+
+    // 0. Solo jugadas pasadas (-p / -pass)
+    if (parsed_args.filterPass) {
+        filtered = filtered.filter(score => Boolean(score.passed));
+    }
+
+    // 1. Mods exactos (-m)
+    if (parsed_args.modFilter !== null && parsed_args.modFilter !== undefined) {
+        const filterStr = String(parsed_args.modFilter).toUpperCase();
+        const getModChunks = (str) => {
+            const chunks = [];
+            for (let j = 0; j < str.length; j += 2) {
+                chunks.push(str.slice(j, j + 2));
+            }
+            return chunks.sort().join('').toUpperCase();
+        };
+        const filterNormalized = getModChunks(filterStr);
+
+        filtered = filtered.filter(score => {
+            const acronyms = extractScoreModAcronyms(score.mods, filterStr);
+            if (filterStr === 'NM' || filterStr === 'NONE') {
+                return acronyms.length === 0;
+            }
+            return acronyms.sort().join('').toUpperCase() === filterNormalized;
+        });
+    }
+
+    // 2. Mods contenidos (-mx)
+    if (parsed_args.modContainFilter !== null && parsed_args.modContainFilter !== undefined) {
+        const filterStr = String(parsed_args.modContainFilter).toUpperCase();
+        const filterChunks = [];
+        for (let j = 0; j < filterStr.length; j += 2) {
+            filterChunks.push(filterStr.slice(j, j + 2));
+        }
+
+        filtered = filtered.filter(score => {
+            const acronyms = extractScoreModAcronyms(score.mods, filterStr);
+            if (filterStr === 'NM' || filterStr === 'NONE') {
+                return acronyms.length === 0;
+            }
+            return filterChunks.every(mod => acronyms.includes(mod));
+        });
+    }
+
+    // 3. Búsqueda de texto por título, artista, dificultad o mapper (-?)
+    if (parsed_args.searchFilter !== null && parsed_args.searchFilter !== undefined) {
+        const query = String(parsed_args.searchFilter).toLowerCase();
+        filtered = filtered.filter(score => {
+            const bset = score.beatmapset || {};
+            const bmap = score.beatmap || {};
+            const haystack = [
+                bset.title,
+                bset.title_unicode,
+                bset.artist,
+                bset.artist_unicode,
+                bset.creator,
+                bmap.version
+            ].filter(Boolean).join(' ').toLowerCase();
+            return haystack.includes(query);
+        });
+    }
+
+    // 4. Umbral mínimo de PP (-g)
+    if (parsed_args.ppThreshold !== null && parsed_args.ppThreshold !== undefined) {
+        const threshold = Number(parsed_args.ppThreshold);
+        filtered = filtered.filter(score => (score.pp || 0) >= threshold);
+    }
+
+    // 5. Star Rating / Dificultad (-sr / -diff)
+    if (Array.isArray(parsed_args.srFilters) && parsed_args.srFilters.length > 0) {
+        filtered = filtered.filter(score => {
+            const stars = score._droidStars != null
+                ? score._droidStars
+                : (score.beatmap?.difficulty_rating ? parseFloat(score.beatmap.difficulty_rating) : 0);
+            return parsed_args.srFilters.every(cond => matchStarCondition(stars, cond));
+        });
+    }
+
+    return filtered;
+}
+
+/**
  * Hidrata en lote los metadatos de beatmaps (SR, BPM, AR, CS, OD, HP, duración)
  * para puntuaciones de osu!droid que solo traen el hash MD5.
  * @param {Array} scores
@@ -3279,6 +3411,8 @@ const OsuScoreModel = {
     initTokenPoolScheduler,
     sortScores,
     hasCustomSort,
+    filterScores,
+    matchStarCondition,
     getUserBeatmapBest,
     fetchPinnedScore
 };

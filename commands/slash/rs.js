@@ -36,6 +36,21 @@ const data = new SlashCommandBuilder()
             .setRequired(false)
     )
     .addStringOption(option =>
+        option.setName("query")
+            .setDescription("Filtrar por título, artista, dificultad o mapper (-?)")
+            .setRequired(false)
+    )
+    .addStringOption(option =>
+        option.setName("mods")
+            .setDescription("Filtrar por mods exactos (ej: HDHR, NM) (-m)")
+            .setRequired(false)
+    )
+    .addStringOption(option =>
+        option.setName("sr")
+            .setDescription("Filtrar por estrellas (ej: >6, <=7.5) (-sr)")
+            .setRequired(false)
+    )
+    .addStringOption(option =>
         option.setName("scoring")
             .setDescription("Forzar estilo de puntuación (classic/stable o lazer)")
             .setRequired(false)
@@ -60,6 +75,9 @@ async function run(interaction, res) {
     const mejor = interaction.options.getBoolean("best");
     const rework = interaction.options.getBoolean("rework");
     const passOnly = interaction.options.getBoolean("pass");
+    const query = interaction.options.getString("query");
+    const mods = interaction.options.getString("mods");
+    const sr = interaction.options.getString("sr");
     const scoring = interaction.options.getString("scoring");
 
     if (index) {
@@ -76,6 +94,15 @@ async function run(interaction, res) {
     }
     if (passOnly) {
         args.push("-pass");
+    }
+    if (query) {
+        args.push("-?", query);
+    }
+    if (mods) {
+        args.push("-m", mods);
+    }
+    if (sr) {
+        args.push("-sr", sr);
     }
     if (scoring === "stable") {
         args.push("-stable");

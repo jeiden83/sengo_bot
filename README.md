@@ -180,10 +180,13 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
   * *Slash Command:* `/osu [usuario] [modo] [servidor] [promedio]`
 * **`s.rs [usuario]` (Recent Score)**
   Muestra la jugada más reciente del usuario.
-  * *Flags:*
-    * `-d` o `-detail`: Muestra detalles completos (aciertos, fallos, UR, etc.).
-    * `-l` o `-list`: Muestra la lista de las últimas 5 jugadas.
-    * `-b` o `-pp`: Ordena las jugadas recientes por PP.
+  * *Flags y Filtros:*
+    * `-l` o `-list`: Muestra la lista paginada de jugadas recientes.
+    * `-b`: Ordena las jugadas recientes por PP y muestra la mejor.
+    * `-? "<búsqueda>"`: Filtra por título, artista, dificultad o mapper (ej: `s.rs -? "monster effect"`).
+    * `-m <mods>` / `-mx <mods>`: Filtra por mods exactos o contenidos (ej: `-m HDHR`, `-mx DT`).
+    * `-sr <condición>` / `-g <pp>` / `-p`: Filtra por estrellas (`-sr >6`), PP mínimo (`-g 200`) o solo passes (`-p`).
+    * `-acc`, `-c`, `-bpm`, `-cs`, `-ar`, `-od`, `-hp`, `-dur`, `-r`, `-rev`: Ordenamiento personalizado.
     * `-std` / `-taiko` / `-ctb` / `-mania`: Cambia el modo de juego.
 * **`s.top [usuario]`**
   Muestra las mejores jugadas (Top Plays) de un usuario con filtrado interactivo.

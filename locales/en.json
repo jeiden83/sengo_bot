@@ -346,7 +346,7 @@
     "rs": {
       "header": "Get your recent play",
       "body": "Running .rs on a failed or unranked map allows it to be saved to a local database for subsequent use with .c and .gap",
-      "usage": "s.rs : Get the recent play of the user linked to the bot.\ns.rs -b : Sorts recent plays by PP and shows the best play.\ns.rs 'user' : Get the recent play of the user in the argument.\ns.rs 'user' 'mode': Get the play of the user in the argument with respect to the game mode."
+      "usage": "s.rs : Get the recent play of the user linked to the bot.\ns.rs -b : Sorts recent plays by PP and shows the best play.\ns.rs -? \"text\" : Filters recent plays by title, artist, difficulty or mapper.\ns.rs -m HDHR / -mx DT / -sr >6 / -g 200 / -p : Filters by mods, stars, minimum PP or passes only.\ns.rs 'user' 'mode': Get the recent play of the user in the specified game mode."
     },
     "osu": {
       "header": "Get your osu! profile",
@@ -1263,6 +1263,8 @@
   "recent": {
     "err_no_scores_pass": "You don't have any recent scores that are not failed.",
     "err_no_scores": "But you haven't played anything",
+    "err_no_filtered_scores": "No recent plays found for **{username}** with the applied filters:",
+    "filter_pass": "\n ▸ Passes only (`-p`)",
     "sorting_loading": "⏳ Fetching maps and calculating PP of recent plays to sort...",
     "index_warning_max": "⚠️ Only **{total}** recent plays were found. Showing the last one (#{total}):",
     "index_warning_invalid": "⚠️ Invalid index. Showing the most recent one (#1):",
