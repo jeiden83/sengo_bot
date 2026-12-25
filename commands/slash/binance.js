@@ -25,7 +25,7 @@ const data = new SlashCommandBuilder()
     )
     .addStringOption(option => 
         option.setName("amount")
-            .setDescription("Filtrar anuncios por límites de monto. Por defecto: 500000 para VES")
+            .setDescription("Filtrar anuncios por límites de monto (Opcional, sin límite por defecto)")
             .setRequired(false)
     )
     .addStringOption(option => 

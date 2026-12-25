@@ -14,7 +14,7 @@ async function run(messages, args) {
     let tradeType = 'SELL';
     let crypto = 'USDT';
     let fiat = 'VES';
-    let amount = '500000';
+    let amount = '';
     let customAmountProvided = false;
     let methodsRaw = null;
     let verifiedFilter = 'all'; // 'all', 'verified', 'unverified'
@@ -97,11 +97,6 @@ async function run(messages, args) {
         }
     }
 
-    // Si cambió el fiat y no especificó -amount, no enviar '500000' de VES a otros fiats
-    if (fiat !== 'VES' && !customAmountProvided) {
-        amount = '';
-    }
-
     // Resolver tipos de pago (payTypes)
     const payTypes = [];
     const matchedNames = [];
@@ -171,7 +166,7 @@ run.flags = ['binance_options'];
 
 run.description = {
     header: 'Consulta el promedio de la tasa P2P en Binance con filtros personalizados o convierte USDT',
-    body: 'Muestra el precio promedio del mercado P2P calculado en base a los 3 anuncios más competitivos (con caché rápido) o convierte montos directamente.\n\n**Opciones / Flags:**\n- `-buy` / `-sell` : Especifica compra o venta (Default: Venta).\n- `-cripto [siglas]` : Criptomoneda a consultar (Ej: USDT, BTC, ETH). Default: USDT.\n- `-fiat [siglas]` : Moneda local a consultar (Ej: VES, COP, USD, MXN). Default: VES.\n- `-amount [monto]` : Filtrar anuncios por límites del monto (Default: 500000 para VES).\n- `-methods [bancos]` : Filtrar por métodos de pago separados por comas (Ej: pago movil, banesco).\n- `-verified` : Filtrar solo anunciantes verificados.\n- `-unverified` : Filtrar solo anunciantes no verificados.\n- `-d` : Mostrar la información detallada en un Discord Embed en lugar de texto plano.',
+    body: 'Muestra la media del mercado P2P calculada sobre los 5 mejores anuncios orgánicos (filtrando promocionados, outliers por mediana/MAD, métodos excluidos en VES y priorizando anunciantes con historial) o convierte montos directamente.\n\n**Opciones / Flags:**\n- `-buy` / `-sell` : Especifica compra o venta (Default: Venta).\n- `-cripto [siglas]` : Criptomoneda a consultar (Ej: USDT, BTC, ETH). Default: USDT.\n- `-fiat [siglas]` : Moneda local a consultar (Ej: VES, COP, USD, MXN). Default: VES.\n- `-amount [monto]` : Filtrar anuncios por límites del monto (Opcional, sin límite por defecto).\n- `-methods [bancos]` : Filtrar por métodos de pago separados por comas (Ej: pago movil, banesco).\n- `-verified` : Filtrar solo anunciantes verificados.\n- `-unverified` : Filtrar solo anunciantes no verificados.\n- `-d` : Mostrar la información detallada en un Discord Embed en lugar de texto plano.',
     usage: 's.binance\ns.binance 100\ns.binance 100 a bcv\ns.binance -sell -amount 250000\ns.binance -cripto BTC -methods banesco, pago movil\ns.binance -fiat COP -amount 100000'
 };
 

@@ -471,21 +471,129 @@ async function getBcvRates(forceRefresh = false) {
     }
 }
 
+// Métodos de pago excluidos por defecto en VES cuando son el único método aceptado por el anuncio
+const VES_EXCLUDED_PAY_METHODS = new Set(['recargapines', 'bancamiga', 'pagomovil']);
+
+function calcMedian(values) {
+    if (!values || values.length === 0) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 !== 0
+        ? sorted[mid]
+        : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function isOnlyExcludedVesMethods(tradeMethods) {
+    if (!Array.isArray(tradeMethods) || tradeMethods.length === 0) return false;
+    return tradeMethods.every(m => {
+        const id = stripAccents(m.identifier || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const name = stripAccents(m.tradeMethodName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const shortName = stripAccents(m.tradeMethodShortName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        return VES_EXCLUDED_PAY_METHODS.has(id)
+            || VES_EXCLUDED_PAY_METHODS.has(name)
+            || VES_EXCLUDED_PAY_METHODS.has(shortName);
+    });
+}
+
 /**
- * Obtiene el promedio P2P de Binance (top 3 anuncios elegibles) con caché de 90 segundos.
+ * Filtra anuncios de Binance P2P y calcula la media aritmética de los 5 mejores:
+ * 1. Orgánicos y transables (sin anuncios promocionados ni no transables).
+ * 2. Filtro opcional de verificación del anunciante (con fallback si queda vacío).
+ * 3. En VES (sin -methods explícito), descarta anuncios que solo acepten Recarga Pines, Bancamiga o Pago Móvil.
+ * 4. Filtro anti-outliers sobre los primeros 10 anuncios usando mediana y MAD: |p - mediana| <= max(2% * mediana, 3 * MAD).
+ * 5. Historial del anunciante: si quedan >= 3 anuncios con >= 50 órdenes mensuales, usa solo esos.
+ * 6. Media de los 5 mejores anuncios resultantes, redondeada a 2 decimales.
+ */
+function selectBinanceP2PAds(ads, { fiat = 'VES', payTypes = [], verifiedFilter = 'all' } = {}) {
+    if (!Array.isArray(ads) || ads.length === 0) return null;
+
+    const upperFiat = String(fiat).toUpperCase();
+
+    // 1. Orgánicos y transables
+    const organic = ads.filter(item => {
+        if (!item?.adv) return false;
+        if (item.adv.isTradable === false) return false;
+        const isPromoted = item.privilegeType === 8
+            || item.adv.privilegeType === 8
+            || Boolean(item.privilegeDesc || item.adv.privilegeDesc);
+        if (isPromoted) return false;
+        const price = parseFloat(item.adv.price);
+        return Number.isFinite(price) && price > 0;
+    });
+
+    if (organic.length === 0) return null;
+
+    // Filtro de verificación del anunciante
+    let filtered = organic.filter(item => {
+        const userType = item.advertiser?.userType;
+        const isVerified = userType === 'merchant' || userType === 'pro_merchant';
+        if (verifiedFilter === 'verified') return isVerified;
+        if (verifiedFilter === 'unverified') return !isVerified;
+        return true;
+    });
+
+    let usedFallback = false;
+    if (filtered.length === 0) {
+        filtered = organic;
+        usedFallback = true;
+    }
+
+    // 2. Métodos de pago excluidos en VES (solo si el usuario no pidió métodos específicos)
+    if (upperFiat === 'VES' && (!Array.isArray(payTypes) || payTypes.length === 0)) {
+        const withoutExcludedMethods = filtered.filter(item => !isOnlyExcludedVesMethods(item.adv.tradeMethods));
+        if (withoutExcludedMethods.length > 0) {
+            filtered = withoutExcludedMethods;
+        }
+    }
+
+    // 3. Filtro anti-outliers con mediana + MAD sobre los primeros 10 anuncios
+    const first10Prices = filtered.slice(0, 10).map(item => parseFloat(item.adv.price));
+    if (first10Prices.length >= 3) {
+        const med = calcMedian(first10Prices);
+        const mad = calcMedian(first10Prices.map(p => Math.abs(p - med)));
+        const threshold = Math.max(med * 0.02, 3 * mad);
+        const withoutOutliers = filtered.filter(item => Math.abs(parseFloat(item.adv.price) - med) <= threshold);
+        if (withoutOutliers.length > 0) {
+            filtered = withoutOutliers;
+        }
+    }
+
+    // 4. Historial del anunciante (>= 50 órdenes mensuales si quedan al menos 3 anuncios válidos)
+    const experienced = filtered.filter(item => (item.advertiser?.monthOrderCount || 0) >= 50);
+    if (experienced.length >= 3) {
+        filtered = experienced;
+    }
+
+    // 5. Promedio final de los 5 mejores anuncios resultantes, redondeado a 2 decimales
+    const topAds = filtered.slice(0, 5);
+    if (topAds.length === 0) return null;
+
+    const sum = topAds.reduce((acc, item) => acc + parseFloat(item.adv.price), 0);
+    const rawAverage = sum / topAds.length;
+    const average = rawAverage >= 1 ? Math.round(rawAverage * 100) / 100 : rawAverage;
+
+    return {
+        average,
+        usedFallback,
+        sampleCount: topAds.length
+    };
+}
+
+/**
+ * Obtiene el promedio P2P de Binance (media de los 5 mejores anuncios filtrados) con caché de 90 segundos.
  */
 async function getBinanceP2PRate({
     crypto = 'USDT',
     fiat = 'VES',
     tradeType = 'SELL',
-    amount = '500000',
+    amount = '',
     payTypes = [],
     verifiedFilter = 'all'
 } = {}) {
     const upperCrypto = String(crypto).toUpperCase();
     const upperFiat = String(fiat).toUpperCase();
     const upperType = String(tradeType).toUpperCase() === 'BUY' ? 'BUY' : 'SELL';
-    const effectiveAmount = amount !== undefined && amount !== null ? String(amount) : (upperFiat === 'VES' ? '500000' : '');
+    const effectiveAmount = amount !== undefined && amount !== null ? String(amount).trim() : '';
     const cacheKey = `${upperCrypto}|${upperFiat}|${upperType}|${effectiveAmount}|${payTypes.join(',')}|${verifiedFilter}`;
 
     const now = Date.now();
@@ -514,42 +622,24 @@ async function getBinanceP2PRate({
         });
 
         const ads = (resSearch.data && resSearch.data.data) || [];
-        if (ads.length === 0) {
-            return null;
-        }
-
-        let filtered = ads.filter(item => {
-            const isVerified = item.advertiser.userType === 'merchant' || item.advertiser.userType === 'pro_merchant';
-            const isTradable = item.adv.isTradable !== false;
-            if (!isTradable) return false;
-            if (verifiedFilter === 'verified') return isVerified;
-            if (verifiedFilter === 'unverified') return !isVerified;
-            return true;
+        const selected = selectBinanceP2PAds(ads, {
+            fiat: upperFiat,
+            payTypes,
+            verifiedFilter
         });
-
-        let usedFallback = false;
-        if (filtered.length === 0) {
-            filtered = ads.filter(item => item.adv.isTradable !== false);
-            usedFallback = true;
-        }
-
-        const topAds = filtered.slice(0, 3);
-        if (topAds.length === 0) {
+        if (!selected) {
             return null;
         }
-
-        const sum = topAds.reduce((acc, item) => acc + parseFloat(item.adv.price), 0);
-        const average = sum / topAds.length;
 
         const result = {
-            average,
+            average: selected.average,
             crypto: upperCrypto,
             fiat: upperFiat,
             tradeType: upperType,
             amount: effectiveAmount,
             verifiedFilter,
-            usedFallback,
-            sampleCount: topAds.length
+            usedFallback: selected.usedFallback,
+            sampleCount: selected.sampleCount
         };
 
         // Limitar tamaño del mapa de caché
@@ -938,6 +1028,7 @@ async function fromUsdValue(usdAmount, code, preloadedFiatRates = null) {
 module.exports = {
     getBcvRates,
     getBinanceP2PRate,
+    selectBinanceP2PAds,
     getCryptoPriceInUsd,
     getFiatRates,
     convertCurrency,
