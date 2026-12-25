@@ -100,6 +100,13 @@ async function doOsuEmbed(message, recent_scores, pre_calculated, locale = 'es',
     let user_top_pos = null;
     let isUnrankedTop = false;
 
+    const isBanchoServer = recent_scores.user?.server === 'bancho' || !recent_scores.user?.server;
+    const roomSummaryPromise = recent_scores.room_summary !== undefined
+        ? Promise.resolve(recent_scores.room_summary)
+        : (isLazer && isBanchoServer && !recent_scores.isSimulated && recent_scores.id
+            ? require('../models/OsuScoreModel.js').getScoreRoomSummary(recent_scores.id).catch(() => null)
+            : Promise.resolve(null));
+
     if (recent_scores.passed && !recent_scores.isSimulated) {
         const OsuScoreModel = require('../models/OsuScoreModel.js');
         if (recent_scores.user.server === 'bancho' || !recent_scores.user.server) {
@@ -236,14 +243,25 @@ async function doOsuEmbed(message, recent_scores, pre_calculated, locale = 'es',
         }
     }
 
+    const roomSummary = await roomSummaryPromise;
+    const hasLobby = Boolean(roomSummary && roomSummary.room_id && roomSummary.room_name);
+
     const map = recent_scores.beatmap || {};
     const playDate = recent_scores.ended_at || recent_scores.created_at || new Date();
     const time_relative = `<t:${Math.floor(new Date(playDate).getTime() / 1000)}:R>`;
-    const line1 = `${grade_emoji}${map_completion ? ' ' + map_completion : ''}\u00A0\u00A0\u00A0${mods_used}\u00A0\u00A0\u00A0${accuracy}%${ratio_str}\u00A0\u00A0\u00A0${time_relative}`;
+    const line1 = hasLobby
+        ? `${grade_emoji}${map_completion ? ' ' + map_completion : ''}\u00A0\u00A0\u00A0${mods_used}\u00A0\u00A0\u00A0${accuracy}%${ratio_str}`
+        : `${grade_emoji}${map_completion ? ' ' + map_completion : ''}\u00A0\u00A0\u00A0${mods_used}\u00A0\u00A0\u00A0${accuracy}%${ratio_str}\u00A0\u00A0\u00A0${time_relative}`;
     const topTag = user_top_pos
         ? (isUnrankedTop ? ` ▸ *🥈 #${user_top_pos}*` : ` ▸ 🏆 #${user_top_pos}`)
         : '';
     const line2 = `${score} ▸ ${user_max_combo || 0}x/${beatmap_max_combo ? beatmap_max_combo + 'x' : '?'}${leaderboard_pos ? ` ▸ 🌐 #${leaderboard_pos}` : ''}${topTag}`;
+    const safeRoomName = hasLobby
+        ? String(roomSummary.room_name).replace(/[\r\n]+/g, ' ').replace(/\[/g, '\\[').replace(/\]/g, '\\]').trim()
+        : '';
+    const lobbyLine = hasLobby
+        ? `\n${time_relative} ▸ [${safeRoomName}](https://osu.ppy.sh/multiplayer/rooms/${roomSummary.room_id})`
+        : '';
     const line3 = getBeatmapStatsLine(map, recent_scores.mods, activeGamemode, locale);
     const maxPpVal = pre_calculated.maxAttrs ? pre_calculated.maxAttrs.pp : null;
     const ansiBlock = buildAnsiBlock(stats_str, user_pp, maxPpVal, pre_calculated.pp_fc, locale);
@@ -257,7 +275,7 @@ async function doOsuEmbed(message, recent_scores, pre_calculated, locale = 'es',
         })
         .setTitle(`${song_title} [${beatmap_difficulty}] - ${difficulty + '★'} `)
         .setURL(beatmap_url)
-        .setDescription(`${line1}\n${line2}\n${line3}\n${ansiBlock}${reworkDisclaimer}`)
+        .setDescription(`${line1}\n${line2}${lobbyLine}\n${line3}\n${ansiBlock}${reworkDisclaimer}`)
         .setImage(beatmap_cover)
         .setColor(embedColor)
         .setFooter({

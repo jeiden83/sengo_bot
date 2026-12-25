@@ -13,6 +13,7 @@ const { osuApiQueue } = require('../utils/OsuApiQueue.js');
 const userScoresCache = new Map();
 const userTopScoresCache = new Map();
 const activeTopScoresPromises = new Map();
+const scoreRoomSummaryCache = new Map();
 const TOP_SCORES_CACHE_TTL = 300000; // 5 minutos
 
 const activeGapPromises = new Map();
@@ -1449,6 +1450,36 @@ async function getScoreDetails(score_id) {
         if (result) normalizeScore(result);
         return result;
     } catch (e) {
+        return null;
+    }
+}
+
+/**
+ * Obtiene el resumen de sala/playlist (room_summary) de una score de osu!lazer.
+ * Cachea en memoria para evitar consultas repetidas al navegar o alternar modo en .rs.
+ */
+async function getScoreRoomSummary(scoreId) {
+    if (!scoreId) return null;
+    const key = String(scoreId);
+    if (scoreRoomSummaryCache.has(key)) return scoreRoomSummaryCache.get(key);
+
+    try {
+        const osu_token = await OsuUserModel.loadToken();
+        if (!osu_token?.access_token) return null;
+
+        const response = await osuApiQueue.add(() => axios.get(`https://osu.ppy.sh/api/v2/scores/${key}`, {
+            headers: {
+                'Authorization': `Bearer ${osu_token.access_token}`,
+                'Accept': 'application/json',
+                'x-api-version': '20240728'
+            },
+            timeout: 5000
+        }), 10);
+
+        const summary = response.data?.room_summary || null;
+        setWithLimit(scoreRoomSummaryCache, key, summary, 200);
+        return summary;
+    } catch {
         return null;
     }
 }
@@ -3224,6 +3255,7 @@ const OsuScoreModel = {
     getUserRecentScores,
     getUserTopScores,
     getScoreDetails,
+    getScoreRoomSummary,
     getBeatmapUserScore,
     getBeatmapUserAllScores,
     getRecentScores,
