@@ -113,6 +113,7 @@ export async function mount(root) {
     if (v.gameplay && v.gameplay.show_cursor_trail === false) on.push('sin estela');
     if (v.gameplay && v.gameplay.hit_lighting === false) on.push('sin lighting');
     if (v.gameplay && v.gameplay.hit_effects === false) on.push('sin fx');
+    if (v.gameplay && v.gameplay.burst_effects === false) on.push('sin burst');
     if (v.hud && v.hud.enabled === false) on.push('sin HUD');
     else if (v.hud) {
       const off = ['score', 'accuracy', 'combo', 'progress', 'ur', 'avg_offset', 'hit_error', 'pp', 'health'].filter((k) => v.hud[k] === false);

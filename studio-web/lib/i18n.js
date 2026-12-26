@@ -157,6 +157,7 @@ const EN = {
   'Volumen': 'Volume',
   'Hitsounds': 'Hitsounds',
   'Usar hitsounds del mapa': 'Use beatmap hitsounds',
+  'Animación de burst (círculos)': 'Circle burst animation',
   'Accuracy': 'Accuracy',
   'Combo': 'Combo',
   'Progreso': 'Progress',

@@ -24,6 +24,7 @@ const DEFAULT_OPTIONS = {
         show_cursor_trail: true,
         hit_lighting: true,
         hit_effects: true,
+        burst_effects: true,
         circle_radius_scale: 1.0,
         fade_ms: 300,
         combo_colors: [],
@@ -85,6 +86,7 @@ const SCHEMA = [
     { group: 'Gameplay', path: 'gameplay.show_cursor_trail', label: 'Estela del cursor', type: 'bool', help: 'Estela que deja el cursor al moverse.' },
     { group: 'Gameplay', path: 'gameplay.hit_lighting', label: 'Hit lighting', type: 'bool', help: 'Brillo aditivo que ilumina los círculos al golpear.' },
     { group: 'Gameplay', path: 'gameplay.hit_effects', label: 'Hit effects y ticks', type: 'bool', help: 'Animaciones de hit bursts (300/100/50/0) y ticks de sliders.' },
+    { group: 'Gameplay', path: 'gameplay.burst_effects', label: 'Animación de burst (círculos)', type: 'bool', help: 'Animación al golpear un círculo o slider (crece y se desvanece).' },
     { group: 'Gameplay', path: 'gameplay.circle_radius_scale', label: 'Escala del radio', type: 'range', min: 0.5, max: 1.5, step: 0.01, help: 'Multiplicador del radio de los círculos.' },
     { group: 'Gameplay', path: 'gameplay.fade_ms', label: 'Fade inicio/fin (ms)', type: 'number', min: 0, max: 2000, step: 50, help: 'Fade global a negro al inicio y al final del vídeo (ms).' },
     { group: 'Gameplay', path: 'gameplay.combo_colors', label: 'Colores de combo (#rrggbb separados por coma)', type: 'colorlist', help: 'Colores de combo personalizados (#rrggbb separados por coma). Vacío = los de la skin/mapa.' },
@@ -194,7 +196,7 @@ function normalize(input, { strict = true } = {}) {
     o.gameplay.circle_radius_scale = clamp(num(o.gameplay.circle_radius_scale, 1), 0.5, 1.5);
     o.gameplay.fade_ms = clamp(num(o.gameplay.fade_ms, 300), 0, 2000);
     o.gameplay.combo_colors = Array.isArray(o.gameplay.combo_colors) ? o.gameplay.combo_colors.filter((c) => /^#[0-9a-fA-F]{6}$/.test(String(c))) : [];
-    for (const k of ['show_cursor_trail', 'hit_lighting', 'hit_effects']) o.gameplay[k] = !!o.gameplay[k];
+    for (const k of ['show_cursor_trail', 'hit_lighting', 'hit_effects', 'burst_effects']) o.gameplay[k] = !!o.gameplay[k];
 
     o.hud.scale = clamp(num(o.hud.scale, 1), 0.5, 2);
     o.hud.results_duration = clamp(num(o.hud.results_duration, 10), 0.2, 60);

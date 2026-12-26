@@ -15,6 +15,7 @@
     "show_cursor_trail": true,
     "hit_lighting": true,
     "hit_effects": true,
+    "burst_effects": true,
     "circle_radius_scale": 1.0,
     "fade_ms": 300
   },
