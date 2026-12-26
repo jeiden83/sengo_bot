@@ -2860,6 +2860,7 @@
     "players_count": "{count} jugadores",
     "compact_footer": "Sengo • {count} mapas analizados",
     "full_footer": "matchcost = (rendimiento × participación × mods) + tiebreaker | puntaje promedio",
+    "full_footer_no_tb": "matchcost = (rendimiento × participación × mods) | puntaje promedio",
     "page_footer": "Página {current}/{total}",
     "btn_full": "Ver desglose",
     "btn_compact": "Vista compacta",

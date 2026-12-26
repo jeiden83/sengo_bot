@@ -111,7 +111,7 @@ function formatCompactLines(players, lengths, usersMap, medalsMap, startIndex = 
     return lines.join('\n');
 }
 
-function formatFullLines(players, lengths, usersMap, startIndex = 1, source = 'bancho') {
+function formatFullLines(players, lengths, usersMap, startIndex = 1, source = 'bancho', showTiebreaker = true) {
     const lines = [];
     for (let i = 0; i < players.length; i++) {
         const entry = players[i];
@@ -121,12 +121,12 @@ function formatFullLines(players, lengths, usersMap, startIndex = 1, source = 'b
         const perfStr = entry.performanceCost.toFixed(2).padStart(lengths.performance, ' ');
         const partStr = entry.participationBonusFactor.toFixed(2).padStart(lengths.participation, ' ');
         const modsStr = entry.modsBonusFactor.toFixed(2).padStart(lengths.mods, ' ');
-        const tbStr = entry.tiebreakerBonus.toFixed(2).padStart(lengths.tiebreaker, ' ');
+        const tbPart = showTiebreaker ? ` + ${entry.tiebreakerBonus.toFixed(2).padStart(lengths.tiebreaker, ' ')}` : '';
         const avgStr = formatWithCommas(entry.avgScore).padStart(lengths.avgScore, ' ');
 
         lines.push(
             `\`${idxStr}\` ${formatPlayerName(nameStr, entry.userId, usersMap, source)} ` +
-            `\`${costStr} = (${perfStr} * ${partStr} * ${modsStr}) + ${tbStr}\` \`${avgStr}\``
+            `\`${costStr} = (${perfStr} * ${partStr} * ${modsStr})${tbPart}\` \`${avgStr}\``
         );
     }
     return lines.join('\n');
@@ -210,11 +210,16 @@ function doMatchCostEmbed(result, { display = 'compact', page = 0, locale = 'es'
     const mvp = getMvpEntry(result);
     const mvpName = mvp ? getUsername(result.users, mvp.userId) : null;
     const mvpCost = mvp ? mvp.matchCost.toFixed(2) : null;
+    const allPlayers = result.type === 'TeamVS'
+        ? [...result.blue.players, ...result.red.players]
+        : result.players;
+    const hasTiebreaker = allPlayers.some(p => (p.tiebreakerBonus || 0) > 0);
 
-    if (isFull) {
-        embed.setFooter({ text: t(locale, 'matchcost.full_footer') });
-    } else if (result.mvpAvatarUrl) {
+    if (result.mvpAvatarUrl) {
         embed.setThumbnail(result.mvpAvatarUrl);
+    }
+    if (isFull) {
+        embed.setFooter({ text: t(locale, hasTiebreaker ? 'matchcost.full_footer' : 'matchcost.full_footer_no_tb') });
     }
 
     const mapsLabel = result.gamesCount === 1
@@ -237,11 +242,11 @@ function doMatchCostEmbed(result, { display = 'compact', page = 0, locale = 'es'
         const medals = getMedalsMap(result);
 
         const blueLines = isFull
-            ? formatFullLines(result.blue.players, lengths, result.users, 1, source)
+            ? formatFullLines(result.blue.players, lengths, result.users, 1, source, hasTiebreaker)
             : formatCompactLines(result.blue.players, lengths, result.users, medals, 1, source);
 
         const redLines = isFull
-            ? formatFullLines(result.red.players, lengths, result.users, 1, source)
+            ? formatFullLines(result.red.players, lengths, result.users, 1, source, hasTiebreaker)
             : formatCompactLines(result.red.players, lengths, result.users, medals, 1, source);
 
         const sections = [
@@ -269,7 +274,7 @@ function doMatchCostEmbed(result, { display = 'compact', page = 0, locale = 'es'
     const medals = safePage === 0 ? getMedalsMap(result) : new Map();
 
     const lines = isFull
-        ? formatFullLines(slice, lengths, result.users, startIdx + 1, source)
+        ? formatFullLines(slice, lengths, result.users, startIdx + 1, source, hasTiebreaker)
         : formatCompactLines(slice, lengths, result.users, medals, startIdx + 1, source);
 
     const playersLabel = t(locale, 'matchcost.players_count', { count: result.players.length });

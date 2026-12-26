@@ -2860,6 +2860,7 @@
     "players_count": "{count} players",
     "compact_footer": "Sengo • {count} maps analyzed",
     "full_footer": "matchcost = (performance × participation × mods) + tiebreaker | average score",
+    "full_footer_no_tb": "matchcost = (performance × participation × mods) | average score",
     "page_footer": "Page {current}/{total}",
     "btn_full": "Full breakdown",
     "btn_compact": "Compact view",
