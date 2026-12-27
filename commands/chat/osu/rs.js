@@ -9,16 +9,17 @@ async function run(messages, args) {
     const locale = message.locale || 'es';
 
     const OsuUserModel = require("../../../models/OsuUserModel.js");
-    const linkedUser = await OsuUserModel.getLinkedUser(res?.User, message.author.id);
+    // ponytail: lanzar getLinkedUser y argsParser en paralelo para no sumar el RTT de Supabase antes de consultar Bancho
+    const [linkedUser, parser_res] = await Promise.all([
+        OsuUserModel.getLinkedUser(res?.User, message.author.id),
+        argsParser(args, {
+            "message": message,
+            "res": res,
+            "command_function": getUserRecentScores,
+            "ignoreBeatmap": true
+        })
+    ]);
     let currentScoreMode = (linkedUser && linkedUser.preferred_score_mode) ? linkedUser.preferred_score_mode : 'classic';
-
-    // Parseamos args
-    const parser_res = await argsParser(args, {
-        "message": message,
-        "res": res,
-        "command_function": getUserRecentScores,
-        "ignoreBeatmap": true
-    });
 
     if (typeof parser_res.fn_response === 'string') return parser_res.fn_response;
 

@@ -54,21 +54,17 @@ async function downloadBeatmapOsuFile(beatmapset_id, beatmap_osu_id, beatmap_met
     // 1. Verificar si el archivo ya existe en caché local y es válido
     if (fs.existsSync(filePath)) {
         if (beatmap_metadata && beatmap_metadata.checksum) {
-            beatmap_index = await localBeatmapStatus(beatmap_osu_id);
-            if (beatmap_index && beatmap_index.checksum) {
-                if (beatmap_index.checksum === beatmap_metadata.checksum) {
-                    localFileIsValid = true;
-                }
-            } else {
-                const localMD5 = crypto.createHash('md5').update(fs.readFileSync(filePath)).digest('hex');
-                if (localMD5 === beatmap_metadata.checksum) {
-                    localFileIsValid = true;
-                    localBeatmapStatus(beatmap_osu_id, { ...beatmap_metadata, checksum: localMD5 }).catch(() => {});
-                }
+            // ponytail: validar MD5 local (~0.2ms) antes de consultar Supabase (~170-220ms)
+            const localMD5 = crypto.createHash('md5').update(fs.readFileSync(filePath)).digest('hex');
+            if (localMD5 === beatmap_metadata.checksum) {
+                localFileIsValid = true;
             }
-        } else if (!unranked_statuses.has(beatmap_metadata.status)) {
+        } else if (!unranked_statuses.has(beatmap_metadata?.status) && !beatmap_metadata?.last_updated) {
+            // ponytail: mapa ranked/approved sin checksum ni last_updated; confiar en el .osu local evita un RTT inútil a Supabase (~220-530ms)
+            localFileIsValid = true;
+        } else if (!unranked_statuses.has(beatmap_metadata?.status)) {
             beatmap_index = await localBeatmapStatus(beatmap_osu_id);
-            if (!beatmap_index || !beatmap_metadata.last_updated || beatmap_index.last_updated == beatmap_metadata.last_updated) {
+            if (!beatmap_index || !beatmap_metadata?.last_updated || beatmap_index.last_updated == beatmap_metadata.last_updated) {
                 localFileIsValid = true;
             }
         } else {
@@ -83,31 +79,20 @@ async function downloadBeatmapOsuFile(beatmapset_id, beatmap_osu_id, beatmap_met
         return filePath;
     }
 
-    // 2. Si no es válido o no está localmente, verificar si podemos recuperarlo desde Turso
-    let tryTurso = false;
-    if (!beatmap_index) {
-        beatmap_index = await localBeatmapStatus(beatmap_osu_id);
-    }
-
-    if (beatmap_index) {
-        if (beatmap_metadata && beatmap_metadata.checksum) {
-            if (beatmap_index.checksum && beatmap_index.checksum === beatmap_metadata.checksum) {
-                tryTurso = true;
-            }
-        } else if (!unranked_statuses.has(beatmap_metadata.status) || 
-            (beatmap_index.last_updated == beatmap_metadata.last_updated)) {
-            tryTurso = true;
-        }
-    }
-
-    if (tryTurso && TursoDB.isTursoAvailable()) {
+    // 2. Si no es válido o no está localmente, intentar recuperar desde Turso directamente
+    // ponytail: se evita el RTT previo a Supabase cuando ya tenemos el checksum o el mapa es ranked, validando el checksum que devuelve Turso.
+    if (TursoDB.isTursoAvailable()) {
         try {
             const tursoBeatmap = await TursoDB.getBeatmapRawFile(beatmap_osu_id);
             if (tursoBeatmap && tursoBeatmap.data) {
-                fs.mkdirSync(folderPath, { recursive: true });
-                fs.writeFileSync(filePath, tursoBeatmap.data);
-                console.log(`[BeatmapModel] Beatmap ${beatmap_osu_id} recuperado desde Turso.`);
-                return filePath;
+                const checksumOk = !beatmap_metadata?.checksum || !tursoBeatmap.checksum || tursoBeatmap.checksum === beatmap_metadata.checksum;
+                const statusOk = beatmap_metadata?.checksum || !unranked_statuses.has(beatmap_metadata?.status);
+                if (checksumOk && statusOk) {
+                    fs.mkdirSync(folderPath, { recursive: true });
+                    fs.writeFileSync(filePath, tursoBeatmap.data);
+                    console.log(`[BeatmapModel] Beatmap ${beatmap_osu_id} recuperado desde Turso.`);
+                    return filePath;
+                }
             }
         } catch (err) {
             console.warn(`[BeatmapModel] Error al descargar ${beatmap_osu_id} de Turso:`, err.message);
