@@ -8,7 +8,8 @@ const fs = require('fs');
 const GDRIVE_API = 'https://www.googleapis.com/drive/v3';
 const GDRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 const MAX_CONCURRENCY = Math.max(1, Math.min(2, Number(process.env.STUDIO_DRIVE_CONCURRENCY || 2)));
-const MAX_SKIN_BYTES = Math.min(25, Math.max(5, Number(process.env.STUDIO_MAX_SKIN_MB || 25))) * 1024 * 1024;
+const MAX_SKIN_BYTES = Math.min(100, Math.max(5, Number(process.env.STUDIO_MAX_SKIN_MB || 100))) * 1024 * 1024;
+const CHUNK_BYTES = 10 * 1024 * 1024; // 10 MiB (múltiplo de 256 KiB y bajo el límite de 32 MB de nginx)
 
 let tokenCache = { value: '', exp: 0 };
 let activeOps = 0;
@@ -191,10 +192,73 @@ async function deleteFromDrive(fileId) {
     }
 }
 
+/**
+ * Inicia una sesión resumable privada en Google Drive para subida por trozos.
+ * @returns {Promise<{ uploadUrl: string }>}
+ */
+async function initResumableSkinUpload(name, totalBytes) {
+    if (!Number.isFinite(totalBytes) || totalBytes <= 0) throw new Error('tamaño de skin inválido');
+    if (totalBytes > MAX_SKIN_BYTES) throw new Error(`la skin excede el tope de ${Math.round(MAX_SKIN_BYTES / 1048576)} MB`);
+    const cfg = getConfig();
+    const token = await getAccessToken();
+    const meta = { name };
+    if (cfg.skinsFolderId) meta.parents = [cfg.skinsFolderId];
+
+    const init = await fetch(`${GDRIVE_UPLOAD_API}/files?uploadType=resumable&supportsAllDrives=true&fields=id`, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json; charset=UTF-8',
+            'X-Upload-Content-Type': 'application/zip',
+            'X-Upload-Content-Length': String(totalBytes)
+        },
+        body: JSON.stringify(meta)
+    });
+    if (!init.ok) {
+        throw new Error(`Inicio de subida privada a Drive falló (${init.status}): ${(await init.text().catch(() => '')).slice(0, 200)}`);
+    }
+    const uploadUrl = init.headers.get('location');
+    if (!uploadUrl) throw new Error('Drive no devolvió Location');
+    return { uploadUrl };
+}
+
+/**
+ * Envía un trozo a una sesión resumable de Google Drive.
+ * @returns {Promise<{ done: boolean, id?: string }>}
+ */
+async function uploadResumableChunk(uploadUrl, chunkBuf, start, totalBytes) {
+    if (!Buffer.isBuffer(chunkBuf) || chunkBuf.length === 0) throw new Error('chunk vacío');
+    const end = start + chunkBuf.length - 1;
+    const put = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/zip',
+            'Content-Length': String(chunkBuf.length),
+            'Content-Range': `bytes ${start}-${end}/${totalBytes}`
+        },
+        body: chunkBuf,
+        signal: AbortSignal.timeout(60000)
+    });
+    if (put.status === 308) return { done: false };
+    const putText = await put.text().catch(() => '');
+    if (!put.ok) throw new Error(`Subida de trozo a Drive falló (${put.status}): ${putText.slice(0, 200)}`);
+    let id = '';
+    try {
+        id = JSON.parse(putText).id || '';
+    } catch {
+        id = '';
+    }
+    if (!id) throw new Error('Drive no devolvió el id de la skin subida');
+    return { done: true, id };
+}
+
 module.exports = {
     MAX_SKIN_BYTES,
+    CHUNK_BYTES,
     isDriveConfigured,
     uploadPrivateSkin,
+    initResumableSkinUpload,
+    uploadResumableChunk,
     downloadFromDrive,
     deleteFromDrive
 };

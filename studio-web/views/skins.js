@@ -159,8 +159,8 @@ function skinCard(s, ctx = {}) {
   if (meta.author) tags.push(h('span', { class: 'tag', title: 'Autor de la skin (skin.ini)' }, meta.author));
   if (ctx.isAdmin && published) tags.push(h('span', { class: 'tag tag-ok', title: `Publicada en el catálogo del bot como «${published.slug}»` }, `en el bot: ${published.slug}`));
 
-  const subBits = [s.filename, fmtBytes(s.size), fmtDate(s.created_at)];
-  if (!s.exists) subBits.push('archivo no encontrado');
+  const subBits = [s.filename, fmtBytes(s.size), fmtDate(s.created_at)].filter(Boolean);
+  if (s.exists === false) subBits.push('archivo no encontrado');
 
   let pubBtn = null;
   if (ctx.isAdmin) {
@@ -224,37 +224,97 @@ export async function mount(root) {
   const uploadIndet = h('div', { class: 'meter-indeterminate', hidden: true, style: { margin: '0', maxWidth: 'none' } }, h('span'));
   uploadProgressWrap.append(uploadProgressLabel, uploadMeter, uploadIndet);
 
-  function uploadSkinWithProgress(file, onProgress) {
+  const DIRECT_LIMIT_BYTES = 20 * 1024 * 1024;
+  const MAX_SKIN_BYTES = 100 * 1024 * 1024;
+
+  function parseXhrError(xhr) {
+    if (xhr.status === 413 && /nginx/i.test(xhr.responseText || '')) {
+      return 'El archivo supera el límite permitido por el servidor (32 MB por petición).';
+    }
+    try {
+      const data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      if (data && data.error) return data.error;
+    } catch {
+      /* no JSON */
+    }
+    return `Error ${xhr.status}`;
+  }
+
+  function xhrSend(method, url, body, headers, onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/studio/api/skins');
+      xhr.open(method, url);
       xhr.withCredentials = true;
+      xhr.timeout = 60000;
       xhr.setRequestHeader('X-Studio', '1');
-      xhr.setRequestHeader('x-filename', encodeURIComponent(file.name));
-      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      for (const [k, v] of Object.entries(headers || {})) xhr.setRequestHeader(k, v);
       xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable) onProgress(Math.round((ev.loaded / ev.total) * 100), ev.loaded, ev.total);
+        if (onProgress && ev.lengthComputable) onProgress(ev.loaded, ev.total, false);
       };
-      xhr.upload.onload = () => onProgress(100, file.size, file.size, true);
+      xhr.upload.onload = () => {
+        if (onProgress) onProgress(body.size || body.length || 0, body.size || body.length || 0, true);
+      };
+      xhr.ontimeout = () => reject(new Error('Tiempo de espera agotado subiendo la skin'));
       xhr.onerror = () => reject(new Error('No hay conexión con el servidor'));
       xhr.onload = () => {
-        let data = null;
-        try {
-          data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
-        } catch {
-          data = { error: xhr.responseText };
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(xhr.responseText ? JSON.parse(xhr.responseText) : null);
+          } catch {
+            resolve(null);
+          }
+        } else {
+          reject(new Error(parseXhrError(xhr)));
         }
-        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-        else reject(new Error((data && data.error) || `Error ${xhr.status}`));
       };
-      xhr.send(file);
+      xhr.send(body);
     });
+  }
+
+  function uploadSkinWithProgress(file, onProgress) {
+    return xhrSend(
+      'POST',
+      '/studio/api/skins',
+      file,
+      { 'x-filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' },
+      (loaded, total, processing) => onProgress(total ? Math.round((loaded / total) * 100) : 0, loaded, total, processing)
+    );
+  }
+
+  async function uploadSkinChunked(file, onProgress) {
+    const init = await api('/api/skins/upload/init', { method: 'POST', body: { name: file.name, size: file.size } });
+    const uploadId = init.upload_id;
+    const chunkSize = init.chunk_size || 10 * 1024 * 1024;
+    let offset = 0;
+    let lastRes = null;
+    while (offset < file.size) {
+      const end = Math.min(offset + chunkSize, file.size);
+      const chunk = file.slice(offset, end);
+      const base = offset;
+      lastRes = await xhrSend(
+        'PUT',
+        `/studio/api/skins/upload/${encodeURIComponent(uploadId)}?offset=${base}`,
+        chunk,
+        { 'Content-Type': 'application/octet-stream' },
+        (loaded, _total, flushing) => {
+          const cur = Math.min(file.size, base + loaded);
+          const pct = Math.round((cur / file.size) * 100);
+          onProgress(pct, cur, file.size, flushing && end >= file.size);
+        }
+      );
+      offset = end;
+    }
+    return lastRes;
   }
 
   async function upload(file) {
     if (busy) return;
     if (!/\.(osk|zip)$/i.test(file.name)) {
       toast('Solo se aceptan skins .osk o .zip', 'error');
+      return;
+    }
+    if (file.size > MAX_SKIN_BYTES) {
+      toast(`La skin supera el límite de ${Math.round(MAX_SKIN_BYTES / 1048576)} MB`, 'error');
       return;
     }
     busy = true;
@@ -267,7 +327,8 @@ export async function mount(root) {
     uploadProgressLabel.textContent = `Subiendo ${file.name} (0%)…`;
     status.textContent = `Subiendo ${file.name} (${fmtBytes(file.size)})…`;
     try {
-      const res = await uploadSkinWithProgress(file, (pct, loaded, total, processing) => {
+      const fn = file.size > DIRECT_LIMIT_BYTES ? uploadSkinChunked : uploadSkinWithProgress;
+      const res = await fn(file, (pct, loaded, total, processing) => {
         if (processing) {
           uploadMeter.hidden = true;
           uploadIndet.hidden = false;
@@ -280,7 +341,7 @@ export async function mount(root) {
         }
       });
       const meta = res.skin && res.skin.meta;
-      const info = meta && meta.counts ? ` (${meta.counts.images} texturas, ${meta.counts.sounds} sonidos)` : '';
+      const info = meta && meta.counts && meta.counts.files ? ` (${meta.counts.images} texturas, ${meta.counts.sounds} sonidos)` : '';
       toast(res.existed ? 'Esa skin ya estaba subida' : `Skin subida: ${res.skin.name}${info}`, 'ok');
       state.skins = (await api('/api/skins')).skins || [];
       render();

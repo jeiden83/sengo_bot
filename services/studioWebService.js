@@ -26,6 +26,11 @@ let ffmpegBusy = false;
 const frameCache = new Map(); // `${jobId}:${vMs}` -> Buffer (máx 20 entradas)
 const skinTexZipCache = new Map(); // sha256 -> Buffer (máx 2 entradas para cuidar RAM)
 const skinTexInflight = new Map(); // sha256 -> Promise<Buffer> (evita N descargas simultáneas desde Drive)
+const skinUploadSessions = new Map(); // uploadId -> { ownerId, name, totalBytes, driveUrl, offset, sha256, createdAt, busy }
+// ponytail: sesiones de subida por trozos en memoria (un solo proceso en Wispbyte; máx 10 simultáneas, TTL 30 min).
+const SKIN_UPLOAD_TTL_MS = 30 * 60 * 1000;
+const MAX_SKIN_UPLOAD_SESSIONS = 10;
+const DIRECT_SKIN_LIMIT_BYTES = 20 * 1024 * 1024; // bajo el límite de 32 MB de nginx
 
 async function hasFfmpeg() {
     if (ffmpegAvailable !== null) return ffmpegAvailable;
@@ -1181,11 +1186,153 @@ async function handleStudioRequest(req, res, pathname) {
                 sendJson(res, 429, { error: 'demasiadas subidas de skins, espera un poco', retry_after: rLimit });
                 return true;
             }
-            const bodyBuf = await readBodyBuffer(req, studioDrive.MAX_SKIN_BYTES);
+            const bodyBuf = await readBodyBuffer(req, Math.min(DIRECT_SKIN_LIMIT_BYTES, studioDrive.MAX_SKIN_BYTES));
             const { name, buffer } = parseReplayUpload(req, bodyBuf);
             const { skin, existed } = await StudioModel.createSkin({ ownerId, name, buffer });
             sendJson(res, existed ? 200 : 201, { skin, existed });
             return true;
+        }
+
+        // Subida por trozos (chunked) -> Google Drive resumable (salta límite de 32 MB de nginx)
+        if (apiPath === '/skins/upload/init' && method === 'POST') {
+            const rLimit = checkRate(`studio-skin:${ip}`, 10);
+            if (rLimit) {
+                sendJson(res, 429, { error: 'demasiadas subidas de skins, espera un poco', retry_after: rLimit });
+                return true;
+            }
+            if (!studioDrive.isDriveConfigured()) {
+                sendJson(res, 503, { error: 'Google Drive no está configurado en el servidor' });
+                return true;
+            }
+            const now = Date.now();
+            for (const [k, s] of skinUploadSessions) {
+                if (now - s.createdAt > SKIN_UPLOAD_TTL_MS) skinUploadSessions.delete(k);
+            }
+            if (skinUploadSessions.size >= MAX_SKIN_UPLOAD_SESSIONS) {
+                sendJson(res, 429, { error: 'hay demasiadas subidas en curso, intenta en un momento' });
+                return true;
+            }
+            const body = await readJsonBody(req);
+            const cleanName = String(body.name || 'skin.osk').replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 120);
+            const totalBytes = Number(body.size);
+            if (!/\.(osk|zip)$/i.test(cleanName)) {
+                sendJson(res, 400, { error: 'Solo se aceptan skins .osk o .zip' });
+                return true;
+            }
+            if (!Number.isFinite(totalBytes) || totalBytes < 64) {
+                sendJson(res, 400, { error: 'Tamaño de archivo inválido' });
+                return true;
+            }
+            if (totalBytes > studioDrive.MAX_SKIN_BYTES) {
+                sendJson(res, 413, { error: `La skin excede el límite de ${Math.round(studioDrive.MAX_SKIN_BYTES / 1048576)} MB` });
+                return true;
+            }
+            const uploadId = crypto.randomUUID();
+            const safeDriveName = `sengo_skin_${uploadId.slice(0, 12)}.zip`;
+            const { uploadUrl } = await studioDrive.initResumableSkinUpload(safeDriveName, totalBytes);
+            skinUploadSessions.set(uploadId, {
+                ownerId,
+                name: cleanName,
+                totalBytes,
+                driveUrl: uploadUrl,
+                offset: 0,
+                sha256: crypto.createHash('sha256'),
+                createdAt: now,
+                busy: false
+            });
+            sendJson(res, 200, {
+                upload_id: uploadId,
+                chunk_size: studioDrive.CHUNK_BYTES,
+                max_bytes: studioDrive.MAX_SKIN_BYTES
+            });
+            return true;
+        }
+
+        const mSkinChunk = /^\/skins\/upload\/([0-9a-fA-F-]{36})$/.exec(apiPath);
+        if (mSkinChunk && method === 'PUT') {
+            const uploadId = mSkinChunk[1];
+            const session = skinUploadSessions.get(uploadId);
+            if (!session || session.ownerId !== ownerId || Date.now() - session.createdAt > SKIN_UPLOAD_TTL_MS) {
+                skinUploadSessions.delete(uploadId);
+                sendJson(res, 404, { error: 'sesión de subida expirada o no encontrada' });
+                return true;
+            }
+            if (session.busy) {
+                sendJson(res, 409, { error: 'ya hay un trozo subiéndose para esta sesión' });
+                return true;
+            }
+            const offset = Number(parsedUrl.query.offset);
+            if (!Number.isFinite(offset) || offset !== session.offset) {
+                sendJson(res, 409, { error: `offset inválido (esperado ${session.offset})`, expected_offset: session.offset });
+                return true;
+            }
+            session.busy = true;
+            try {
+                const chunkBuf = await readBodyBuffer(req, studioDrive.CHUNK_BYTES + 1024);
+                if (!chunkBuf.length || offset + chunkBuf.length > session.totalBytes) {
+                    sendJson(res, 400, { error: 'tamaño de trozo inválido' });
+                    return true;
+                }
+                // Validar cabecera ZIP en el primer trozo para rechazar archivos falsos antes de subir
+                if (offset === 0 && (chunkBuf.length < 4 || chunkBuf[0] !== 0x50 || chunkBuf[1] !== 0x4b)) {
+                    skinUploadSessions.delete(uploadId);
+                    sendJson(res, 400, { error: 'El archivo no parece un .osk/.zip válido' });
+                    return true;
+                }
+                const result = await studioDrive.uploadResumableChunk(session.driveUrl, chunkBuf, offset, session.totalBytes);
+                session.sha256.update(chunkBuf);
+                session.offset += chunkBuf.length;
+
+                if (!result.done) {
+                    sendJson(res, 200, { done: false, offset: session.offset });
+                    return true;
+                }
+
+                skinUploadSessions.delete(uploadId);
+                const sha256 = session.sha256.digest('hex');
+                const sb = getSupabaseClient();
+                const { data: existing } = await sb
+                    .from('studio_skins')
+                    .select('*')
+                    .eq('owner_id', ownerId)
+                    .eq('sha256', sha256)
+                    .maybeSingle();
+                if (existing) {
+                    studioDrive.deleteFromDrive(result.id).catch(() => {});
+                    sendJson(res, 200, { done: true, existed: true, skin: StudioModel.mapSkinRow ? StudioModel.mapSkinRow(existing) : existing });
+                    return true;
+                }
+
+                const displayName = session.name.replace(/\.(osk|zip)$/i, '').slice(0, 80);
+                const meta = {
+                    format: 'none',
+                    name: displayName,
+                    counts: { files: 0, images: 0, sounds: 0, other: 0 },
+                    warnings: ['Skin grande subida por trozos: el análisis de texturas en el servidor se omitió para proteger la RAM.']
+                };
+                const { data, error } = await sb
+                    .from('studio_skins')
+                    .insert({
+                        owner_id: ownerId,
+                        name: displayName,
+                        sha256,
+                        size: session.totalBytes,
+                        drive_file_id: result.id,
+                        storage_path: null,
+                        meta,
+                        enabled: true
+                    })
+                    .select('*')
+                    .single();
+                if (error) {
+                    studioDrive.deleteFromDrive(result.id).catch(() => {});
+                    throw new Error(`No se pudo registrar la skin: ${error.message}`);
+                }
+                sendJson(res, 201, { done: true, existed: false, skin: StudioModel.mapSkinRow ? StudioModel.mapSkinRow(data) : data });
+                return true;
+            } finally {
+                session.busy = false;
+            }
         }
 
         if (apiPath === '/skins/catalog' && method === 'GET') {
@@ -1214,13 +1361,14 @@ async function handleStudioRequest(req, res, pathname) {
                 sendText(res, 404, 'skin no encontrada');
                 return true;
             }
+            const maxBytes = row.size > 25 * 1024 * 1024 ? 1 : 2;
             let zipBuf = skinTexZipCache.get(row.sha256);
             if (!zipBuf) {
                 let p = skinTexInflight.get(row.sha256);
                 if (!p) {
                     p = StudioModel.getSkinBuffer(row)
                         .then((buf) => {
-                            if (skinTexZipCache.size >= 2) skinTexZipCache.delete(skinTexZipCache.keys().next().value);
+                            while (skinTexZipCache.size >= maxBytes) skinTexZipCache.delete(skinTexZipCache.keys().next().value);
                             skinTexZipCache.set(row.sha256, buf);
                             return buf;
                         })
@@ -1257,6 +1405,10 @@ async function handleStudioRequest(req, res, pathname) {
                 await sb.from('droid_skins').update({ enabled: false }).eq('sha256', row.sha256);
                 await DroidSkinModel.listSkins({ forceRefresh: true }).catch(() => {});
                 sendJson(res, 200, { ok: true });
+                return true;
+            }
+            if (Number(row.size) > 50 * 1024 * 1024) {
+                sendJson(res, 413, { error: 'Supabase Storage solo permite publicar skins de hasta 50 MB en el catálogo del bot. Usa esta skin desde tu lista personal en Studio.' });
                 return true;
             }
             const buf = await StudioModel.getSkinBuffer(row);

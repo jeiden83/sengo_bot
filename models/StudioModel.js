@@ -766,6 +766,7 @@ module.exports = {
     deletePreset,
     createTask,
     getTask,
+    mapSkinRow,
     listSkins,
     getSkin,
     createSkin,
