@@ -281,7 +281,7 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
         throw tErr;
     }
 
-    // 0. Resolver preset de Sengo Studio si se especificó -preset <nombre>
+    // 0. Resolver preset de Sengo Studio: explícito (-preset <nombre>) o predeterminado del usuario en Studio
     let selectedPreset = null;
     if (options.preset) {
         const resPreset = await resolveDroidPreset(userId, options.preset);
@@ -300,10 +300,16 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
             throw pErr;
         }
         selectedPreset = resPreset.preset;
+    } else if (userId) {
+        const allPresets = await listPresetsForDiscordUser(userId);
+        selectedPreset = allPresets.find(p => !p.builtin && p.is_default) || null;
     }
+
+    const presetNorm = selectedPreset ? studioOpt.normalize(selectedPreset.options || {}, { strict: false }) : null;
 
     // 1. Resolver skin antes del cooldown y de subir el replay (fallo rápido si el slug no existe)
     let selectedSkin = null;
+    let studioSkinName = null;
     if (options.skin) {
         const resolved = await DroidSkinModel.resolveSkin(options.skin);
         if (!resolved.isDefault && !resolved.skin) {
@@ -316,6 +322,16 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
             DroidSkinModel.setUserDefaultSkin(userId, selectedSkin ? selectedSkin.slug : null).catch(err => {
                 console.warn(`[DroidRender] No se pudo guardar la skin predeterminada para ${userId}:`, err.message);
             });
+        }
+    } else if (presetNorm?.skin_id) {
+        const sb = getSupabaseClient();
+        if (sb) {
+            const { data: skinRow } = await sb
+                .from('studio_skins')
+                .select('name')
+                .eq('id', String(presetNorm.skin_id))
+                .maybeSingle();
+            studioSkinName = skinRow?.name || null;
         }
     } else if (userId) {
         const savedSlug = await DroidSkinModel.getUserDefaultSkin(userId);
@@ -353,7 +369,6 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
         }
     }
 
-    const presetNorm = selectedPreset ? studioOpt.normalize(selectedPreset.options || {}, { strict: false }) : null;
     const presetVideo = presetNorm?.video || {};
     const resolution = options.resolution
         ? String(options.resolution).toLowerCase()
@@ -366,6 +381,7 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
     const jobOptions = { width, height, fps };
     if (presetNorm) {
         jobOptions.preset = studioOpt.toRendererPreset(presetNorm);
+        jobOptions.preset.video = { ...(jobOptions.preset.video || {}), width, height, fps };
         jobOptions.preset_name = selectedPreset.name;
         if (!selectedSkin && presetNorm.skin_id) {
             jobOptions.studio_skin_id = String(presetNorm.skin_id);
@@ -406,7 +422,7 @@ async function startDroidRenderFlow(messages, replayBuffer, fileName, options = 
         resolution: `${width}x${height}`,
         fps,
         skin: selectedSkin?.slug || null,
-        skinName: selectedSkin?.name || null
+        skinName: selectedSkin?.name || studioSkinName || null
     };
     const ahead = await DroidRenderModel.getQueueAhead(job);
     const sentMessage = await message.channel.send({
