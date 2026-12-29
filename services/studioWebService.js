@@ -1213,13 +1213,16 @@ async function handleStudioRequest(req, res, pathname) {
                 return true;
             }
             const body = await readJsonBody(req);
-            const cleanName = String(body.name || 'skin.osk').replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 120);
-            const totalBytes = Number(body.size);
-            if (!/\.(osk|zip)$/i.test(cleanName)) {
+            const rawName = String(body.name || 'skin.osk').replace(/[^a-zA-Z0-9._ -]/g, '_');
+            const extMatch = /\.(osk|zip)$/i.exec(rawName);
+            if (!extMatch) {
                 sendJson(res, 400, { error: 'Solo se aceptan skins .osk o .zip' });
                 return true;
             }
-            if (!Number.isFinite(totalBytes) || totalBytes < 64) {
+            const ext = extMatch[0];
+            const cleanName = `${rawName.slice(0, rawName.length - ext.length).slice(0, 120 - ext.length)}${ext}`;
+            const totalBytes = Number(body.size);
+            if (!Number.isInteger(totalBytes) || totalBytes < 64) {
                 sendJson(res, 400, { error: 'Tamaño de archivo inválido' });
                 return true;
             }
@@ -1252,7 +1255,11 @@ async function handleStudioRequest(req, res, pathname) {
         if (mSkinChunk && method === 'PUT') {
             const uploadId = mSkinChunk[1];
             const session = skinUploadSessions.get(uploadId);
-            if (!session || session.ownerId !== ownerId || Date.now() - session.createdAt > SKIN_UPLOAD_TTL_MS) {
+            if (!session || session.ownerId !== ownerId) {
+                sendJson(res, 404, { error: 'sesión de subida expirada o no encontrada' });
+                return true;
+            }
+            if (Date.now() - session.createdAt > SKIN_UPLOAD_TTL_MS) {
                 skinUploadSessions.delete(uploadId);
                 sendJson(res, 404, { error: 'sesión de subida expirada o no encontrada' });
                 return true;
@@ -1262,11 +1269,12 @@ async function handleStudioRequest(req, res, pathname) {
                 return true;
             }
             const offset = Number(parsedUrl.query.offset);
-            if (!Number.isFinite(offset) || offset !== session.offset) {
+            if (!Number.isInteger(offset) || offset !== session.offset) {
                 sendJson(res, 409, { error: `offset inválido (esperado ${session.offset})`, expected_offset: session.offset });
                 return true;
             }
             session.busy = true;
+            let driveFileId = null;
             try {
                 const chunkBuf = await readBodyBuffer(req, studioDrive.CHUNK_BYTES + 1024);
                 if (!chunkBuf.length || offset + chunkBuf.length > session.totalBytes) {
@@ -1288,9 +1296,11 @@ async function handleStudioRequest(req, res, pathname) {
                     return true;
                 }
 
+                driveFileId = result.id;
                 skinUploadSessions.delete(uploadId);
                 const sha256 = session.sha256.digest('hex');
                 const sb = getSupabaseClient();
+                if (!sb) throw new Error('Base de datos no disponible');
                 const { data: existing } = await sb
                     .from('studio_skins')
                     .select('*')
@@ -1298,7 +1308,8 @@ async function handleStudioRequest(req, res, pathname) {
                     .eq('sha256', sha256)
                     .maybeSingle();
                 if (existing) {
-                    studioDrive.deleteFromDrive(result.id).catch(() => {});
+                    studioDrive.deleteFromDrive(driveFileId).catch(() => {});
+                    driveFileId = null;
                     sendJson(res, 200, { done: true, existed: true, skin: StudioModel.mapSkinRow ? StudioModel.mapSkinRow(existing) : existing });
                     return true;
                 }
@@ -1317,19 +1328,21 @@ async function handleStudioRequest(req, res, pathname) {
                         name: displayName,
                         sha256,
                         size: session.totalBytes,
-                        drive_file_id: result.id,
+                        drive_file_id: driveFileId,
                         storage_path: null,
                         meta,
                         enabled: true
                     })
                     .select('*')
                     .single();
-                if (error) {
-                    studioDrive.deleteFromDrive(result.id).catch(() => {});
-                    throw new Error(`No se pudo registrar la skin: ${error.message}`);
-                }
+                if (error) throw new Error(`No se pudo registrar la skin: ${error.message}`);
+                driveFileId = null;
                 sendJson(res, 201, { done: true, existed: false, skin: StudioModel.mapSkinRow ? StudioModel.mapSkinRow(data) : data });
                 return true;
+            } catch (chunkErr) {
+                skinUploadSessions.delete(uploadId);
+                if (driveFileId) studioDrive.deleteFromDrive(driveFileId).catch(() => {});
+                throw chunkErr;
             } finally {
                 session.busy = false;
             }
@@ -1361,14 +1374,16 @@ async function handleStudioRequest(req, res, pathname) {
                 sendText(res, 404, 'skin no encontrada');
                 return true;
             }
-            const maxBytes = row.size > 25 * 1024 * 1024 ? 1 : 2;
+            const LARGE_SKIN_BYTES = 25 * 1024 * 1024;
             let zipBuf = skinTexZipCache.get(row.sha256);
             if (!zipBuf) {
                 let p = skinTexInflight.get(row.sha256);
                 if (!p) {
                     p = StudioModel.getSkinBuffer(row)
                         .then((buf) => {
-                            while (skinTexZipCache.size >= maxBytes) skinTexZipCache.delete(skinTexZipCache.keys().next().value);
+                            const hasLargeCached = [...skinTexZipCache.values()].some((b) => b.length > LARGE_SKIN_BYTES);
+                            const maxEntries = buf.length > LARGE_SKIN_BYTES || hasLargeCached ? 1 : 2;
+                            while (skinTexZipCache.size >= maxEntries) skinTexZipCache.delete(skinTexZipCache.keys().next().value);
                             skinTexZipCache.set(row.sha256, buf);
                             return buf;
                         })
@@ -1461,15 +1476,18 @@ async function handleStudioRequest(req, res, pathname) {
                 .digest('hex')
                 .slice(0, 32);
             const dedupeKey = `still:${key}`;
-            // Colapsar/invalidar previews aún en cola del mismo owner para no procesar cambios obsoletos
+            const side = body.side === 'before' || body.side === 'after' ? body.side : null;
+            // Colapsar/invalidar previews aún en cola del mismo owner (y mismo lado) para no cancelar before/after entre sí
             const sbCleanup = getSupabaseClient();
             if (sbCleanup) {
-                await sbCleanup
+                let q = sbCleanup
                     .from('studio_tasks')
                     .update({ status: 'error', error: 'reemplazada por cambio más reciente', finished_at: new Date().toISOString() })
                     .eq('owner_id', ownerId)
                     .eq('type', 'preview_still')
                     .eq('status', 'queued');
+                if (side) q = q.eq('payload->>side', side);
+                await q;
             }
             const task = await StudioModel.createTask({
                 type: 'preview_still',
@@ -1478,6 +1496,7 @@ async function handleStudioRequest(req, res, pathname) {
                 dedupeKey,
                 payload: {
                     key,
+                    side,
                     storage_path: replayRow.storage_path,
                     beatmapset_id: replayRow.meta?.beatmapset_id || null,
                     md5: replayRow.meta?.md5 || null,

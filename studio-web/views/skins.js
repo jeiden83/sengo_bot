@@ -245,7 +245,7 @@ export async function mount(root) {
       const xhr = new XMLHttpRequest();
       xhr.open(method, url);
       xhr.withCredentials = true;
-      xhr.timeout = 60000;
+      xhr.timeout = 180000;
       xhr.setRequestHeader('X-Studio', '1');
       for (const [k, v] of Object.entries(headers || {})) xhr.setRequestHeader(k, v);
       xhr.upload.onprogress = (ev) => {
@@ -340,7 +340,8 @@ export async function mount(root) {
           uploadProgressLabel.textContent = `Subiendo ${file.name} (${pct}% · ${fmtBytes(loaded)} / ${fmtBytes(total)})…`;
         }
       });
-      const meta = res.skin && res.skin.meta;
+      if (!res || !res.skin) throw new Error('Respuesta inesperada del servidor al subir la skin');
+      const meta = res.skin.meta;
       const info = meta && meta.counts && meta.counts.files ? ` (${meta.counts.images} texturas, ${meta.counts.sounds} sonidos)` : '';
       toast(res.existed ? 'Esa skin ya estaba subida' : `Skin subida: ${res.skin.name}${info}`, 'ok');
       state.skins = (await api('/api/skins')).skins || [];

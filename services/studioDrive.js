@@ -228,28 +228,36 @@ async function initResumableSkinUpload(name, totalBytes) {
  */
 async function uploadResumableChunk(uploadUrl, chunkBuf, start, totalBytes) {
     if (!Buffer.isBuffer(chunkBuf) || chunkBuf.length === 0) throw new Error('chunk vacío');
-    const end = start + chunkBuf.length - 1;
-    const put = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: {
-            'Content-Type': 'application/zip',
-            'Content-Length': String(chunkBuf.length),
-            'Content-Range': `bytes ${start}-${end}/${totalBytes}`
-        },
-        body: chunkBuf,
-        signal: AbortSignal.timeout(60000)
-    });
-    if (put.status === 308) return { done: false };
-    const putText = await put.text().catch(() => '');
-    if (!put.ok) throw new Error(`Subida de trozo a Drive falló (${put.status}): ${putText.slice(0, 200)}`);
-    let id = '';
-    try {
-        id = JSON.parse(putText).id || '';
-    } catch {
-        id = '';
+    if (!Number.isInteger(start) || start < 0 || !Number.isInteger(totalBytes) || start + chunkBuf.length > totalBytes) {
+        throw new Error('rango de trozo inválido');
     }
-    if (!id) throw new Error('Drive no devolvió el id de la skin subida');
-    return { done: true, id };
+    return withSemaphore(async () => {
+        const end = start + chunkBuf.length - 1;
+        const put = await fetch(uploadUrl, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/zip',
+                'Content-Length': String(chunkBuf.length),
+                'Content-Range': `bytes ${start}-${end}/${totalBytes}`
+            },
+            body: chunkBuf,
+            signal: AbortSignal.timeout(90000)
+        });
+        if (put.status === 308) {
+            if (end >= totalBytes - 1) throw new Error('Drive respondió 308 en el último trozo de la skin');
+            return { done: false };
+        }
+        const putText = await put.text().catch(() => '');
+        if (!put.ok) throw new Error(`Subida de trozo a Drive falló (${put.status}): ${putText.slice(0, 200)}`);
+        let id = '';
+        try {
+            id = JSON.parse(putText).id || '';
+        } catch {
+            id = '';
+        }
+        if (!id) throw new Error('Drive no devolvió el id de la skin subida');
+        return { done: true, id };
+    });
 }
 
 module.exports = {

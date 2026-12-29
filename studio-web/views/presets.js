@@ -305,7 +305,7 @@ export async function mount(root) {
     setProgress('enviando al worker…');
     img.hidden = true;
     try {
-      const res = await fetch('/studio/api/preview/still', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Studio': '1' }, credentials: 'same-origin', body: JSON.stringify({ replay_id: previewReplayId, options: opts, t_ms: tMs }) });
+      const res = await fetch('/studio/api/preview/still', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Studio': '1' }, credentials: 'same-origin', body: JSON.stringify({ replay_id: previewReplayId, options: opts, t_ms: tMs, side }) });
       if (token !== previewTokens[side]) return; // respuesta vieja
       if (!res.ok) {
         let msg = `error ${res.status}`;

@@ -41,7 +41,8 @@ async function getBeatmap_osu(beatmapset_id, beatmap_osu_id, beatmap_metadata, e
  * Descarga el archivo .osu físicamente si no existe o ha cambiado, y actualiza el estado local.
  */
 async function downloadBeatmapOsuFile(beatmapset_id, beatmap_osu_id, beatmap_metadata) {
-    const unranked_statuses = new Set(['pending', 'graveyard', 'qualified']);
+    const unranked_statuses = new Set(['pending', 'graveyard', 'qualified', 'wip']);
+    const isKnownRanked = Boolean(beatmap_metadata?.status && !unranked_statuses.has(beatmap_metadata.status));
     
     // Ruta del archivo local en la base de datos de caché
     const beatmapsetPath = path.join(__dirname, '../db/local/beatmap.osu');
@@ -58,10 +59,10 @@ async function downloadBeatmapOsuFile(beatmapset_id, beatmap_osu_id, beatmap_met
             if (localMD5 === beatmap_metadata.checksum) {
                 localFileIsValid = true;
             }
-        } else if (!unranked_statuses.has(beatmap_metadata?.status) && !beatmap_metadata?.last_updated) {
+        } else if (isKnownRanked && !beatmap_metadata?.last_updated) {
             // ponytail: mapa ranked/approved sin checksum ni last_updated; confiar en el .osu local evita un RTT inútil a Supabase (~220-530ms)
             localFileIsValid = true;
-        } else if (!unranked_statuses.has(beatmap_metadata?.status)) {
+        } else if (isKnownRanked) {
             const beatmap_index = await localBeatmapStatus(beatmap_osu_id);
             if (!beatmap_index || beatmap_index.last_updated == beatmap_metadata.last_updated) {
                 localFileIsValid = true;
@@ -80,7 +81,7 @@ async function downloadBeatmapOsuFile(beatmapset_id, beatmap_osu_id, beatmap_met
 
     // 2. Si no es válido o no está localmente, intentar recuperar desde Turso directamente
     // ponytail: se evita el RTT previo a Supabase cuando ya tenemos el checksum o el mapa es ranked, validando el checksum (o MD5 en memoria) de Turso.
-    const canUseTurso = Boolean(beatmap_metadata?.checksum || !unranked_statuses.has(beatmap_metadata?.status));
+    const canUseTurso = Boolean(beatmap_metadata?.checksum || isKnownRanked);
     if (canUseTurso && TursoDB.isTursoAvailable()) {
         try {
             const tursoBeatmap = await TursoDB.getBeatmapRawFile(beatmap_osu_id);
