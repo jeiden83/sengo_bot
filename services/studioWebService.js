@@ -32,7 +32,7 @@ const mapUploadSessions = new Map(); // uploadId -> { ownerId, replayId, name, t
 const SKIN_UPLOAD_TTL_MS = 30 * 60 * 1000;
 const MAX_SKIN_UPLOAD_SESSIONS = 10;
 const DIRECT_SKIN_LIMIT_BYTES = 20 * 1024 * 1024; // bajo el límite de 32 MB de nginx
-const DIRECT_MAP_LIMIT_BYTES = 20 * 1024 * 1024; // bajo el límite de 32 MB de nginx
+const DIRECT_MAP_LIMIT_BYTES = 15 * 1024 * 1024; // margen seguro bajo límites de proxy/nginx
 
 async function hasFfmpeg() {
     if (ffmpegAvailable !== null) return ffmpegAvailable;
@@ -605,7 +605,7 @@ function serveStatic(req, res, pathname) {
         ...BASE_HEADERS,
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
         'Content-Length': buf.length,
-        'Cache-Control': (ext === '.html' || ext === '.js' || ext === '.css') ? 'no-cache' : 'public, max-age=3600'
+        'Cache-Control': (ext === '.html' || ext === '.js' || ext === '.css') ? 'no-store, no-cache, must-revalidate' : 'public, max-age=3600'
     };
     if (ext === '.html') {
         headers['Content-Security-Policy'] = CSP_STUDIO;

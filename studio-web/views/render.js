@@ -122,6 +122,7 @@ export async function mount(root) {
   }
 
   const replayPanel = h('section', { class: 'panel' });
+  let mapUploadState = null; // { replayId, pct, label, indeterminate }
 
   function renderReplayPanel() {
     const selected = state.replays.find((r) => r.id === selectedReplayId) || null;
@@ -158,19 +159,42 @@ export async function mount(root) {
       if (mapFileInput.files && mapFileInput.files[0]) uploadReplayMap(mapFileInput.files[0], selected);
       mapFileInput.value = '';
     });
+    const mapBusy = !!(mapUploadState && selected && mapUploadState.replayId === selected.id);
+    const mapProgressBox = mapBusy
+      ? h(
+          'div',
+          { style: { display: 'grid', gap: '5px', marginTop: '4px' } },
+          h('div', { class: 'small muted', id: 'map-upload-label' }, mapUploadState.label || 'Subiendo mapa…'),
+          mapUploadState.indeterminate
+            ? h('div', { class: 'meter-indeterminate', style: { maxWidth: '100%', margin: '0' }, id: 'map-upload-indet' }, h('span'))
+            : h(
+                'div',
+                {
+                  class: 'meter',
+                  id: 'map-upload-meter',
+                  role: 'progressbar',
+                  'aria-valuemin': '0',
+                  'aria-valuemax': '100',
+                  'aria-valuenow': String(mapUploadState.pct || 0),
+                },
+                h('span', { style: { transform: `scaleX(${(mapUploadState.pct || 0) / 100})` } })
+              )
+        )
+      : null;
     const mapCustom = selected && state.mapUploadEnabled !== false
       ? h(
           'div',
           { class: 'map-custom', style: { marginTop: '10px', display: 'grid', gap: '6px' } },
           h('div', { class: 'row' },
-            btn(selected.map_custom ? 'Cambiar mapa (.osz)' : 'Subir mapa (.osz)', {
+            btn(mapBusy ? 'Subiendo mapa…' : (selected.map_custom ? 'Cambiar mapa (.osz)' : 'Subir mapa (.osz)'), {
               variant: 'secondary',
               size: 'sm',
               iconName: 'upload',
+              disabled: mapBusy,
               title: 'Sube el .osz/.osk/.zip exacto con el que se jugó este replay (diff recortada, mapa unranked o versión vieja con otro MD5). Se valida que el .osu coincida con el MD5 del replay.',
               onClick: () => mapFileInput.click(),
             }),
-            selected.map_custom
+            selected.map_custom && !mapBusy
               ? btn('Quitar mapa', {
                   variant: 'secondary',
                   size: 'sm',
@@ -189,6 +213,7 @@ export async function mount(root) {
                 })
               : null
           ),
+          mapProgressBox,
           selected.map_custom
             ? h('div', { class: 'small' }, `Mapa propio: ${selected.map_custom.name} (${fmtBytes(selected.map_custom.size)})` + (selected.inspect_status === 'pending' ? ' · inspeccionando…' : ''))
             : h('div', { class: 'small muted' }, 'Mapa propio: sube el .osz si es una diff recortada, un mapa unranked o no está en caché.'),
@@ -208,21 +233,87 @@ export async function mount(root) {
     );
   }
 
+  function xhrMapSend(method, url, body, headers, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open(method, url);
+      xhr.withCredentials = true;
+      xhr.timeout = 180000;
+      xhr.setRequestHeader('X-Studio', '1');
+      for (const [k, v] of Object.entries(headers || {})) xhr.setRequestHeader(k, v);
+      xhr.upload.onprogress = (ev) => {
+        if (onProgress && ev.lengthComputable) onProgress(ev.loaded, ev.total, false);
+      };
+      xhr.upload.onload = () => {
+        if (onProgress) onProgress(body.size || body.length || 0, body.size || body.length || 0, true);
+      };
+      xhr.ontimeout = () => reject(new Error('Tiempo de espera agotado subiendo el mapa'));
+      xhr.onerror = () => reject(new Error('No hay conexión con el servidor'));
+      xhr.onload = () => {
+        const text = xhr.responseText || '';
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(text ? JSON.parse(text) : null);
+          } catch {
+            resolve(null);
+          }
+        } else {
+          let msg = `Error ${xhr.status}`;
+          try {
+            const j = JSON.parse(text);
+            if (j && j.error) msg = j.error;
+          } catch {
+            if (xhr.status === 413) msg = 'El archivo excede el límite permitido por el servidor';
+            else if (text && !/^\s*</.test(text)) msg = text.slice(0, 200);
+          }
+          reject(new Error(msg));
+        }
+      };
+      xhr.send(body);
+    });
+  }
+
+  function updateMapProgressUI(pct, label, indeterminate = false) {
+    if (!mapUploadState) return;
+    const prevIndet = mapUploadState.indeterminate;
+    mapUploadState.pct = pct;
+    mapUploadState.label = label;
+    mapUploadState.indeterminate = indeterminate;
+    const labelEl = replayPanel.querySelector('#map-upload-label');
+    const meterEl = replayPanel.querySelector('#map-upload-meter');
+    if (prevIndet !== indeterminate || !labelEl || (!indeterminate && !meterEl)) {
+      renderReplayPanel();
+      return;
+    }
+    labelEl.textContent = label;
+    if (!indeterminate && meterEl) {
+      meterEl.setAttribute('aria-valuenow', String(pct));
+      if (meterEl.firstChild) meterEl.firstChild.style.transform = `scaleX(${pct / 100})`;
+    }
+  }
+
   async function uploadReplayMap(file, replay) {
-    if (!replay) return;
+    if (!replay || mapUploadState) return;
     if (!/\.(osz|osk|zip)$/i.test(file.name)) {
       toast('Solo se aceptan mapas .osz, .osk o .zip', 'error');
       return;
     }
-    const DIRECT_MAP_LIMIT = 20 * 1024 * 1024;
+    const DIRECT_MAP_LIMIT = 15 * 1024 * 1024;
     if (file.size > 100 * 1024 * 1024) {
       toast('El mapa excede el límite de 100 MB', 'error');
       return;
     }
-    toast(`Subiendo mapa ${file.name} (${fmtBytes(file.size)})…`, 'ok');
+    mapUploadState = {
+      replayId: replay.id,
+      pct: 0,
+      label: `Subiendo ${file.name} (0% · 0 B / ${fmtBytes(file.size)})…`,
+      indeterminate: false,
+    };
+    renderReplayPanel();
     try {
       let res;
       if (file.size > DIRECT_MAP_LIMIT) {
+        updateMapProgressUI(0, `Preparando subida por trozos (${fmtBytes(file.size)})…`, true);
         const init = await api(`/api/replays/${replay.id}/map/upload/init`, {
           method: 'POST',
           body: { name: file.name, size: file.size },
@@ -233,20 +324,41 @@ export async function mount(root) {
         while (offset < file.size) {
           const end = Math.min(offset + chunkSize, file.size);
           const chunk = file.slice(offset, end);
-          res = await api(`/api/replays/${replay.id}/map/upload/${encodeURIComponent(uploadId)}?offset=${offset}`, {
-            method: 'PUT',
-            raw: chunk,
-            headers: { 'Content-Type': 'application/octet-stream' },
-          });
+          const base = offset;
+          res = await xhrMapSend(
+            'PUT',
+            `${BASE}/api/replays/${replay.id}/map/upload/${encodeURIComponent(uploadId)}?offset=${base}`,
+            chunk,
+            { 'Content-Type': 'application/octet-stream' },
+            (loaded, _total, flushing) => {
+              const cur = Math.min(file.size, base + loaded);
+              const pct = Math.round((cur / file.size) * 100);
+              if (flushing && end >= file.size) {
+                updateMapProgressUI(100, 'Guardando en Google Drive y encolando inspección…', true);
+              } else {
+                updateMapProgressUI(pct, `Subiendo ${file.name} (${pct}% · ${fmtBytes(cur)} / ${fmtBytes(file.size)})…`, false);
+              }
+            }
+          );
           offset = end;
         }
       } else {
-        res = await api(`/api/replays/${replay.id}/map`, {
-          method: 'POST',
-          raw: file,
-          headers: { 'x-filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' },
-        });
+        res = await xhrMapSend(
+          'POST',
+          `${BASE}/api/replays/${replay.id}/map`,
+          file,
+          { 'x-filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' },
+          (loaded, total, flushing) => {
+            if (flushing) {
+              updateMapProgressUI(100, 'Validando MD5 y guardando mapa…', true);
+            } else {
+              const pct = total ? Math.round((loaded / total) * 100) : 0;
+              updateMapProgressUI(pct, `Subiendo ${file.name} (${pct}% · ${fmtBytes(loaded)} / ${fmtBytes(total)})…`, false);
+            }
+          }
+        );
       }
+      mapUploadState = null;
       await refreshData();
       renderReplayPanel();
       trimmer.render();
@@ -257,6 +369,8 @@ export async function mount(root) {
         : `${m.version || m.file || file.name} · inspeccionando en el worker…`;
       toast(`Mapa asociado: ${detail}`, 'ok', 6000);
     } catch (e) {
+      mapUploadState = null;
+      renderReplayPanel();
       toast(e.message, 'error', 8000);
     }
   }

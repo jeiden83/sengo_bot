@@ -84,7 +84,8 @@ export async function api(path, { method = 'GET', body, headers = {}, raw = null
     try {
       data = text ? JSON.parse(text) : null;
     } catch {
-      data = { error: text };
+      const clean = /^\s*</.test(text || '') ? `Error ${res.status} del servidor (recarga con Ctrl+F5 si persiste)` : text;
+      data = { error: clean };
     }
     if (!res.ok) {
       const err = new Error((data && data.error) || `Error ${res.status}`);
