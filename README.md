@@ -536,15 +536,6 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
 
 ---
 
-### 🌸 Memes y Comunidad
-
-* **`s.fumo`**: Foto y datos aleatorios de un Fumo de Touhou.
-* **`s.yuri`**: Muestra imágenes temáticas de Yuri (`-details`, `-stats`).
-* **`s.globo`**: Añade un meme de globo de diálogo tipo cómic a una imagen adjunta o mencionada.
-* **`s.jeiden` / `s.femboy` / `s.oye` / `s.sex`**: Reacciones y chistes clásicos de la comunidad.
-
----
-
 ### ℹ️ Información
 
 * **`s.help` o `s.h [comando]`**: Menú de ayuda interactivo con paginación y búsqueda por comando.
