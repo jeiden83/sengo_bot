@@ -167,7 +167,7 @@ export async function mount(root) {
               variant: 'secondary',
               size: 'sm',
               iconName: 'upload',
-              title: 'Si el replay es de una versión vieja del mapa (MD5 distinto al actual de ppy), sube aquí el .osz/.osk/.zip exacto con el que se jugó. Se valida que el .osu coincida con el MD5 del replay.',
+              title: 'Sube el .osz/.osk/.zip exacto con el que se jugó este replay (diff recortada, mapa unranked o versión vieja con otro MD5). Se valida que el .osu coincida con el MD5 del replay.',
               onClick: () => mapFileInput.click(),
             }),
             selected.map_custom
@@ -190,8 +190,11 @@ export async function mount(root) {
               : null
           ),
           selected.map_custom
-            ? h('div', { class: 'small' }, `Mapa propio: ${selected.map_custom.name} (${fmtBytes(selected.map_custom.size)})`)
-            : h('div', { class: 'small muted' }, 'Mapa antiguo: sube el .osz/.osk si el replay es de otra versión del mapa.'),
+            ? h('div', { class: 'small' }, `Mapa propio: ${selected.map_custom.name} (${fmtBytes(selected.map_custom.size)})` + (selected.inspect_status === 'pending' ? ' · inspeccionando…' : ''))
+            : h('div', { class: 'small muted' }, 'Mapa propio: sube el .osz si es una diff recortada, un mapa unranked o no está en caché.'),
+          selected.inspect_error && selected.map_custom
+            ? h('div', { class: 'small', style: { color: 'var(--danger, #ef4444)' } }, `Error del mapa: ${selected.inspect_error}`)
+            : null,
           mapFileInput
         )
       : null;
@@ -211,18 +214,48 @@ export async function mount(root) {
       toast('Solo se aceptan mapas .osz, .osk o .zip', 'error');
       return;
     }
-    toast(`Validando y guardando mapa ${file.name}…`, 'ok');
+    const DIRECT_MAP_LIMIT = 20 * 1024 * 1024;
+    if (file.size > 100 * 1024 * 1024) {
+      toast('El mapa excede el límite de 100 MB', 'error');
+      return;
+    }
+    toast(`Subiendo mapa ${file.name} (${fmtBytes(file.size)})…`, 'ok');
     try {
-      const res = await api(`/api/replays/${replay.id}/map`, {
-        method: 'POST',
-        raw: file,
-        headers: { 'x-filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' },
-      });
+      let res;
+      if (file.size > DIRECT_MAP_LIMIT) {
+        const init = await api(`/api/replays/${replay.id}/map/upload/init`, {
+          method: 'POST',
+          body: { name: file.name, size: file.size },
+        });
+        const uploadId = init.upload_id;
+        const chunkSize = init.chunk_size || 10 * 1024 * 1024;
+        let offset = 0;
+        while (offset < file.size) {
+          const end = Math.min(offset + chunkSize, file.size);
+          const chunk = file.slice(offset, end);
+          res = await api(`/api/replays/${replay.id}/map/upload/${encodeURIComponent(uploadId)}?offset=${offset}`, {
+            method: 'PUT',
+            raw: chunk,
+            headers: { 'Content-Type': 'application/octet-stream' },
+          });
+          offset = end;
+        }
+      } else {
+        res = await api(`/api/replays/${replay.id}/map`, {
+          method: 'POST',
+          raw: file,
+          headers: { 'x-filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' },
+        });
+      }
       await refreshData();
       renderReplayPanel();
+      trimmer.render();
       loadEstimate();
-      const m = res.map || {};
-      toast(`Mapa asociado: ${m.version || m.file || 'ok'} · ${m.objects ?? '?'} objetos`, 'ok', 6000);
+      const m = (res && res.map) || {};
+      const detail = m.objects != null
+        ? `${m.version || m.file || 'ok'} · ${m.objects} objetos`
+        : `${m.version || m.file || file.name} · inspeccionando en el worker…`;
+      toast(`Mapa asociado: ${detail}`, 'ok', 6000);
     } catch (e) {
       toast(e.message, 'error', 8000);
     }

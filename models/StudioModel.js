@@ -8,10 +8,12 @@ const { getSupabaseClient } = require('../db/database.js');
 const { TABLE: JOBS_TABLE, BUCKET, formatReplayMods } = require('./DroidRenderModel.js');
 const opt = require('../vendor/studio/options.js');
 const skinParse = require('../vendor/studio/skin_parse.js');
+const mapsLib = require('../vendor/studio/maps.js');
 const studioDrive = require('../services/studioDrive.js');
 
 const PRESETS_DIR = path.join(process.cwd(), 'presets');
 const REPLAY_TTL_DAYS = Math.max(1, Number(process.env.STUDIO_REPLAY_TTL_DAYS || 7));
+const MAX_MAP_BYTES = studioDrive.MAX_SKIN_BYTES;
 const SESSION_TTL_DAYS = 30;
 const WORKER_ALIVE_MS = 75000;
 
@@ -192,6 +194,17 @@ function mapReplayRow(r) {
     if (!r) return null;
     const meta = r.meta && typeof r.meta === 'object' ? r.meta : {};
     const mapMeta = meta.map && typeof meta.map === 'object' ? meta.map : null;
+    const rawCustom = meta.map_custom && typeof meta.map_custom === 'object' ? meta.map_custom : null;
+    const mapCustom = rawCustom
+        ? {
+              name: rawCustom.name || 'mapa.osz',
+              size: Number(rawCustom.size) || 0,
+              sha256: rawCustom.sha256 || null,
+              file: rawCustom.file || null,
+              version: rawCustom.version || null,
+              md5: rawCustom.md5 || null
+          }
+        : null;
     const modsText = meta.mods_text || (Array.isArray(meta.mods) ? meta.mods.join(' ') : (typeof meta.mods === 'string' ? meta.mods : ''));
     return {
         id: r.id,
@@ -220,7 +233,8 @@ function mapReplayRow(r) {
         map_start_ms: mapMeta ? mapMeta.start_ms : null,
         map_end_ms: mapMeta ? mapMeta.end_ms : null,
         map_meta: mapMeta,
-        has_map: !!mapMeta,
+        map_custom: mapCustom,
+        has_map: !!(mapMeta || mapCustom),
         created_at: r.created_at,
         expires_at: r.expires_at
     };
@@ -336,12 +350,169 @@ async function reinspectReplay(ownerId, replayId) {
     return { replay: mapReplayRow({ ...row, inspect_status: 'pending' }), queued: true };
 }
 
+async function deleteCustomMapAsset(customMap) {
+    if (!customMap || typeof customMap !== 'object') return;
+    if (customMap.drive_file_id) {
+        await studioDrive.deleteFromDrive(customMap.drive_file_id).catch(() => {});
+    }
+    if (customMap.storage_path) {
+        const supabase = getSupabaseClient();
+        if (supabase) await supabase.storage.from(BUCKET).remove([customMap.storage_path]).catch(() => {});
+    }
+}
+
+/** Asocia un mapa propio ya subido (directo o por trozos) al replay y re-encola inspect. */
+async function attachReplayCustomMap(ownerId, replayRow, mapCustom) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Base de datos no disponible');
+    const prevMeta = replayRow.meta && typeof replayRow.meta === 'object' ? replayRow.meta : {};
+    const prevCustom = prevMeta.map_custom && typeof prevMeta.map_custom === 'object' ? prevMeta.map_custom : null;
+    const nextMeta = { ...prevMeta, map: null, map_custom: mapCustom };
+
+    const { data, error } = await supabase
+        .from('studio_replays')
+        .update({ inspect_status: 'pending', inspect_error: null, meta: nextMeta })
+        .eq('id', replayRow.id)
+        .eq('owner_id', ownerId)
+        .select('*')
+        .single();
+    if (error || !data) {
+        throw new Error(`No se pudo asociar el mapa al replay: ${error?.message || 'sin filas'}`);
+    }
+
+    if (
+        prevCustom &&
+        (prevCustom.drive_file_id !== mapCustom.drive_file_id || prevCustom.storage_path !== mapCustom.storage_path)
+    ) {
+        await deleteCustomMapAsset(prevCustom);
+    }
+
+    await createTask({
+        type: 'inspect',
+        ownerId,
+        priority: 1,
+        dedupeKey: `inspect:${replayRow.id}:map:${String(mapCustom.sha256 || '').slice(0, 12)}`,
+        payload: { replay_id: replayRow.id, storage_path: replayRow.storage_path, name: replayRow.name }
+    }).catch((err) => console.warn('[StudioModel] No se pudo re-encolar inspect con mapa propio:', err.message));
+
+    return { replay: mapReplayRow(data), raw: data };
+}
+
+/** Valida (.osz/.osk/.zip + MD5 del replay), sube a Drive/Storage y asocia el mapa propio. */
+async function setReplayCustomMap({ ownerId, replayId, name, buffer }) {
+    const replayRow = await getReplay(ownerId, replayId);
+    if (!replayRow) throw Object.assign(new Error('replay no encontrado'), { status: 404 });
+    const replayMd5 = String(replayRow.meta?.md5 || '').toLowerCase();
+    if (!/^[0-9a-f]{32}$/.test(replayMd5)) {
+        throw Object.assign(
+            new Error('El replay aún se está inspeccionando; espera unos segundos e intenta de nuevo'),
+            { status: 409 }
+        );
+    }
+    const cleanName = path.basename(String(name || 'mapa.osz')).replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 120);
+    if (!/\.(osz|osk|zip)$/i.test(cleanName)) {
+        throw Object.assign(new Error('Solo se aceptan mapas .osz, .osk o .zip'), { status: 400 });
+    }
+    if (!Buffer.isBuffer(buffer) || buffer.length < 64) {
+        throw Object.assign(new Error('Archivo de mapa vacío o inválido'), { status: 400 });
+    }
+    if (buffer.length > MAX_MAP_BYTES) {
+        throw Object.assign(
+            new Error(`El mapa excede el límite de ${Math.round(MAX_MAP_BYTES / 1048576)} MB`),
+            { status: 413 }
+        );
+    }
+
+    const maps = mapsLib.inspectMapBuffer(buffer);
+    const match = mapsLib.matchReplayMap(maps, replayMd5);
+    if (!match) {
+        const found = maps
+            .slice(0, 8)
+            .map((m) => `${m.version || m.file} (${m.md5.slice(0, 8)})`)
+            .join(', ');
+        throw Object.assign(
+            new Error(
+                `Ese mapa no corresponde a este replay: hace falta el .osu con md5 ${replayMd5} (diff/versión exacta que se jugó); encontrados: ${found || 'ninguno'}`
+            ),
+            { status: 400 }
+        );
+    }
+
+    const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+    let driveFileId = null;
+    let storagePath = null;
+    if (studioDrive.isDriveConfigured()) {
+        const up = await studioDrive.uploadPrivateSkin(buffer, `sengo_map_${replayRow.id.slice(0, 8)}_${sha256.slice(0, 12)}.osz`);
+        driveFileId = up.id;
+    } else {
+        const supabase = getSupabaseClient();
+        if (!supabase) throw new Error('Base de datos no disponible');
+        storagePath = `droid_renders/studio_maps/${replayRow.id}_${sha256.slice(0, 12)}.osz`;
+        const up = await supabase.storage
+            .from(BUCKET)
+            .upload(storagePath, buffer, { contentType: 'application/zip', upsert: true });
+        if (up.error) throw new Error(`No se pudo subir el mapa: ${up.error.message}`);
+    }
+
+    const mapCustom = {
+        name: cleanName,
+        size: buffer.length,
+        sha256,
+        drive_file_id: driveFileId,
+        storage_path: storagePath,
+        file: match.file,
+        version: match.version || null,
+        md5: match.md5
+    };
+    try {
+        const out = await attachReplayCustomMap(ownerId, replayRow, mapCustom);
+        return { replay: out.replay, map: { file: match.file, version: match.version, md5: match.md5 } };
+    } catch (err) {
+        await deleteCustomMapAsset(mapCustom);
+        throw err;
+    }
+}
+
+/** Quita el mapa propio asociado a un replay, borra el archivo remoto y re-encola inspect. */
+async function removeReplayCustomMap(ownerId, replayId) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Base de datos no disponible');
+    const replayRow = await getReplay(ownerId, replayId);
+    if (!replayRow) return null;
+    const prevMeta = replayRow.meta && typeof replayRow.meta === 'object' ? { ...replayRow.meta } : {};
+    const prevCustom = prevMeta.map_custom && typeof prevMeta.map_custom === 'object' ? prevMeta.map_custom : null;
+    delete prevMeta.map_custom;
+    prevMeta.map = null;
+
+    const { data, error } = await supabase
+        .from('studio_replays')
+        .update({ inspect_status: 'pending', inspect_error: null, meta: prevMeta })
+        .eq('id', replayRow.id)
+        .eq('owner_id', ownerId)
+        .select('*')
+        .single();
+    if (error || !data) throw new Error(`No se pudo quitar el mapa propio: ${error?.message || 'sin filas'}`);
+
+    if (prevCustom) await deleteCustomMapAsset(prevCustom);
+
+    await createTask({
+        type: 'inspect',
+        ownerId,
+        priority: 1,
+        dedupeKey: `inspect:${replayRow.id}:nomap:${Date.now()}`,
+        payload: { replay_id: replayRow.id, storage_path: replayRow.storage_path, name: replayRow.name }
+    }).catch((err) => console.warn('[StudioModel] No se pudo re-encolar inspect tras quitar mapa:', err.message));
+
+    return mapReplayRow(data);
+}
+
 async function deleteReplay(ownerId, replayId) {
     const supabase = getSupabaseClient();
     if (!supabase) return false;
     const row = await getReplay(ownerId, replayId);
     if (!row) return false;
     await supabase.storage.from(BUCKET).remove([row.storage_path]).catch(() => {});
+    if (row.meta && row.meta.map_custom) await deleteCustomMapAsset(row.meta.map_custom);
     const { error } = await supabase.from('studio_replays').delete().eq('id', replayId).eq('owner_id', ownerId);
     return !error;
 }
@@ -352,12 +523,15 @@ async function cleanupExpiredReplays() {
     const nowIso = new Date().toISOString();
     const { data } = await supabase
         .from('studio_replays')
-        .select('id, storage_path')
+        .select('id, storage_path, meta')
         .lt('expires_at', nowIso)
         .limit(100);
     if (!data || !data.length) return 0;
     const paths = data.map((r) => r.storage_path).filter(Boolean);
     if (paths.length) await supabase.storage.from(BUCKET).remove(paths).catch(() => {});
+    for (const r of data) {
+        if (r.meta && r.meta.map_custom) await deleteCustomMapAsset(r.meta.map_custom);
+    }
     const ids = data.map((r) => r.id);
     await supabase.from('studio_replays').delete().in('id', ids);
     return ids.length;
@@ -758,6 +932,9 @@ module.exports = {
     getReplay,
     createReplay,
     reinspectReplay,
+    attachReplayCustomMap,
+    setReplayCustomMap,
+    removeReplayCustomMap,
     deleteReplay,
     cleanupExpiredReplays,
     listPresets,

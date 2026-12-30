@@ -27,10 +27,12 @@ const frameCache = new Map(); // `${jobId}:${vMs}` -> Buffer (máx 20 entradas)
 const skinTexZipCache = new Map(); // sha256 -> Buffer (máx 2 entradas para cuidar RAM)
 const skinTexInflight = new Map(); // sha256 -> Promise<Buffer> (evita N descargas simultáneas desde Drive)
 const skinUploadSessions = new Map(); // uploadId -> { ownerId, name, totalBytes, driveUrl, offset, sha256, createdAt, busy }
+const mapUploadSessions = new Map(); // uploadId -> { ownerId, replayId, name, totalBytes, driveUrl, offset, sha256, createdAt, busy }
 // ponytail: sesiones de subida por trozos en memoria (un solo proceso en Wispbyte; máx 10 simultáneas, TTL 30 min).
 const SKIN_UPLOAD_TTL_MS = 30 * 60 * 1000;
 const MAX_SKIN_UPLOAD_SESSIONS = 10;
 const DIRECT_SKIN_LIMIT_BYTES = 20 * 1024 * 1024; // bajo el límite de 32 MB de nginx
+const DIRECT_MAP_LIMIT_BYTES = 20 * 1024 * 1024; // bajo el límite de 32 MB de nginx
 
 async function hasFfmpeg() {
     if (ffmpegAvailable !== null) return ffmpegAvailable;
@@ -699,7 +701,7 @@ async function handleStudioRequest(req, res, pathname) {
                 retention_days: StudioModel.REPLAY_TTL_DAYS,
                 mode: 'online',
                 docs_enabled: false,
-                map_upload_enabled: false,
+                map_upload_enabled: true,
                 delete_render_enabled: false,
                 replay_ttl_days: StudioModel.REPLAY_TTL_DAYS
             });
@@ -845,6 +847,178 @@ async function handleStudioRequest(req, res, pathname) {
             return true;
         }
 
+        // Mapa propio por replay (.osz/.osk/.zip) — subida directa (<= 20 MB), por trozos (> 20 MB) y borrado
+        const mReplayMap = /^\/replays\/([0-9a-fA-F-]{36})\/map$/.exec(apiPath);
+        if (mReplayMap && method === 'POST') {
+            const rLimit = checkRate(`studio-map:${ip}`, 10);
+            if (rLimit) {
+                sendJson(res, 429, { error: 'demasiadas subidas de mapas, espera un poco', retry_after: rLimit });
+                return true;
+            }
+            const bodyBuf = await readBodyBuffer(req, Math.min(DIRECT_MAP_LIMIT_BYTES, studioDrive.MAX_SKIN_BYTES));
+            const { name, buffer } = parseReplayUpload(req, bodyBuf);
+            const out = await StudioModel.setReplayCustomMap({
+                ownerId,
+                replayId: mReplayMap[1],
+                name,
+                buffer
+            });
+            sendJson(res, 200, out);
+            return true;
+        }
+        if (mReplayMap && method === 'DELETE') {
+            const replay = await StudioModel.removeReplayCustomMap(ownerId, mReplayMap[1]);
+            sendJson(res, replay ? 200 : 404, replay ? { ok: true, replay } : { error: 'replay no encontrado' });
+            return true;
+        }
+
+        const mReplayMapInit = /^\/replays\/([0-9a-fA-F-]{36})\/map\/upload\/init$/.exec(apiPath);
+        if (mReplayMapInit && method === 'POST') {
+            const rLimit = checkRate(`studio-map:${ip}`, 10);
+            if (rLimit) {
+                sendJson(res, 429, { error: 'demasiadas subidas de mapas, espera un poco', retry_after: rLimit });
+                return true;
+            }
+            if (!studioDrive.isDriveConfigured()) {
+                sendJson(res, 503, { error: 'Google Drive no está configurado en el servidor para mapas grandes (> 20 MB)' });
+                return true;
+            }
+            const replayRow = await StudioModel.getReplay(ownerId, mReplayMapInit[1]);
+            if (!replayRow) {
+                sendJson(res, 404, { error: 'replay no encontrado' });
+                return true;
+            }
+            const replayMd5 = String(replayRow.meta?.md5 || '').toLowerCase();
+            if (!/^[0-9a-f]{32}$/.test(replayMd5)) {
+                sendJson(res, 409, { error: 'El replay aún se está inspeccionando; espera unos segundos e intenta de nuevo' });
+                return true;
+            }
+            const now = Date.now();
+            for (const [k, s] of mapUploadSessions) {
+                if (now - s.createdAt > SKIN_UPLOAD_TTL_MS) mapUploadSessions.delete(k);
+            }
+            if (mapUploadSessions.size >= MAX_SKIN_UPLOAD_SESSIONS) {
+                sendJson(res, 429, { error: 'hay demasiadas subidas en curso, intenta en un momento' });
+                return true;
+            }
+            const body = await readJsonBody(req);
+            const rawName = path.basename(String(body.name || 'mapa.osz')).replace(/[^a-zA-Z0-9._ -]/g, '_');
+            const extMatch = /\.(osz|osk|zip)$/i.exec(rawName);
+            if (!extMatch) {
+                sendJson(res, 400, { error: 'Solo se aceptan mapas .osz, .osk o .zip' });
+                return true;
+            }
+            const ext = extMatch[0];
+            const cleanName = `${rawName.slice(0, rawName.length - ext.length).slice(0, 120 - ext.length)}${ext}`;
+            const totalBytes = Number(body.size);
+            if (!Number.isInteger(totalBytes) || totalBytes < 64) {
+                sendJson(res, 400, { error: 'Tamaño de archivo inválido' });
+                return true;
+            }
+            if (totalBytes > studioDrive.MAX_SKIN_BYTES) {
+                sendJson(res, 413, { error: `El mapa excede el límite de ${Math.round(studioDrive.MAX_SKIN_BYTES / 1048576)} MB` });
+                return true;
+            }
+            const uploadId = crypto.randomUUID();
+            const safeDriveName = `sengo_map_${replayRow.id.slice(0, 8)}_${uploadId.slice(0, 12)}.osz`;
+            const { uploadUrl } = await studioDrive.initResumableSkinUpload(safeDriveName, totalBytes);
+            mapUploadSessions.set(uploadId, {
+                ownerId,
+                replayId: replayRow.id,
+                name: cleanName,
+                totalBytes,
+                driveUrl: uploadUrl,
+                offset: 0,
+                sha256: crypto.createHash('sha256'),
+                createdAt: now,
+                busy: false
+            });
+            sendJson(res, 200, {
+                upload_id: uploadId,
+                chunk_size: studioDrive.CHUNK_BYTES,
+                max_bytes: studioDrive.MAX_SKIN_BYTES
+            });
+            return true;
+        }
+
+        const mReplayMapChunk = /^\/replays\/([0-9a-fA-F-]{36})\/map\/upload\/([0-9a-fA-F-]{36})$/.exec(apiPath);
+        if (mReplayMapChunk && method === 'PUT') {
+            const replayId = mReplayMapChunk[1];
+            const uploadId = mReplayMapChunk[2];
+            const session = mapUploadSessions.get(uploadId);
+            if (!session || session.ownerId !== ownerId || session.replayId !== replayId) {
+                sendJson(res, 404, { error: 'sesión de subida expirada o no encontrada' });
+                return true;
+            }
+            if (Date.now() - session.createdAt > SKIN_UPLOAD_TTL_MS) {
+                mapUploadSessions.delete(uploadId);
+                sendJson(res, 404, { error: 'sesión de subida expirada o no encontrada' });
+                return true;
+            }
+            if (session.busy) {
+                sendJson(res, 409, { error: 'ya hay un trozo subiéndose para esta sesión' });
+                return true;
+            }
+            const offset = Number(parsedUrl.query.offset);
+            if (!Number.isInteger(offset) || offset !== session.offset) {
+                sendJson(res, 409, { error: `offset inválido (esperado ${session.offset})`, expected_offset: session.offset });
+                return true;
+            }
+            session.busy = true;
+            let driveFileId = null;
+            try {
+                const chunkBuf = await readBodyBuffer(req, studioDrive.CHUNK_BYTES + 1024);
+                if (!chunkBuf.length || offset + chunkBuf.length > session.totalBytes) {
+                    sendJson(res, 400, { error: 'tamaño de trozo inválido' });
+                    return true;
+                }
+                if (offset === 0 && (chunkBuf.length < 4 || chunkBuf[0] !== 0x50 || chunkBuf[1] !== 0x4b)) {
+                    mapUploadSessions.delete(uploadId);
+                    sendJson(res, 400, { error: 'El archivo no parece un .osz/.zip válido' });
+                    return true;
+                }
+                const result = await studioDrive.uploadResumableChunk(session.driveUrl, chunkBuf, offset, session.totalBytes);
+                session.sha256.update(chunkBuf);
+                session.offset += chunkBuf.length;
+
+                if (!result.done) {
+                    sendJson(res, 200, { done: false, offset: session.offset });
+                    return true;
+                }
+
+                driveFileId = result.id;
+                mapUploadSessions.delete(uploadId);
+                const replayRow = await StudioModel.getReplay(ownerId, replayId);
+                if (!replayRow) {
+                    studioDrive.deleteFromDrive(driveFileId).catch(() => {});
+                    driveFileId = null;
+                    sendJson(res, 404, { error: 'replay no encontrado' });
+                    return true;
+                }
+                const sha256 = session.sha256.digest('hex');
+                const mapCustom = {
+                    name: session.name,
+                    size: session.totalBytes,
+                    sha256,
+                    drive_file_id: driveFileId,
+                    storage_path: null,
+                    file: null,
+                    version: null,
+                    md5: null
+                };
+                const out = await StudioModel.attachReplayCustomMap(ownerId, replayRow, mapCustom);
+                driveFileId = null;
+                sendJson(res, 200, { done: true, replay: out.replay, map: { file: session.name, version: null, pending_verify: true } });
+                return true;
+            } catch (chunkErr) {
+                mapUploadSessions.delete(uploadId);
+                if (driveFileId) studioDrive.deleteFromDrive(driveFileId).catch(() => {});
+                throw chunkErr;
+            } finally {
+                session.busy = false;
+            }
+        }
+
         const mReplay = /^\/replays\/([0-9a-fA-F-]{36})$/.exec(apiPath);
         if (mReplay && method === 'DELETE') {
             const ok = await StudioModel.deleteReplay(ownerId, mReplay[1]);
@@ -965,9 +1139,17 @@ async function handleStudioRequest(req, res, pathname) {
                 studio_options: norm
             };
             if (norm.skin_id && UUID_RE.test(String(norm.skin_id))) {
-                // En Studio online las skins del usuario viven en studio_skins (Drive privado).
-                if (body.catalog_skin === true) jobOptions.skin_id = String(norm.skin_id);
-                else jobOptions.studio_skin_id = String(norm.skin_id);
+                // En Studio online las skins privadas viven en studio_skins: verificar ownership (anti-IDOR).
+                if (body.catalog_skin === true) {
+                    jobOptions.skin_id = String(norm.skin_id);
+                } else {
+                    const ownedSkin = await StudioModel.getSkin(ownerId, String(norm.skin_id));
+                    if (!ownedSkin) {
+                        sendJson(res, 403, { error: 'skin no encontrada o sin permisos' });
+                        return true;
+                    }
+                    jobOptions.studio_skin_id = String(norm.skin_id);
+                }
             }
             const job = await DroidRenderModel.createJobFromReplayPath({
                 discordId: profile?.discord_id || null,
@@ -1469,10 +1651,20 @@ async function handleStudioRequest(req, res, pathname) {
             const norm = opt.normalize(body.options || {}, { strict: false });
             const preset = opt.toRendererPreset(norm);
             preset.video = { ...(preset.video || {}), backend: 'cpu' };
+            let verifiedSkinId = null;
+            if (norm.skin_id && UUID_RE.test(String(norm.skin_id))) {
+                const ownedSkin = await StudioModel.getSkin(ownerId, String(norm.skin_id));
+                if (!ownedSkin) {
+                    sendJson(res, 403, { error: 'skin no encontrada o sin permisos' });
+                    return true;
+                }
+                verifiedSkinId = String(norm.skin_id);
+            }
             const tMs = Math.max(0, Math.min(600000, Math.round(Number(body.t_ms) || 0)));
+            const customMapSha = replayRow.meta?.map_custom?.sha256 || '';
             const key = crypto
                 .createHash('sha256')
-                .update(JSON.stringify({ replay: replayRow.sha256, preset, tMs, skin: norm.skin_id || '' }))
+                .update(JSON.stringify({ replay: replayRow.sha256, map: customMapSha, preset, tMs, skin: verifiedSkinId || '' }))
                 .digest('hex')
                 .slice(0, 32);
             const dedupeKey = `still:${key}`;
@@ -1497,12 +1689,13 @@ async function handleStudioRequest(req, res, pathname) {
                 payload: {
                     key,
                     side,
+                    replay_id: replayRow.id,
                     storage_path: replayRow.storage_path,
                     beatmapset_id: replayRow.meta?.beatmapset_id || null,
                     md5: replayRow.meta?.md5 || null,
                     preset,
                     t_ms: tMs,
-                    skin_opts: norm.skin_id ? { studio_skin_id: String(norm.skin_id) } : {}
+                    skin_opts: verifiedSkinId ? { studio_skin_id: verifiedSkinId } : {}
                 }
             });
             if (task.status === 'done' && task.result?.storage_path) {
