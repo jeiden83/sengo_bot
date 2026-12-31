@@ -102,6 +102,16 @@ NTFY_TOPIC=tu_topico_privado_de_ntfy_aqui
 # URL pública del bot para OAuth de osu! (/oauth/callback), tarjetas y webhooks
 PUBLIC_URL=https://tu-dominio.com
 
+# Sengo Studio Online en Cloudflare Pages (opcional; por defecto usa PUBLIC_URL)
+STUDIO_PUBLIC_URL=https://sengo-studio-web.pages.dev
+
+# Cloudflare R2 (Opcional: almacenamiento híbrido de renders con egress $0,
+# auto-borrado 7 días y tope seguro en 8.5 GiB con fallback automático a Drive)
+CLOUDFLARE_ACCOUNT_ID=tu_account_id_de_cloudflare
+CLOUDFLARE_API_TOKEN=tu_api_token_con_permisos_r2
+R2_BUCKET_NAME=sengo-studio
+R2_PUBLIC_URL=https://pub-xxxx.r2.dev
+
 # ==========================================
 # IDs Maestras de Discord
 # ==========================================
