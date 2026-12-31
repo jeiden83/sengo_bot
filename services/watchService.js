@@ -19,7 +19,7 @@ const BASE_HEADERS = {
 };
 
 const CSP_HTML =
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: https://drive.usercontent.google.com https://*.googleusercontent.com https://*.supabase.co; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: https://drive.usercontent.google.com https://*.googleusercontent.com https://*.supabase.co https://*.r2.dev; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const CSP_EMBED = CSP_HTML.replace("frame-ancestors 'none'", 'frame-ancestors *');
 
 const jobCache = new Map(); // id -> { at, job }
