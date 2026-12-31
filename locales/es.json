@@ -502,6 +502,11 @@
     },
     "twin": {
       "header": "Encuentra a tu gemelo de juego en osu! según afinidad de mods, PP o habilidades"
+    },
+    "whatif": {
+      "header": "Simula cuánto PP y rango aproximado ganarías con una nueva jugada de X pp",
+      "body": "Inserta una puntuación hipotética en tu top 100 (Bancho o osu!droid) y proyecta tu nuevo PP total, posición en tu top y rango global/nacional aproximado.",
+      "usage": "s.whatif <pp> [usuario] [-std|-taiko|-fruits|-mania] [-droid|-bancho] [-stable|-lazer]\nEjemplo: s.whatif 400\nEjemplo: s.whatif 500pp Milin -droid"
     }
   },
   "card": {
@@ -2932,5 +2937,18 @@
     "err_unsupported_currency": "❌ No se pudo convertir de `{from}` a `{to}`. Verifica los códigos de moneda (ej: `USD`, `BCV`, `USDT`, `VES`, `MXN`, `COP`, `EUR`, `BTC`).",
     "err_no_binance_ads": "❌ No se encontraron anuncios disponibles en Binance P2P para `{pair}`.",
     "err_generic": "❌ Ocurrió un error al calcular la conversión: {error}"
+  },
+  "whatif": {
+    "title": "¿Y si {username} consiguiera una nueva jugada de {pp}pp?",
+    "placement_in_top": "Una jugada de **{pp}pp** sería la **#{placement}** mejor jugada de {username}.",
+    "placement_outside": "Una jugada de **{pp}pp** no entraría en el top {limit} de {username}.",
+    "change_with_rank": "Su pp cambiaría en **+{diffPP}** a **{newPP}pp** y alcanzaría aprox. el rango **#{newRank}** (+{diffRank}).",
+    "change_no_rank": "Su pp cambiaría en **+{diffPP}** a **{newPP}pp**.",
+    "country_rank_line": "{flag} Rango en {country}: aprox. **#{newCountryRank}** (+{diffCountryRank}).",
+    "no_change": "Su pp total y rango no cambiarían.",
+    "footer": "Sengo • What If • {mode}",
+    "err_no_pp": "❌ Debes indicar un valor de PP para simular. Ejemplo: s.whatif 400 o s.whatif 500pp @usuario.",
+    "err_invalid_pp": "❌ El valor de PP debe ser un número válido mayor que 0 y menor o igual a 100,000.",
+    "err_no_user": "❌ No se encontró el usuario o no tiene datos disponibles."
   }
 }

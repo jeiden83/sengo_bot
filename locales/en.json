@@ -502,6 +502,11 @@
     },
     "twin": {
       "header": "Find your osu! gameplay twin based on mods, PP, or skills"
+    },
+    "whatif": {
+      "header": "Simulates how much PP and approximate rank you would gain with a new X pp score",
+      "body": "Inserts a hypothetical score into your top 100 (Bancho or osu!droid) and projects your new total PP, top placement, and approximate global/country rank.",
+      "usage": "s.whatif <pp> [user] [-std|-taiko|-fruits|-mania] [-droid|-bancho] [-stable|-lazer]\nExample: s.whatif 400\nExample: s.whatif 500pp Milin -droid"
     }
   },
   "card": {
@@ -2932,5 +2937,18 @@
     "err_unsupported_currency": "❌ Could not convert from `{from}` to `{to}`. Check the currency codes (e.g. `USD`, `BCV`, `USDT`, `VES`, `MXN`, `COP`, `EUR`, `BTC`).",
     "err_no_binance_ads": "❌ No available Binance P2P listings found for `{pair}`.",
     "err_generic": "❌ An error occurred while calculating the conversion: {error}"
+  },
+  "whatif": {
+    "title": "What if {username} got a new {pp}pp score?",
+    "placement_in_top": "A **{pp}pp** play would be {username}'s **#{placement}** best play.",
+    "placement_outside": "A **{pp}pp** play wouldn't be in {username}'s top {limit} plays.",
+    "change_with_rank": "Their pp would change by **+{diffPP}** to **{newPP}pp** and they would reach approx. rank **#{newRank}** (+{diffRank}).",
+    "change_no_rank": "Their pp would change by **+{diffPP}** to **{newPP}pp**.",
+    "country_rank_line": "{flag} {country} rank: approx. **#{newCountryRank}** (+{diffCountryRank}).",
+    "no_change": "Their total pp and rank would not change.",
+    "footer": "Sengo • What If • {mode}",
+    "err_no_pp": "❌ You must specify a PP value to simulate. Example: s.whatif 400 or s.whatif 500pp @user.",
+    "err_invalid_pp": "❌ The PP value must be a valid number greater than 0 and at most 100,000.",
+    "err_no_user": "❌ User not found or has no available data."
   }
 }

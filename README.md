@@ -400,6 +400,10 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
 * **`s.rework`**
   Estima el PP de mapas o compara el perfil de un usuario frente a los reworks próximos de PP calculados por [pp.huismetbenen.nl](https://pp.huismetbenen.nl/).
   * *Flags:* `-lista` (lista reworks activos), `-top` (top 5 recalculado), `[mapa] +mods` (estima PP del mapa bajo el rework).
+* **`s.whatif <pp> [usuario]`** (alias: `s.wi`, `s.what_if`)
+  Inserta una puntuación hipotética de *X* pp en tu top 100 (Bancho o osu!droid) y proyecta tu nuevo PP total, posición en tu top y rango global/nacional aproximado.
+  * *Flags:* `-std`, `-taiko`, `-fruits`, `-mania`, `-droid`, `-bancho`, `-stable`, `-lazer`.
+  * *Ejemplos:* `s.whatif 400`, `s.whatif 500pp Milin -droid`
 * **`s.daily`**
   Muestra el Daily Challenge activo, mapa, estrellas, tiempo restante y top 3 de jugadas.
 * **`s.bg`**

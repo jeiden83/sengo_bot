@@ -820,6 +820,12 @@ const COMMAND_DEFINITIONS = {
         category: "osu",
         flags: ['gamemode', 'server', 'beatmap', 'mods']
     },
+    whatif: {
+        intent: "Proyectar cuánto pp y rango aproximado ganaría un jugador si hace una nueva jugada de X pp (whatif, wi, qué pasa si hago 400pp, si saco 500pp cuánto subo, cuánto pp gano con una play de)",
+        category: "osu",
+        aliases: ['wi', 'what_if'],
+        flags: ['gamemode', 'server', 'client_mode', 'target_user', 'target_mention']
+    },
     puedo: {
         intent: "Determinar si el usuario se puede pasar o fcear un beatmap (puedo, canipass, me lo paso, me lo puedo pasar, fcear, puedo fcear, paso este mapa, probabilidad de pasar)",
         category: "osu",
