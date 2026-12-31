@@ -14,7 +14,7 @@ export function createPlayer(render, replay, { onRefresh, onDeleted, expanded = 
   if (options.trim && options.trim.start != null) startMap = Math.max(startMap, Number(options.trim.start));
 
   const video = h('video', { preload: 'metadata', playsinline: true });
-  video.src = `/studio/api/renders/${render.id}/video`;
+  video.src = render.video_url || `/studio/api/renders/${render.id}/video`;
   const exactImg = h('img', { class: 'exact-frame', alt: 'Frame exacto extraído del render' });
   const loader = h('span', { class: 'frame-loading' }, 'cargando frame…');
   const stage = h('div', { class: 'player-stage' }, video, exactImg, loader);

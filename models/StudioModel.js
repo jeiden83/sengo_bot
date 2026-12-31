@@ -843,6 +843,7 @@ function mapJobToStudioRender(job) {
         error: job.error || null,
         cached: !!job.cached,
         has_video: hasVideo,
+        video_url: isR2PublicUrl(job.video_url) ? String(job.video_url) : null,
         deleted_at: job.deleted_at || null,
         video_size: Number(job.video_size) || null,
         video_duration_ms: job.video_duration_ms || null,

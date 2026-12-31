@@ -229,7 +229,7 @@ async function getWatchData(id, base = '') {
         urls: {
             watch: `${b}/watch/${entry.id}`,
             embed: `${b}/embed/${entry.id}`,
-            video: entry.has_video ? `${b}/watch/${entry.id}/video` : null,
+            video: entry.has_video ? (entry.r2Url || `${b}/watch/${entry.id}/video`) : null,
             thumb: `${b}/watch/${entry.id}/thumb`,
             download: entry.has_video ? `${b}/watch/${entry.id}/video?download=1` : null
         }
