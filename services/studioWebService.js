@@ -554,9 +554,31 @@ async function handleStudioOAuthCallback(req, res, code, state, redirectUri) {
         return;
     }
     try {
-        // Seguridad (SEC-14): vincular state OAuth con la sesión actual del navegador para prevenir Login CSRF
+        // Seguridad (SEC-14): vincular state OAuth con la sesión actual del navegador para prevenir Login CSRF.
+        // Si el callback llegó directo al dominio del backend (ej. wispbyte.app) pero el login se inició
+        // desde Cloudflare Pages (sengo-studio-web.pages.dev), reenviar una vez al dominio de Pages para
+        // que el navegador adjunte su cookie same-origin (el proxy _worker.js envía x-forwarded-host).
+        const studioPublicOrigin = (process.env.STUDIO_PUBLIC_URL || 'https://sengo-studio-web.pages.dev').replace(/\/+$/, '');
+        let studioPublicHost = '';
+        try {
+            studioPublicHost = new URL(studioPublicOrigin).host;
+        } catch {
+            studioPublicHost = '';
+        }
+        const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+        const isAlreadyOnPages = studioPublicHost && forwardedHost === studioPublicHost;
+
         const current = await resolveSession(req, null, false);
         if (!current || String(current.session.id) !== String(verified.anonRef)) {
+            if (!isAlreadyOnPages && studioPublicHost && /^\/oauth\/callback/.test(String(req.url || ''))) {
+                const bounceUrl = new URL(String(req.url), studioPublicOrigin);
+                res.writeHead(302, {
+                    ...BASE_HEADERS,
+                    Location: bounceUrl.toString(),
+                    'Cache-Control': 'no-store'
+                });
+                return;
+            }
             res.writeHead(403, { ...BASE_HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
             res.end('<h1>Error 403: La sesión no coincide con la solicitud de inicio de sesión</h1><p><a href="/studio">Volver a Sengo Studio</a></p>');
             return;
