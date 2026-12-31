@@ -10,6 +10,7 @@ const opt = require('../vendor/studio/options.js');
 const skinParse = require('../vendor/studio/skin_parse.js');
 const mapsLib = require('../vendor/studio/maps.js');
 const studioDrive = require('../services/studioDrive.js');
+const { isR2PublicUrl } = require('../services/studioR2.js');
 
 const PRESETS_DIR = path.join(process.cwd(), 'presets');
 const REPLAY_TTL_DAYS = Math.max(1, Number(process.env.STUDIO_REPLAY_TTL_DAYS || 7));
@@ -808,7 +809,7 @@ async function deleteSkin(ownerId, skinId) {
 function mapJobToStudioRender(job) {
     if (!job) return null;
     const status = job.status === 'processing' ? 'running' : job.status;
-    const hasVideo = !!(job.status === 'done' && !job.deleted_at && (job.drive_file_id || job.video_path));
+    const hasVideo = !!(job.status === 'done' && !job.deleted_at && (isR2PublicUrl(job.video_url) || job.drive_file_id || job.video_path));
     const title = job.title || (job.replay_name ? String(job.replay_name).replace(/\.(odr|edr)$/i, '') : 'Replay');
     const modsText = formatReplayMods(job.replay_mods);
     const opts = job.options && typeof job.options === 'object' ? job.options : {};

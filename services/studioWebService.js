@@ -15,6 +15,7 @@ const OsuUserModel = require('../models/OsuUserModel.js');
 const osuAuth = require('../utils/osuAuth.js');
 const watchService = require('./watchService.js');
 const studioDrive = require('./studioDrive.js');
+const { isR2PublicUrl } = require('./studioR2.js');
 const opt = require('../vendor/studio/options.js');
 const skinParse = require('../vendor/studio/skin_parse.js');
 const { getSupabaseClient } = require('../db/database.js');
@@ -280,7 +281,16 @@ function checkCsrf(req) {
     const host = req.headers.host;
     if (origin && host) {
         try {
-            return new URL(origin).host === host;
+            const originHost = new URL(origin).host;
+            if (originHost === host) return true;
+            const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+            const studioPublic = (process.env.STUDIO_PUBLIC_URL || 'https://sengo-studio-web.pages.dev').trim();
+            if (forwardedHost && originHost === forwardedHost && studioPublic) {
+                try {
+                    if (originHost === new URL(studioPublic).host) return true;
+                } catch { /* ignorar */ }
+            }
+            return false;
         } catch {
             return false;
         }
@@ -1278,7 +1288,9 @@ async function handleStudioRequest(req, res, pathname) {
                 }
                 const driveId = watchService.driveIdFromJob(job);
                 let videoUrl = null;
-                if (driveId) {
+                if (isR2PublicUrl(job.video_url)) {
+                    videoUrl = String(job.video_url);
+                } else if (driveId) {
                     videoUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveId)}&export=download&confirm=t`;
                 } else if (job.video_path) {
                     const sb = getSupabaseClient();

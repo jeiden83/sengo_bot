@@ -301,7 +301,7 @@ async function serveVideo(req, res, id) {
     // - Descargas (?download=1) desde Drive o Supabase.
     // - Reproducción directa desde Supabase Storage.
     // Google Drive inline pasa por proxy en Wispbyte (o por el edge de Cloudflare en Pages) por CORP: same-site.
-    if (!forceProxy && (entry.r2Url || (download && entry.driveId) || entry.video_path)) {
+    if (!forceProxy && (entry.r2Url || (download && entry.driveId) || (!entry.driveId && entry.video_path))) {
         res.writeHead(302, {
             ...BASE_HEADERS,
             Location: upstreamUrl,

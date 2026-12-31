@@ -5,7 +5,7 @@
 //   manteniendo cookies de sesión en el mismo origen (sin errores de CORS).
 
 const DEFAULT_BACKEND = 'https://sengo-bot.wispbyte.app';
-const PROXY_PREFIXES = ['/studio/api/', '/watch/', '/auth/', '/oauth/'];
+const PROXY_PREFIXES = ['/studio/api/', '/watch/', '/embed/', '/api/watch/', '/auth/', '/oauth/'];
 
 export default {
   async fetch(request, env) {
@@ -37,13 +37,19 @@ export default {
         });
         const loc = metaRes.headers.get('location') || '';
         if (metaRes.status === 302 && loc.startsWith('https://drive.usercontent.google.com/')) {
+          try { await metaRes.body?.cancel(); } catch {}
+          const isHead = request.method === 'HEAD';
           const driveHeaders = new Headers();
-          const range = request.headers.get('range');
-          if (range) driveHeaders.set('range', range);
+          if (isHead) {
+            driveHeaders.set('range', 'bytes=0-0');
+          } else {
+            const range = request.headers.get('range');
+            if (range) driveHeaders.set('range', range);
+          }
           driveHeaders.set('user-agent', 'Mozilla/5.0');
 
           const driveRes = await fetch(loc, {
-            method: request.method,
+            method: 'GET',
             headers: driveHeaders,
             redirect: 'follow'
           });
@@ -57,16 +63,30 @@ export default {
           }
           videoHeaders.set('accept-ranges', 'bytes');
           videoHeaders.set('cache-control', 'public, max-age=3600');
+          if (isHead) {
+            try { await driveRes.body?.cancel(); } catch {}
+            const cr = driveRes.headers.get('content-range') || '';
+            const total = (cr.match(/\/(\d+)$/) || [])[1] || driveRes.headers.get('content-length');
+            if (total && /^\d+$/.test(String(total))) videoHeaders.set('content-length', String(total));
+            videoHeaders.delete('content-range');
+            return new Response(null, { status: 200, headers: videoHeaders });
+          }
           return new Response(driveRes.body, {
             status: driveRes.status,
             statusText: driveRes.statusText,
             headers: videoHeaders
           });
         }
-        // Si no es Drive (ej. Supabase Storage o R2), devolver directamente el 302 o la respuesta
+        // Si no es Drive (ej. Supabase Storage o R2), devolver directamente el 302
         if (metaRes.status === 302 && loc) {
+          try { await metaRes.body?.cancel(); } catch {}
           return Response.redirect(loc, 302);
         }
+        // Si el backend devolvió error (404, 401, 429, etc.), devolverlo sin duplicar petición
+        if (metaRes.status >= 400) {
+          return metaRes;
+        }
+        try { await metaRes.body?.cancel(); } catch {}
       }
 
       const targetUrl = new URL(url.pathname + url.search, backendOrigin);
