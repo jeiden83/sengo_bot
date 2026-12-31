@@ -4,7 +4,7 @@
     "height": 720,
     "fps": 120,
     "crf": 20,
-    "preset": "slow",
+    "preset": "ultrafast",
     "audio_bitrate": "128k",
     "threads": "auto",
     "encoder": "auto"

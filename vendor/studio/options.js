@@ -11,7 +11,7 @@ const DEFAULT_OPTIONS = {
         height: 720,
         fps: 60,
         crf: 20,
-        preset: 'slow',
+        preset: 'ultrafast',
         encoder: 'auto',
         backend: 'auto',
         threads: 'auto',
@@ -187,7 +187,7 @@ function normalize(input, { strict = true } = {}) {
     // Preset de x264 en lista blanca: nunca se pasa al ffmpeg un string arbitrario del preset.
     const x264Presets = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow', 'slower', 'veryslow', 'placebo'];
     const presetIn = String(o.video.preset || '').trim().toLowerCase();
-    o.video.preset = x264Presets.includes(presetIn) ? presetIn : 'slow';
+    o.video.preset = x264Presets.includes(presetIn) ? presetIn : 'ultrafast';
     o.video.threads = o.video.threads === 'auto' || o.video.threads == null || o.video.threads === '' ? 'auto' : clamp(Math.round(num(o.video.threads, 0)), 1, 64);
     o.video.audio_bitrate = String(o.video.audio_bitrate || '128k');
 
