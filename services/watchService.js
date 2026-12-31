@@ -8,6 +8,7 @@ const path = require('path');
 const { Readable } = require('stream');
 const { getSupabaseClient } = require('../db/database.js');
 const { TABLE, BUCKET, formatReplayMods } = require('../models/DroidRenderModel.js');
+const { isR2PublicUrl } = require('./studioR2.js');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DRIVE_ID_RE = /^[A-Za-z0-9_-]{10,}$/;
@@ -187,7 +188,8 @@ async function resolveEntry(id) {
     if (!job) return null;
     const driveId = driveIdFromJob(job);
     const videoPath = storageVideoPath(job);
-    const hasVideo = !!(driveId || videoPath);
+    const r2Url = isR2PublicUrl(job.video_url) ? String(job.video_url) : null;
+    const hasVideo = !!(r2Url || driveId || videoPath);
     return {
         id: job.id,
         title: job.title || (job.replay_name ? String(job.replay_name).replace(/\.(odr|edr)$/i, '') : 'Replay'),
@@ -198,6 +200,7 @@ async function resolveEntry(id) {
         size: Number(job.video_size) || null,
         created_at: job.created_at || null,
         finished_at: job.finished_at || null,
+        r2Url,
         driveId,
         video_path: videoPath,
         has_video: hasVideo
@@ -277,7 +280,9 @@ async function serveVideo(req, res, id) {
     if (!entry || !entry.has_video) return sendText(res, 404, 'vídeo no disponible');
 
     let upstreamUrl = null;
-    if (entry.driveId) {
+    if (entry.r2Url) {
+        upstreamUrl = entry.r2Url;
+    } else if (entry.driveId) {
         upstreamUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(entry.driveId)}&export=download&confirm=t`;
     } else if (entry.video_path) {
         try {
@@ -292,11 +297,11 @@ async function serveVideo(req, res, id) {
     const download = /[?&]download=1/.test(String(req.url || ''));
     const forceProxy = /[?&]proxy=1/.test(String(req.url || ''));
     // Redirección directa (302) para:
-    // - Descargas (?download=1) desde Drive o Supabase (ahorra ancho de banda y RAM en Wispbyte).
-    // - Reproducción directa desde Supabase Storage (soporta Range sin CORP: same-site).
-    // Nota: Google Drive envía `Cross-Origin-Resource-Policy: same-site`, que bloquea <video>
-    // embebido en navegadores; por eso la reproducción inline de Drive pasa por proxy hasta migrar a R2.
-    if (!forceProxy && ((download && entry.driveId) || entry.video_path)) {
+    // - Cloudflare R2 (egress $0, sin CORP: same-site, 0 bytes por Wispbyte).
+    // - Descargas (?download=1) desde Drive o Supabase.
+    // - Reproducción directa desde Supabase Storage.
+    // Google Drive inline pasa por proxy en Wispbyte (o por el edge de Cloudflare en Pages) por CORP: same-site.
+    if (!forceProxy && (entry.r2Url || (download && entry.driveId) || entry.video_path)) {
         res.writeHead(302, {
             ...BASE_HEADERS,
             Location: upstreamUrl,
