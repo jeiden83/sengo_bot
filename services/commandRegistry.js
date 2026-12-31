@@ -826,6 +826,12 @@ const COMMAND_DEFINITIONS = {
         aliases: ['wi', 'what_if'],
         flags: ['gamemode', 'server', 'client_mode', 'target_user', 'target_mention']
     },
+    rank: {
+        intent: "Calcular cuánto pp y qué jugadas necesita para llegar a un rango objetivo global o nacional (rank, reach, meta, llegar al rango, cuánto pp para top 10k, qué play necesito para ser #50)",
+        category: "osu",
+        aliases: ['reach', 'meta'],
+        flags: ['gamemode', 'server', 'target_user', 'target_mention']
+    },
     puedo: {
         intent: "Determinar si el usuario se puede pasar o fcear un beatmap (puedo, canipass, me lo paso, me lo puedo pasar, fcear, puedo fcear, paso este mapa, probabilidad de pasar)",
         category: "osu",

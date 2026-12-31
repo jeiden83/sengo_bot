@@ -404,6 +404,10 @@ Sengo responde tanto a comandos de chat clásicos con prefijo (`s.`) como a coma
   Inserta una puntuación hipotética de *X* pp en tu top 100 (Bancho o osu!droid) y proyecta tu nuevo PP total, posición en tu top y rango global/nacional aproximado.
   * *Flags:* `-std`, `-taiko`, `-fruits`, `-mania`, `-droid`, `-bancho`, `-stable`, `-lazer`.
   * *Ejemplos:* `s.whatif 400`, `s.whatif 500pp Milin -droid`
+* **`s.rank <rango> [PAÍS] [usuario]`** (alias: `s.reach`, `s.meta`)
+  Calcula cuánto PP y qué jugadas necesitas para alcanzar un rango global o nacional objetivo (Bancho u osu!droid), con barra de progreso y **Pirámide de Esfuerzo** (1, 2 o 5 jugadas).
+  * *Flags:* `-pais <ISO>`, `-std`, `-taiko`, `-fruits`, `-mania`, `-droid`, `-bancho`.
+  * *Ejemplos:* `s.rank 10k`, `s.rank #50 VE Milin`, `s.rank 100 -droid`
 * **`s.daily`**
   Muestra el Daily Challenge activo, mapa, estrellas, tiempo restante y top 3 de jugadas.
 * **`s.bg`**

@@ -507,6 +507,11 @@
       "header": "Simula cuánto PP y rango aproximado ganarías con una nueva jugada de X pp",
       "body": "Inserta una puntuación hipotética en tu top 100 (Bancho o osu!droid) y proyecta tu nuevo PP total, posición en tu top y rango global/nacional aproximado.",
       "usage": "s.whatif <pp> [usuario] [-std|-taiko|-fruits|-mania] [-droid|-bancho] [-stable|-lazer]\nEjemplo: s.whatif 400\nEjemplo: s.whatif 500pp Milin -droid"
+    },
+    "rank": {
+      "header": "Calcula cuánto PP y qué jugadas necesitas para alcanzar un rango objetivo",
+      "body": "Consulta el PP necesario para llegar a un rango global o nacional (Bancho u osu!droid), muestra una barra de progreso y la Pirámide de Esfuerzo (1, 2 o 5 jugadas).",
+      "usage": "s.rank <rango> [PAÍS] [usuario] [-std|-taiko|-fruits|-mania] [-droid|-bancho]\nEjemplo: s.rank 10k\nEjemplo: s.rank #50 VE Milin\nEjemplo: s.rank 100 -droid"
     }
   },
   "card": {
@@ -2950,5 +2955,25 @@
     "err_no_pp": "❌ Debes indicar un valor de PP para simular. Ejemplo: s.whatif 400 o s.whatif 500pp @usuario.",
     "err_invalid_pp": "❌ El valor de PP debe ser un número válido mayor que 0 y menor o igual a 100,000.",
     "err_no_user": "❌ No se encontró el usuario o no tiene datos disponibles."
+  },
+  "rank": {
+    "title": "Meta: Rango {rank} ({scope})",
+    "scope_global": "Global",
+    "current_holder": "Actualmente en **{rank}** ({scope}): **{holder}** con **{pp}pp**.",
+    "already_reached": "🎉 ¡{username} ya superó la meta de **{rank}** ({scope})! Tiene **{currentPP}pp** (meta: **{targetPP}pp**).",
+    "progress_line": "Progreso hacia **{rank}**: [{bar}] **{pct}%** (faltan **{diffPP}pp**)",
+    "pp_summary": "PP actual: **{currentPP}pp** → Objetivo: **{targetPP}pp**",
+    "effort_title": "Pirámide de Esfuerzo",
+    "effort_single": "• **Peak Play:** 1 jugada de **{pp}pp** {placement}",
+    "effort_double": "• **Balanceada:** {count} jugadas de **{pp}pp** {placement}",
+    "effort_multi": "• **Consistencia:** {count} jugadas de **{pp}pp** {placement}",
+    "effort_placement": "(entraría en Top #{placement})",
+    "effort_outside": "(fuera de tu top)",
+    "footer": "Sengo • Reach / Rank • {mode}",
+    "err_no_rank": "❌ Debes indicar un rango objetivo. Ejemplo: s.rank 10k, s.rank #50 VE o s.rank 100 -droid.",
+    "err_invalid_rank": "❌ El rango debe ser un número entero válido entre 1 y 10,000,000.",
+    "err_no_user": "❌ No se encontró el usuario o no tiene datos disponibles.",
+    "err_country_limit": "❌ No se pudo obtener el rango **#{rank}** para ese país (límite de API: top 10,000).",
+    "err_rank_unavailable": "❌ No se pudo consultar el PP necesario para el rango **#{rank}**."
   }
 }

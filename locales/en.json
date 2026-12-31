@@ -507,6 +507,11 @@
       "header": "Simulates how much PP and approximate rank you would gain with a new X pp score",
       "body": "Inserts a hypothetical score into your top 100 (Bancho or osu!droid) and projects your new total PP, top placement, and approximate global/country rank.",
       "usage": "s.whatif <pp> [user] [-std|-taiko|-fruits|-mania] [-droid|-bancho] [-stable|-lazer]\nExample: s.whatif 400\nExample: s.whatif 500pp Milin -droid"
+    },
+    "rank": {
+      "header": "Calculates how much PP and which plays you need to reach a target rank",
+      "body": "Checks the PP required for a global or country rank (Bancho or osu!droid), showing a progress bar and the Effort Pyramid (1, 2, or 5 plays).",
+      "usage": "s.rank <rank> [COUNTRY] [user] [-std|-taiko|-fruits|-mania] [-droid|-bancho]\nExample: s.rank 10k\nExample: s.rank #50 VE Milin\nExample: s.rank 100 -droid"
     }
   },
   "card": {
@@ -2950,5 +2955,25 @@
     "err_no_pp": "❌ You must specify a PP value to simulate. Example: s.whatif 400 or s.whatif 500pp @user.",
     "err_invalid_pp": "❌ The PP value must be a valid number greater than 0 and at most 100,000.",
     "err_no_user": "❌ User not found or has no available data."
+  },
+  "rank": {
+    "title": "Goal: Rank {rank} ({scope})",
+    "scope_global": "Global",
+    "current_holder": "Currently at **{rank}** ({scope}): **{holder}** with **{pp}pp**.",
+    "already_reached": "🎉 {username} has already passed the **{rank}** ({scope}) goal! Current: **{currentPP}pp** (goal: **{targetPP}pp**).",
+    "progress_line": "Progress to **{rank}**: [{bar}] **{pct}%** (**{diffPP}pp** needed)",
+    "pp_summary": "Current PP: **{currentPP}pp** → Target: **{targetPP}pp**",
+    "effort_title": "Effort Pyramid",
+    "effort_single": "• **Peak Play:** 1 play of **{pp}pp** {placement}",
+    "effort_double": "• **Balanced:** {count} plays of **{pp}pp** {placement}",
+    "effort_multi": "• **Consistency:** {count} plays of **{pp}pp** {placement}",
+    "effort_placement": "(would be Top #{placement})",
+    "effort_outside": "(outside your top)",
+    "footer": "Sengo • Reach / Rank • {mode}",
+    "err_no_rank": "❌ You must specify a target rank. Example: s.rank 10k, s.rank #50 VE, or s.rank 100 -droid.",
+    "err_invalid_rank": "❌ The rank must be a valid integer between 1 and 10,000,000.",
+    "err_no_user": "❌ User not found or has no available data.",
+    "err_country_limit": "❌ Could not fetch rank **#{rank}** for that country (API limit: top 10,000).",
+    "err_rank_unavailable": "❌ Could not fetch the required PP for rank **#{rank}**."
   }
 }
