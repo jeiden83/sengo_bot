@@ -19,7 +19,7 @@ const BASE_HEADERS = {
 };
 
 const CSP_HTML =
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: https://drive.usercontent.google.com https://*.googleusercontent.com https://*.supabase.co; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const CSP_EMBED = CSP_HTML.replace("frame-ancestors 'none'", 'frame-ancestors *');
 
 const jobCache = new Map(); // id -> { at, job }
@@ -290,8 +290,10 @@ async function serveVideo(req, res, id) {
     if (!upstreamUrl) return sendText(res, 404, 'vídeo no disponible');
 
     const download = /[?&]download=1/.test(String(req.url || ''));
-    // Descarga directa: redirige a Google Drive para ahorrar ancho de banda y RAM en Wispbyte.
-    if (download && entry.driveId) {
+    const forceProxy = /[?&]proxy=1/.test(String(req.url || ''));
+    // Redirección directa (302) a Google Drive o Supabase Storage para quitar ancho de banda,
+    // doble salto de red y uso de RAM en Wispbyte. Usar ?proxy=1 solo como fallback manual.
+    if (!forceProxy && (entry.driveId || entry.video_path)) {
         res.writeHead(302, {
             ...BASE_HEADERS,
             Location: upstreamUrl,

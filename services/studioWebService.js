@@ -127,7 +127,7 @@ const BASE_HEADERS = {
 };
 
 const CSP_STUDIO =
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://a.ppy.sh https://osu.ppy.sh; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://a.ppy.sh https://osu.ppy.sh; media-src 'self' blob: https://drive.usercontent.google.com https://*.googleusercontent.com https://*.supabase.co; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 const rateBuckets = new Map();
 const sseClients = new Set(); // { res, ownerId, isAdmin, ip }
