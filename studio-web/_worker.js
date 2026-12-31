@@ -14,6 +14,61 @@ export default {
 
     // 1. Proxy transparente de API, Watch y OAuth hacia Wispbyte
     if (PROXY_PREFIXES.some((p) => url.pathname.startsWith(p))) {
+      const isVideoEndpoint =
+        (request.method === 'GET' || request.method === 'HEAD') &&
+        (/^\/watch\/[^/]+\/video\/?$/.test(url.pathname) || /^\/studio\/api\/renders\/[^/]+\/video\/?$/.test(url.pathname));
+      const userAskedDownload = url.searchParams.get('download') === '1';
+
+      // Para reproducción inline de videos en Google Drive: pedir a Wispbyte solo el 302 (?download=1)
+      // y streamear los bytes desde el edge de Cloudflare quitando CORP: same-site (0 bytes por Wispbyte).
+      if (isVideoEndpoint && !userAskedDownload) {
+        const lookupUrl = new URL(url.pathname + url.search, backendOrigin);
+        lookupUrl.searchParams.set('download', '1');
+        const lookupHeaders = new Headers(request.headers);
+        lookupHeaders.delete('range');
+        lookupHeaders.set('host', lookupUrl.host);
+        lookupHeaders.set('x-forwarded-host', url.host);
+        lookupHeaders.set('x-forwarded-proto', url.protocol.replace(':', ''));
+
+        const metaRes = await fetch(lookupUrl.toString(), {
+          method: 'GET',
+          headers: lookupHeaders,
+          redirect: 'manual'
+        });
+        const loc = metaRes.headers.get('location') || '';
+        if (metaRes.status === 302 && loc.startsWith('https://drive.usercontent.google.com/')) {
+          const driveHeaders = new Headers();
+          const range = request.headers.get('range');
+          if (range) driveHeaders.set('range', range);
+          driveHeaders.set('user-agent', 'Mozilla/5.0');
+
+          const driveRes = await fetch(loc, {
+            method: request.method,
+            headers: driveHeaders,
+            redirect: 'follow'
+          });
+          const videoHeaders = new Headers(driveRes.headers);
+          videoHeaders.delete('cross-origin-resource-policy');
+          videoHeaders.delete('cross-origin-opener-policy');
+          videoHeaders.delete('cross-origin-embedder-policy');
+          videoHeaders.delete('content-disposition');
+          if (!videoHeaders.get('content-type')?.startsWith('video/')) {
+            videoHeaders.set('content-type', 'video/mp4');
+          }
+          videoHeaders.set('accept-ranges', 'bytes');
+          videoHeaders.set('cache-control', 'public, max-age=3600');
+          return new Response(driveRes.body, {
+            status: driveRes.status,
+            statusText: driveRes.statusText,
+            headers: videoHeaders
+          });
+        }
+        // Si no es Drive (ej. Supabase Storage o R2), devolver directamente el 302 o la respuesta
+        if (metaRes.status === 302 && loc) {
+          return Response.redirect(loc, 302);
+        }
+      }
+
       const targetUrl = new URL(url.pathname + url.search, backendOrigin);
       const headers = new Headers(request.headers);
       headers.set('host', targetUrl.host);

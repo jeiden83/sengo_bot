@@ -577,6 +577,7 @@ async function handleStudioOAuthCallback(req, res, code, state, redirectUri) {
                     Location: bounceUrl.toString(),
                     'Cache-Control': 'no-store'
                 });
+                res.end();
                 return;
             }
             res.writeHead(403, { ...BASE_HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
