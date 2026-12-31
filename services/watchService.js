@@ -291,9 +291,12 @@ async function serveVideo(req, res, id) {
 
     const download = /[?&]download=1/.test(String(req.url || ''));
     const forceProxy = /[?&]proxy=1/.test(String(req.url || ''));
-    // Redirección directa (302) a Google Drive o Supabase Storage para quitar ancho de banda,
-    // doble salto de red y uso de RAM en Wispbyte. Usar ?proxy=1 solo como fallback manual.
-    if (!forceProxy && (entry.driveId || entry.video_path)) {
+    // Redirección directa (302) para:
+    // - Descargas (?download=1) desde Drive o Supabase (ahorra ancho de banda y RAM en Wispbyte).
+    // - Reproducción directa desde Supabase Storage (soporta Range sin CORP: same-site).
+    // Nota: Google Drive envía `Cross-Origin-Resource-Policy: same-site`, que bloquea <video>
+    // embebido en navegadores; por eso la reproducción inline de Drive pasa por proxy hasta migrar a R2.
+    if (!forceProxy && ((download && entry.driveId) || entry.video_path)) {
         res.writeHead(302, {
             ...BASE_HEADERS,
             Location: upstreamUrl,
