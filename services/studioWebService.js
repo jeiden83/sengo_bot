@@ -556,6 +556,25 @@ function parseReplayUpload(req, bodyBuf) {
 // Callback OAuth osu! para Studio (invocado desde webhook.js /oauth/callback)
 // ---------------------------------------------------------------------------
 
+/**
+ * Devuelve el origen externo de Sengo Studio (ej. Cloudflare Pages) si STUDIO_PUBLIC_URL apunta
+ * a un host distinto al de la petición actual y al de x-forwarded-host (previene bucles 302).
+ */
+function getExternalStudioOrigin(req) {
+    const raw = (process.env.STUDIO_PUBLIC_URL || 'https://sengo-studio-web.pages.dev').trim().replace(/\/+$/, '');
+    if (!raw) return null;
+    let targetHost = '';
+    try {
+        targetHost = new URL(raw).host.toLowerCase();
+    } catch {
+        return null;
+    }
+    const reqHost = String(req.headers.host || '').split(',')[0].trim().toLowerCase();
+    const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+    if (!targetHost || targetHost === reqHost || targetHost === fwdHost) return null;
+    return raw;
+}
+
 async function handleStudioOAuthCallback(req, res, code, state, redirectUri) {
     const verified = osuAuth.verifyStudioAuthState(state);
     if (!code || !verified) {
@@ -566,22 +585,14 @@ async function handleStudioOAuthCallback(req, res, code, state, redirectUri) {
     try {
         // Seguridad (SEC-14): vincular state OAuth con la sesión actual del navegador para prevenir Login CSRF.
         // Si el callback llegó directo al dominio del backend (ej. wispbyte.app) pero el login se inició
-        // desde Cloudflare Pages (sengo-studio-web.pages.dev), reenviar una vez al dominio de Pages para
+        // desde Cloudflare Pages (sengo-studio-web.pages.dev), reenviar una vez al dominio externo para
         // que el navegador adjunte su cookie same-origin (el proxy _worker.js envía x-forwarded-host).
-        const studioPublicOrigin = (process.env.STUDIO_PUBLIC_URL || 'https://sengo-studio-web.pages.dev').replace(/\/+$/, '');
-        let studioPublicHost = '';
-        try {
-            studioPublicHost = new URL(studioPublicOrigin).host;
-        } catch {
-            studioPublicHost = '';
-        }
-        const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
-        const isAlreadyOnPages = studioPublicHost && forwardedHost === studioPublicHost;
+        const externalOrigin = getExternalStudioOrigin(req);
 
         const current = await resolveSession(req, null, false);
         if (!current || String(current.session.id) !== String(verified.anonRef)) {
-            if (!isAlreadyOnPages && studioPublicHost && /^\/oauth\/callback/.test(String(req.url || ''))) {
-                const bounceUrl = new URL(String(req.url), studioPublicOrigin);
+            if (externalOrigin && /^\/oauth\/callback/.test(String(req.url || ''))) {
+                const bounceUrl = new URL(String(req.url), externalOrigin);
                 res.writeHead(302, {
                     ...BASE_HEADERS,
                     Location: bounceUrl.toString(),
@@ -672,8 +683,20 @@ async function handleStudioRequest(req, res, pathname) {
     if (!pathname || (pathname !== '/studio' && !pathname.startsWith('/studio/'))) return false;
     startCleanupLoop();
 
-    // Estáticos
+    // Estáticos: si Studio público vive en Cloudflare Pages, redirigir /studio* directo a Pages
     if (!pathname.startsWith('/studio/api/')) {
+        const externalOrigin = getExternalStudioOrigin(req);
+        if (externalOrigin) {
+            const rawUrl = String(req.url || pathname);
+            const targetPath = pathname === '/studio' ? rawUrl.replace(/^\/studio(?=[?#]|$)/, '/studio/') : rawUrl;
+            res.writeHead(302, {
+                ...BASE_HEADERS,
+                Location: `${externalOrigin}${targetPath}`,
+                'Cache-Control': 'no-store'
+            });
+            res.end();
+            return true;
+        }
         if (pathname === '/studio') {
             res.writeHead(302, { Location: '/studio/' });
             res.end();
