@@ -397,7 +397,7 @@ function ensureSseLoop() {
 // Estimación pura desde metadatos del replay
 // ---------------------------------------------------------------------------
 
-function estimateRender(replayRow, rawOptions, workerHardware = null, botSamples = []) {
+function estimateRender(replayRow, rawOptions, workerHardware = null, botSamples = [], workerVersion = null) {
     const o = opt.normalize(rawOptions || {}, { strict: false });
     const v = o.video || {};
     const meta = replayRow?.meta && typeof replayRow.meta === 'object' ? replayRow.meta : {};
@@ -424,28 +424,43 @@ function estimateRender(replayRow, rawOptions, workerHardware = null, botSamples
     }
 
     const hasGpu = !!(workerHardware && workerHardware.gpu);
-    // Calibración simple con muestras reales de droid_render_jobs (render_ms + total_frames)
-    const valid = (Array.isArray(botSamples) ? botSamples : []).filter(
-        (s) => s && s.render_ms > 1000 && s.total_frames > 100 && s.video_width > 0 && s.video_height > 0
+    const OVERHEAD_MS = 4000; // arranque + descarga/subida del worker
+    const CAP_MS = hasGpu ? 1000 / 800 : 1000 / 250; // piso mínimo por frame
+    // Calibración con muestras reales de droid_render_jobs: prioriza el `engine_version`
+    // activo del worker para no mezclar renders viejos pre-DX12 con el motor actual.
+    const allValid = (Array.isArray(botSamples) ? botSamples : []).filter(
+        (s) => s && !s.cached && s.render_ms > 1000 && s.total_frames > 100 && s.video_width > 0 && s.video_height > 0
     );
-    let msPerFrameAt720p;
+    const byVer = workerVersion ? allValid.filter((s) => s.engine_version === workerVersion) : [];
+    const valid = byVer.length > 0 ? byVer : allValid;
+
+    let aMsPerMpx;
     let source = 'default';
     if (valid.length > 0) {
-        const rates = valid.map((s) => {
-            const pxScale = (s.video_width * s.video_height) / (1280 * 720);
-            return (s.render_ms / s.total_frames) / Math.max(0.4, pxScale);
-        });
-        msPerFrameAt720p = rates.reduce((a, b) => a + b, 0) / rates.length;
-        source = 'bot';
-    } else {
-        // Sin muestras: CPU sin GPU ~100 fps @ 720p (10 ms/f); con GPU ~180 fps @ 720p (5.6 ms/f)
-        msPerFrameAt720p = hasGpu ? 5.6 : 10.5;
+        const rates = valid
+            .map((s) => {
+                const mpx = (s.video_width * s.video_height) / 1e6;
+                const gross = Math.max(500, s.render_ms - OVERHEAD_MS);
+                return (gross / s.total_frames) / Math.max(0.5, mpx);
+            })
+            .filter((x) => Number.isFinite(x) && x > 0.05 && x < 50)
+            .sort((a, b) => a - b);
+        if (rates.length > 0) {
+            const mid = rates.length >> 1;
+            aMsPerMpx = rates.length % 2 ? rates[mid] : (rates[mid - 1] + rates[mid]) / 2;
+            source = 'bot';
+        }
+    }
+    if (!aMsPerMpx) {
+        // Sin muestras: GPU DX12 Zero-Copy ~0.65 ms/Mpx (~700-800 fps @ 1080p); CPU ~4.5 ms/Mpx
+        aMsPerMpx = hasGpu ? 0.65 : 4.5;
     }
 
     const calcMs = (w, h, fps) => {
         const frames = Math.round((durationMs / 1000) * fps);
-        const pxFactor = Math.max(0.5, (w * h) / (1280 * 720));
-        return { frames, estimated_ms: Math.max(8000, Math.round(frames * msPerFrameAt720p * pxFactor)) };
+        const mpx = (w * h) / 1e6;
+        const perFrame = Math.max(CAP_MS, mpx * aMsPerMpx);
+        return { frames, estimated_ms: Math.max(5000, Math.round(OVERHEAD_MS + frames * perFrame)) };
     };
 
     const width = Number(v.width ?? o.width) || 1280;
@@ -1072,18 +1087,22 @@ async function handleStudioRequest(req, res, pathname) {
                 if (sb) {
                     const { data } = await sb
                         .from(JOBS_TABLE)
-                        .select('render_ms,total_frames,video_width,video_height')
+                        .select('engine_version,render_ms,total_frames,video_width,video_height,cached')
                         .eq('status', 'done')
                         .not('render_ms', 'is', null)
                         .not('total_frames', 'is', null)
                         .order('finished_at', { ascending: false })
-                        .limit(15);
+                        .limit(30);
                     if (Array.isArray(data)) botSamples = data;
                 }
             } catch {
                 botSamples = [];
             }
-            sendJson(res, 200, estimateRender(replayRow, body.options || {}, ws.latest?.hardware || null, botSamples));
+            sendJson(
+                res,
+                200,
+                estimateRender(replayRow, body.options || {}, ws.latest?.hardware || null, botSamples, ws.latest?.version || null)
+            );
             return true;
         }
 
