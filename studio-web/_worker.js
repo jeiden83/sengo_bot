@@ -53,14 +53,14 @@ export default {
     // 3. Servir archivos estáticos bajo /studio/* desde env.ASSETS (quitando el prefijo /studio)
     if (url.pathname.startsWith('/studio/')) {
       let assetPath = url.pathname.slice('/studio'.length);
-      if (!assetPath || assetPath === '/') assetPath = '/index.html';
+      if (!assetPath || assetPath === '/' || assetPath === '/index.html') assetPath = '/';
       const assetUrl = new URL(assetPath + url.search, url.origin);
       const res = await env.ASSETS.fetch(new Request(assetUrl.toString(), request));
       if (res.status !== 404 || assetPath.includes('.')) {
         return res;
       }
-      // Fallback SPA a index.html
-      return env.ASSETS.fetch(new Request(new URL('/index.html', url.origin).toString(), request));
+      // Fallback SPA a index.html (vía "/" para evitar redirección 308 de Pages)
+      return env.ASSETS.fetch(new Request(new URL('/', url.origin).toString(), request));
     }
 
     return env.ASSETS.fetch(request);
