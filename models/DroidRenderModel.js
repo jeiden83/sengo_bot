@@ -6,6 +6,7 @@
 
 const crypto = require('crypto');
 const { getSupabaseClient } = require('../db/database.js');
+const colabDirect = require('../services/colabDirectService.js');
 
 const TABLE = 'droid_render_jobs';
 const BUCKET = 'bot_db';
@@ -15,18 +16,13 @@ const VIDEO_PREFIX = 'droid_renders/videos';
 const DISPATCH_THROTTLE_MS = 20 * 1000;
 let _lastDispatchAt = 0;
 
-/**
- * Dispara bajo demanda el workflow de GitHub Actions (`cloud-dispatch.yml`) para
- * encender Colab T4 / Kaggle T4 x2 cuando no hay ningún worker activo.
- * Es fire-and-forget y se omite si no está configurado `CLOUD_DISPATCH_GITHUB_TOKEN`.
- */
-function triggerCloudDispatch() {
+// Al arrancar el bot (ej. tras un reinicio de Wispbyte), revisar y apagar GPUs de Colab huérfanas.
+colabDirect.startOrphanReaper();
+
+/** Fallback a GitHub Actions (`cloud-dispatch.yml` -> Kaggle T4 x2 / Colab CLI). */
+function triggerGitHubActionsFallback() {
     const token = process.env.CLOUD_DISPATCH_GITHUB_TOKEN || '';
     if (!token) return;
-    const now = Date.now();
-    if (now - _lastDispatchAt < DISPATCH_THROTTLE_MS) return;
-    _lastDispatchAt = now;
-
     const repo = process.env.CLOUD_DISPATCH_REPO || 'jeiden83/sengo-droidrender';
     const workflow = process.env.CLOUD_DISPATCH_WORKFLOW || 'cloud-dispatch.yml';
     const ref = process.env.CLOUD_DISPATCH_REF || 'main';
@@ -61,6 +57,22 @@ function triggerCloudDispatch() {
             console.warn('[DroidRenderModel] cloud-dispatch error:', err.message || err);
         }
     })();
+}
+
+/**
+ * Dispara bajo demanda un worker GPU en la nube cuando no hay ningún worker activo.
+ * Prioridad 1: Colab T4 directo en Node.js (~5–10 s arranque, con reaper anti-huérfanos).
+ * Fallback: GitHub Actions `cloud-dispatch.yml` (Kaggle T4 x2).
+ */
+function triggerCloudDispatch() {
+    const now = Date.now();
+    if (now - _lastDispatchAt < DISPATCH_THROTTLE_MS) return;
+    _lastDispatchAt = now;
+
+    if (colabDirect.triggerDirectColab({ onFallback: triggerGitHubActionsFallback })) {
+        return;
+    }
+    triggerGitHubActionsFallback();
 }
 
 /**

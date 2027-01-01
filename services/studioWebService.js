@@ -15,6 +15,7 @@ const OsuUserModel = require('../models/OsuUserModel.js');
 const osuAuth = require('../utils/osuAuth.js');
 const watchService = require('./watchService.js');
 const studioDrive = require('./studioDrive.js');
+const colabDirect = require('./colabDirectService.js');
 const { isR2PublicUrl } = require('./studioR2.js');
 const opt = require('../vendor/studio/options.js');
 const skinParse = require('../vendor/studio/skin_parse.js');
@@ -756,7 +757,7 @@ async function handleStudioRequest(req, res, pathname) {
                 builtin: allPresets.filter((p) => p.builtin),
                 user: allPresets.filter((p) => !p.builtin)
             };
-            const cloudDispatchEnabled = Boolean(process.env.CLOUD_DISPATCH_GITHUB_TOKEN);
+            const cloudDispatchEnabled = Boolean(process.env.CLOUD_DISPATCH_GITHUB_TOKEN || colabDirect.isConfigured());
             sendJson(res, 200, {
                 defaults: opt.DEFAULT_OPTIONS,
                 schema: opt.SCHEMA,
@@ -802,7 +803,7 @@ async function handleStudioRequest(req, res, pathname) {
         }
 
         if (method === 'GET' && apiPath === '/health') {
-            const cloudDispatchEnabled = Boolean(process.env.CLOUD_DISPATCH_GITHUB_TOKEN);
+            const cloudDispatchEnabled = Boolean(process.env.CLOUD_DISPATCH_GITHUB_TOKEN || colabDirect.isConfigured());
             const ws = await StudioModel.getWorkersStatus();
             const activeGlobal = await StudioModel.countActiveRendersGlobal();
             const workerInfo = {
@@ -1175,7 +1176,7 @@ async function handleStudioRequest(req, res, pathname) {
 
         if (apiPath === '/renders' && method === 'POST') {
             const ws = await StudioModel.getWorkersStatus();
-            const cloudDispatchEnabled = Boolean(process.env.CLOUD_DISPATCH_GITHUB_TOKEN);
+            const cloudDispatchEnabled = Boolean(process.env.CLOUD_DISPATCH_GITHUB_TOKEN || colabDirect.isConfigured());
             if (!ws.online && !cloudDispatchEnabled) {
                 sendJson(res, 503, { error: 'no hay worker disponible en este momento; intenta más tarde' });
                 return true;
