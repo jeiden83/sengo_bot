@@ -537,19 +537,21 @@ export async function mount(root) {
     );
   }
 
-  const requestEstimate = async () => {
+  const requestEstimate = async ({ silent = false } = {}) => {
     if (!selectedReplayId) {
       estimate = null;
       renderEstimate();
       return;
     }
-    estimateLoading = true;
-    renderEstimate();
+    if (!silent || !estimate) {
+      estimateLoading = true;
+      renderEstimate();
+    }
     try {
       const res = await api('/api/estimate', { method: 'POST', body: { replay_id: selectedReplayId, options: draft.data.options } });
       estimate = res;
     } catch (e) {
-      estimate = null;
+      if (!silent) estimate = null;
       toast(e.message, 'error');
     }
     estimateLoading = false;
@@ -557,8 +559,8 @@ export async function mount(root) {
   };
   const scheduleEstimate = debounce(requestEstimate, 380);
 
-  async function loadEstimate() {
-    await requestEstimate();
+  async function loadEstimate(opts) {
+    await requestEstimate(opts);
   }
 
   // ---------------------------------------------------------------------
@@ -818,11 +820,20 @@ export async function mount(root) {
     if (!hasPendingInspect && !hasActiveRender) return;
     try {
       if (hasPendingInspect) {
+        const prevSig = state.replays
+          .map((x) => `${x.id}:${x.inspect_status}:${x.has_map ? 1 : 0}:${x.map_end_ms ?? ''}:${x.cursor_end_ms ?? ''}:${x.mods_text || ''}`)
+          .join('|');
         const repRes = await api('/api/replays', { cache: false });
-        state.replays = repRes.replays || [];
-        renderReplayPanel();
-        trimmer.render();
-        loadEstimate();
+        const nextReplays = repRes.replays || [];
+        const nextSig = nextReplays
+          .map((x) => `${x.id}:${x.inspect_status}:${x.has_map ? 1 : 0}:${x.map_end_ms ?? ''}:${x.cursor_end_ms ?? ''}:${x.mods_text || ''}`)
+          .join('|');
+        state.replays = nextReplays;
+        if (nextSig !== prevSig) {
+          renderReplayPanel();
+          trimmer.render();
+          loadEstimate({ silent: true });
+        }
       }
       if (hasActiveRender) {
         const res = await api('/api/renders?limit=150', { cache: false });

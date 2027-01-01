@@ -2,7 +2,7 @@
 import { h, replace, fmtEta, fmtDate } from './lib/dom.js';
 import { state, api, dispatch, toast, parseHash, applyServerTime, nowMs, draft } from './lib/store.js';
 import { initI18n } from './lib/i18n.js';
-import * as renderView from './views/render.js?v=20261230';
+import * as renderView from './views/render.js?v=20270101';
 import * as historyView from './views/history.js';
 import * as presetsView from './views/presets.js';
 import * as skinsView from './views/skins.js';
