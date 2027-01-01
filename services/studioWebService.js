@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const url = require('url');
+const zlib = require('zlib');
 const { spawn } = require('child_process');
 const StudioModel = require('../models/StudioModel.js');
 const DroidRenderModel = require('../models/DroidRenderModel.js');
@@ -226,13 +227,23 @@ function buildSessionCookie(token, req, maxAgeSec = 30 * 86400) {
 }
 
 function sendJson(res, status, data, headers = {}) {
-    res.writeHead(status, {
+    const raw = Buffer.from(JSON.stringify(data), 'utf8');
+    const acceptEnc = String(res.req?.headers?.['accept-encoding'] || '');
+    const useGzip = raw.length > 2048 && /\bgzip\b/i.test(acceptEnc);
+    const body = useGzip ? zlib.gzipSync(raw, { level: 6 }) : raw;
+    const outHeaders = {
         ...BASE_HEADERS,
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
+        'Content-Length': body.length,
         ...headers
-    });
-    res.end(JSON.stringify(data));
+    };
+    if (useGzip) {
+        outHeaders['Content-Encoding'] = 'gzip';
+        outHeaders.Vary = 'Accept-Encoding';
+    }
+    res.writeHead(status, outHeaders);
+    res.end(body);
 }
 
 function sendText(res, status, text, headers = {}) {

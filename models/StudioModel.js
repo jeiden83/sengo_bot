@@ -806,7 +806,7 @@ async function deleteSkin(ownerId, skinId) {
 // Renders (vista Studio sobre droid_render_jobs)
 // ---------------------------------------------------------------------------
 
-function mapJobToStudioRender(job) {
+function mapJobToStudioRender(job, { includeLog = false } = {}) {
     if (!job) return null;
     const status = job.status === 'processing' ? 'running' : job.status;
     const hasVideo = !!(job.status === 'done' && !job.deleted_at && (isR2PublicUrl(job.video_url) || job.drive_file_id || job.video_path));
@@ -852,7 +852,7 @@ function mapJobToStudioRender(job) {
         video_height: job.video_height || null,
         total_frames: job.total_frames || null,
         render_ms: job.render_ms || null,
-        log_tail: job.log_tail || null,
+        log_tail: (includeLog || status === 'error' || status === 'canceled') ? (job.log_tail || null) : null,
         engine_version: job.engine_version || null,
         worker: job.worker || null,
         watch_url: hasVideo ? `/watch/${job.id}` : null,
@@ -873,7 +873,7 @@ async function listRenders(ownerId, limit = 100) {
         .order('created_at', { ascending: false })
         .limit(limit);
     if (error) throw new Error(error.message);
-    return (data || []).map(mapJobToStudioRender);
+    return (data || []).map((row) => mapJobToStudioRender(row, { includeLog: false }));
 }
 
 async function getRender(ownerId, jobId, isAdmin = false) {
