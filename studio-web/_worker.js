@@ -113,8 +113,19 @@ export default {
         outHeaders.set('location', loc.slice(backendOrigin.length));
       }
 
+      // Blindaje contra la página "Web server offline (Subdomain proxy 502)" de Wispbyte,
+      // que devuelve HTTP 200 HTML sin Cache-Control y queda cacheada en el navegador.
+      let outStatus = upstream.status;
+      if (url.pathname.startsWith('/studio/api/') && !url.pathname.endsWith('/events')) {
+        outHeaders.set('cache-control', 'no-store, no-cache, must-revalidate');
+        const ct = String(outHeaders.get('content-type') || '').toLowerCase();
+        if (outStatus === 200 && ct.includes('text/html')) {
+          outStatus = 503;
+        }
+      }
+
       return new Response(upstream.body, {
-        status: upstream.status,
+        status: outStatus,
         statusText: upstream.statusText,
         headers: outHeaders
       });

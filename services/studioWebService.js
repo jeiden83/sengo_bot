@@ -823,7 +823,8 @@ async function handleStudioRequest(req, res, pathname) {
                 active_jobs: ws.activeJobs,
                 queue_global: activeGlobal,
                 last_seen: ws.latest?.last_seen || null,
-                on_demand: cloudDispatchEnabled
+                on_demand: cloudDispatchEnabled,
+                colab_direct: colabDirect.isConfigured()
             };
             sendJson(res, 200, {
                 ok: true,

@@ -63,7 +63,8 @@ export async function api(path, { method = 'GET', body, headers = {}, raw = null
   }
 
   // X-Studio: el servidor exige esta cabecera en toda mutación (anti-CSRF).
-  const opts = { method: upper, headers: { 'X-Studio': '1', ...headers }, credentials: 'same-origin' };
+  // cache: 'no-store' evita que el navegador cachee páginas HTML 200 del proxy 502 de Wispbyte.
+  const opts = { method: upper, headers: { 'X-Studio': '1', ...headers }, credentials: 'same-origin', cache: 'no-store' };
   if (raw !== null && raw !== undefined) {
     opts.body = raw;
   } else if (body !== undefined) {
@@ -97,9 +98,11 @@ export async function api(path, { method = 'GET', body, headers = {}, raw = null
     };
 
     let { res, data, parseFailed } = await attemptFetch();
-    // Wispbyte puede devolver HTML con HTTP 200 durante un reinicio breve: reintentar 1 vez en GET.
-    if (upper === 'GET' && parseFailed && res.status === 200) {
-      await new Promise((r) => setTimeout(r, 1200));
+    // Si Wispbyte está reiniciando (502/503/504 o HTML 200 del proxy), reintentar hasta 2 veces en GET.
+    const retryDelays = [800, 1800];
+    for (const delay of retryDelays) {
+      if (upper !== 'GET' || (!parseFailed && res.status < 502)) break;
+      await new Promise((r) => setTimeout(r, delay));
       ({ res, data, parseFailed } = await attemptFetch());
     }
     if (!res.ok || parseFailed) {

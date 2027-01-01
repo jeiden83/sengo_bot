@@ -16,6 +16,16 @@
 const crypto = require('crypto');
 const WebSocket = require('ws');
 const { getSupabaseClient } = require('../db/database.js');
+const Logger = require('../utils/logger.js');
+
+function logInfo(msg) {
+    console.log(msg);
+    try { Logger.system(msg); } catch { /* ignorar */ }
+}
+function logWarn(msg) {
+    console.warn(msg);
+    try { Logger.system(msg); } catch { /* ignorar */ }
+}
 
 const COLAB_DOMAIN = 'https://colab.research.google.com';
 const TUN_BASE = `${COLAB_DOMAIN}/tun/m`;
@@ -132,13 +142,30 @@ let colabErrorUntil = 0;
 const managedEndpoints = new Set(); // endpoints actualmente gestionados (launch o monitor)
 let reaperStarted = false;
 
+let loggedParseError = false;
 function parseOAuthConfig() {
     if (cachedOAuthConfig) return cachedOAuthConfig;
-    const raw = (process.env.COLAB_OAUTH_TOKEN_JSON || '').trim();
+    let raw = (process.env.COLAB_OAUTH_TOKEN_JSON || '').trim();
     if (!raw) return null;
+    if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"'))) {
+        raw = raw.slice(1, -1).trim();
+    }
     try {
-        const parsed = JSON.parse(raw);
-        if (!parsed.refresh_token || !parsed.client_id || !parsed.client_secret) return null;
+        let parsed;
+        try {
+            parsed = JSON.parse(raw);
+        } catch {
+            // Wispbyte escapa comillas como \" al guardar JSON en .env
+            parsed = JSON.parse(raw.replace(/\\"/g, '"').replace(/\\\\/g, '\\'));
+        }
+        if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+        if (!parsed.refresh_token || !parsed.client_id || !parsed.client_secret) {
+            if (!loggedParseError) {
+                loggedParseError = true;
+                logWarn('[ColabDirect] COLAB_OAUTH_TOKEN_JSON incompleto (faltan refresh_token/client_id/client_secret)');
+            }
+            return null;
+        }
         cachedOAuthConfig = {
             refresh_token: parsed.refresh_token,
             client_id: parsed.client_id,
@@ -146,7 +173,11 @@ function parseOAuthConfig() {
             token_uri: parsed.token_uri || 'https://oauth2.googleapis.com/token'
         };
         return cachedOAuthConfig;
-    } catch {
+    } catch (err) {
+        if (!loggedParseError) {
+            loggedParseError = true;
+            logWarn(`[ColabDirect] COLAB_OAUTH_TOKEN_JSON no es JSON válido: ${err.message}`);
+        }
         return null;
     }
 }
@@ -579,14 +610,14 @@ function triggerDirectColab({ onFallback = null } = {}) {
                 if (Array.isArray(data) && data.length > 0) return;
             }
 
-            console.log('[ColabDirect] Asignando GPU T4 directo...');
+            logInfo('[ColabDirect] Asignando GPU T4 directo...');
             const rt = await assignT4();
             endpoint = rt.endpoint;
             managedEndpoints.add(endpoint);
-            console.log(`[ColabDirect] T4 asignada en ${((Date.now() - t0) / 1000).toFixed(1)}s (${endpoint})`);
+            logInfo(`[ColabDirect] T4 asignada en ${((Date.now() - t0) / 1000).toFixed(1)}s (${endpoint})`);
 
             const kernelId = await startKernel(rt.proxyUrl, rt.proxyToken);
-            console.log(`[ColabDirect] Kernel iniciado en ${((Date.now() - t0) / 1000).toFixed(1)}s -> lanzando worker...`);
+            logInfo(`[ColabDirect] Kernel iniciado en ${((Date.now() - t0) / 1000).toFixed(1)}s -> lanzando worker...`);
 
             const code = buildWorkerWrapperCode();
             const res = await executeOnKernel(rt.proxyUrl, rt.proxyToken, kernelId, code, {
@@ -612,7 +643,7 @@ function triggerDirectColab({ onFallback = null } = {}) {
 
             console.log(`[ColabDirect] Ejecución terminada (${res.status}) en ${((Date.now() - t0) / 1000).toFixed(1)}s`);
         } catch (err) {
-            console.error('[ColabDirect] Error lanzando Colab:', err.message);
+            logWarn(`[ColabDirect] Error lanzando Colab: ${err.message}`);
             colabErrorUntil = Date.now() + ERROR_COOLDOWN_MS;
             if (typeof onFallback === 'function') {
                 try { onFallback(); } catch { /* ignorar */ }
