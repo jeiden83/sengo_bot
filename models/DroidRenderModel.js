@@ -12,6 +12,57 @@ const BUCKET = 'bot_db';
 const REPLAY_PREFIX = 'droid_renders/replays';
 const VIDEO_PREFIX = 'droid_renders/videos';
 
+const DISPATCH_THROTTLE_MS = 20 * 1000;
+let _lastDispatchAt = 0;
+
+/**
+ * Dispara bajo demanda el workflow de GitHub Actions (`cloud-dispatch.yml`) para
+ * encender Colab T4 / Kaggle T4 x2 cuando no hay ningún worker activo.
+ * Es fire-and-forget y se omite si no está configurado `CLOUD_DISPATCH_GITHUB_TOKEN`.
+ */
+function triggerCloudDispatch() {
+    const token = process.env.CLOUD_DISPATCH_GITHUB_TOKEN || '';
+    if (!token) return;
+    const now = Date.now();
+    if (now - _lastDispatchAt < DISPATCH_THROTTLE_MS) return;
+    _lastDispatchAt = now;
+
+    const repo = process.env.CLOUD_DISPATCH_REPO || 'jeiden83/sengo-droidrender';
+    const workflow = process.env.CLOUD_DISPATCH_WORKFLOW || 'cloud-dispatch.yml';
+    const ref = process.env.CLOUD_DISPATCH_REF || 'main';
+
+    (async () => {
+        try {
+            const supabase = getSupabaseClient();
+            if (supabase) {
+                const cutoff = new Date(Date.now() - 90 * 1000).toISOString();
+                const { data } = await supabase
+                    .from('studio_workers')
+                    .select('worker_name')
+                    .gte('last_seen', cutoff)
+                    .limit(1);
+                if (Array.isArray(data) && data.length > 0) return;
+            }
+            const res = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${workflow}/dispatches`, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    Accept: 'application/vnd.github+json',
+                    'Content-Type': 'application/json',
+                    'User-Agent': 'sengo-bot-cloud-dispatch'
+                },
+                body: JSON.stringify({ ref })
+            });
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                console.warn(`[DroidRenderModel] cloud-dispatch HTTP ${res.status}: ${body.slice(0, 200)}`);
+            }
+        } catch (err) {
+            console.warn('[DroidRenderModel] cloud-dispatch error:', err.message || err);
+        }
+    })();
+}
+
 /**
  * Crea un job de render de osu!droid.
  * @param {object} params
@@ -62,6 +113,7 @@ async function createJob({ discordId, channelId, guildId, replayBuffer, replayNa
         throw new Error(`No se pudo crear el trabajo de render: ${error.message}`);
     }
 
+    triggerCloudDispatch();
     return data;
 }
 
@@ -114,6 +166,7 @@ async function createJobFromReplayPath({
     if (error) {
         throw new Error(`No se pudo crear el trabajo de render: ${error.message}`);
     }
+    triggerCloudDispatch();
     return data;
 }
 
