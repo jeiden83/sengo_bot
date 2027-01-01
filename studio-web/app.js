@@ -2,7 +2,7 @@
 import { h, replace, fmtEta, fmtDate } from './lib/dom.js';
 import { state, api, dispatch, toast, parseHash, applyServerTime, nowMs, draft } from './lib/store.js';
 import { initI18n } from './lib/i18n.js';
-import * as renderView from './views/render.js?v=20270101';
+import * as renderView from './views/render.js?v=20270101b';
 import * as historyView from './views/history.js';
 import * as presetsView from './views/presets.js';
 import * as skinsView from './views/skins.js';
@@ -51,7 +51,20 @@ function updateTopbar() {
   if (chip) {
     const workerLabel = worker.running ? 'worker activo' : (worker.on_demand ? 'worker bajo demanda' : 'worker parado');
     chip.textContent = `motor ${exe.version || 'sin binario'} · ${workerLabel}`;
-    chip.title = exe.exists ? `${exe.path}\nCompilado ${fmtDate(exe.mtime)}\n${engine.hardware ? engine.hardware.cpus + ' CPU · ' + engine.hardware.memGB + ' GB RAM' : ''}` : 'Compila el renderer (cargo build --release)';
+    if (exe.exists) {
+      const hw = engine.hardware || null;
+      const cpus = hw ? (hw.cores ?? hw.cpus) : null;
+      const mem = hw ? (hw.mem_gb ?? hw.memGB) : null;
+      const gpuMb = hw && hw.gpu ? hw.gpu.mem_total_mb : null;
+      const parts = [];
+      if (exe.path) parts.push(exe.path);
+      if (exe.mtime) parts.push(`Compilado ${fmtDate(exe.mtime)}`);
+      if (worker.on_demand && !worker.running) parts.push('Worker GPU en la nube bajo demanda (se enciende al encolar un render)');
+      if (cpus || mem) parts.push(`${cpus ?? '?'} CPU · ${mem ?? '?'} GB RAM${gpuMb ? ` · GPU ${Math.round(gpuMb / 1024)} GB` : ''}`);
+      chip.title = parts.join('\n') || chip.textContent;
+    } else {
+      chip.title = state.mode === 'online' ? 'No hay worker disponible' : 'Compila el renderer (cargo build --release)';
+    }
   }
   const userBtn = document.getElementById('user-btn');
   if (userBtn && state.me) {

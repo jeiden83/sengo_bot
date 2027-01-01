@@ -71,25 +71,40 @@ export async function api(path, { method = 'GET', body, headers = {}, raw = null
     opts.body = JSON.stringify(body);
   }
   const run = (async () => {
-    let res;
-    try {
-      res = await fetch(target, opts);
-    } catch (e) {
-      const err = new Error('No hay conexión con el servidor de Sengo Studio');
-      err.status = 0;
-      throw err;
+    const attemptFetch = async () => {
+      let res;
+      try {
+        res = await fetch(target, opts);
+      } catch (e) {
+        const err = new Error('No hay conexión con el servidor de Sengo Studio');
+        err.status = 0;
+        throw err;
+      }
+      const text = await res.text();
+      let data = null;
+      let parseFailed = false;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        parseFailed = true;
+        const isHtml = /^\s*</.test(text || '');
+        const clean = isHtml
+          ? 'El servidor de Sengo Studio está reiniciando o no responde (reintenta en unos segundos)'
+          : text;
+        data = { error: clean };
+      }
+      return { res, data, parseFailed };
+    };
+
+    let { res, data, parseFailed } = await attemptFetch();
+    // Wispbyte puede devolver HTML con HTTP 200 durante un reinicio breve: reintentar 1 vez en GET.
+    if (upper === 'GET' && parseFailed && res.status === 200) {
+      await new Promise((r) => setTimeout(r, 1200));
+      ({ res, data, parseFailed } = await attemptFetch());
     }
-    const text = await res.text();
-    let data = null;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      const clean = /^\s*</.test(text || '') ? `Error ${res.status} del servidor (recarga con Ctrl+F5 si persiste)` : text;
-      data = { error: clean };
-    }
-    if (!res.ok) {
+    if (!res.ok || parseFailed) {
       const err = new Error((data && data.error) || `Error ${res.status}`);
-      err.status = res.status;
+      err.status = parseFailed && res.ok ? 503 : res.status;
       err.data = data;
       throw err;
     }

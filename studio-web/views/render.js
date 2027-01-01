@@ -611,12 +611,19 @@ export async function mount(root) {
         bypass_cache: !!draft.data.bypassCache,
       };
       const res = await api('/api/renders', { method: 'POST', body });
-      state.cooldown = res.cooldown;
+      if (res.cooldown) state.cooldown = res.cooldown;
+      if (res.render && !state.renders.some((x) => x.id === res.render.id)) {
+        state.renders = [res.render, ...state.renders];
+      }
       toast(`Render v${res.render.version} en cola · al terminar se abre en el Historial`, 'ok');
-      await refreshData();
       refreshJobsWrap();
       refreshReplayHistory();
       refreshCta();
+      refreshData().then(() => {
+        refreshJobsWrap();
+        refreshReplayHistory();
+        refreshCta();
+      }).catch(() => {});
     } catch (e) {
       if (e.status === 429) {
         const left = e.data && e.data.retry_after != null ? Number(e.data.retry_after) : 0;
@@ -698,6 +705,7 @@ export async function mount(root) {
   const replayHistoryPanel = h('section', { class: 'panel' });
 
   function refreshReplayHistory() {
+    replayHistoryPanel.classList.toggle('hidden', !selectedReplayId);
     if (!selectedReplayId) {
       replace(replayHistoryPanel);
       return;

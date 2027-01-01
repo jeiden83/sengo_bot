@@ -1242,7 +1242,10 @@ async function handleStudioRequest(req, res, pathname) {
                 presetName: body.preset_name ? String(body.preset_name).slice(0, 64) : null
             });
             broadcastRenderEvent(job);
-            sendJson(res, 201, { render: StudioModel.mapJobToStudioRender(job) });
+            sendJson(res, 201, {
+                render: StudioModel.mapJobToStudioRender(job),
+                cooldown: { seconds: 0, remaining_s: 0, exempt: isAdmin }
+            });
             return true;
         }
 
