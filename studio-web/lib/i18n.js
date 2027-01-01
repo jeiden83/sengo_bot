@@ -180,6 +180,7 @@ function translateString(str) {
     return str
       .replace('motor ', 'engine ')
       .replace('worker activo', 'worker online')
+      .replace('worker bajo demanda', 'on-demand worker')
       .replace('worker parado', 'worker offline');
   }
   if (trimmed.startsWith('Cuenta: ')) return str.replace('Cuenta: ', 'Account: ');

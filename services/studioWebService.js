@@ -756,6 +756,7 @@ async function handleStudioRequest(req, res, pathname) {
                 builtin: allPresets.filter((p) => p.builtin),
                 user: allPresets.filter((p) => !p.builtin)
             };
+            const cloudDispatchEnabled = Boolean(process.env.CLOUD_DISPATCH_GITHUB_TOKEN);
             sendJson(res, 200, {
                 defaults: opt.DEFAULT_OPTIONS,
                 schema: opt.SCHEMA,
@@ -764,9 +765,9 @@ async function handleStudioRequest(req, res, pathname) {
                 skins,
                 engine: {
                     mode: 'remote',
-                    exe: { exists: ws.online, version: ws.latest?.version || null },
+                    exe: { exists: ws.online || cloudDispatchEnabled, version: ws.latest?.version || null },
                     hardware: ws.latest?.hardware || null,
-                    worker: { running: ws.online, count: ws.workers.length, active_jobs: ws.activeJobs }
+                    worker: { running: ws.online, count: ws.workers.length, active_jobs: ws.activeJobs, on_demand: cloudDispatchEnabled }
                 },
                 cooldown: { seconds: 0, remaining_s: 0, exempt: isAdmin },
                 retention_days: StudioModel.REPLAY_TTL_DAYS,
@@ -801,6 +802,7 @@ async function handleStudioRequest(req, res, pathname) {
         }
 
         if (method === 'GET' && apiPath === '/health') {
+            const cloudDispatchEnabled = Boolean(process.env.CLOUD_DISPATCH_GITHUB_TOKEN);
             const ws = await StudioModel.getWorkersStatus();
             const activeGlobal = await StudioModel.countActiveRendersGlobal();
             const workerInfo = {
@@ -808,7 +810,8 @@ async function handleStudioRequest(req, res, pathname) {
                 count: ws.workers.length,
                 active_jobs: ws.activeJobs,
                 queue_global: activeGlobal,
-                last_seen: ws.latest?.last_seen || null
+                last_seen: ws.latest?.last_seen || null,
+                on_demand: cloudDispatchEnabled
             };
             sendJson(res, 200, {
                 ok: true,
@@ -817,7 +820,7 @@ async function handleStudioRequest(req, res, pathname) {
                 engine: {
                     mode: 'remote',
                     exe: {
-                        exists: ws.online,
+                        exists: ws.online || cloudDispatchEnabled,
                         version: ws.latest?.version || null
                     },
                     hardware: ws.latest?.hardware || null,
@@ -1172,7 +1175,8 @@ async function handleStudioRequest(req, res, pathname) {
 
         if (apiPath === '/renders' && method === 'POST') {
             const ws = await StudioModel.getWorkersStatus();
-            if (!ws.online) {
+            const cloudDispatchEnabled = Boolean(process.env.CLOUD_DISPATCH_GITHUB_TOKEN);
+            if (!ws.online && !cloudDispatchEnabled) {
                 sendJson(res, 503, { error: 'no hay worker disponible en este momento; intenta más tarde' });
                 return true;
             }

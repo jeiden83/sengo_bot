@@ -49,7 +49,8 @@ function updateTopbar() {
   const exe = engine.exe || {};
   const worker = engine.worker || {};
   if (chip) {
-    chip.textContent = `motor ${exe.version || 'sin binario'} · ${worker.running ? 'worker activo' : 'worker parado'}`;
+    const workerLabel = worker.running ? 'worker activo' : (worker.on_demand ? 'worker bajo demanda' : 'worker parado');
+    chip.textContent = `motor ${exe.version || 'sin binario'} · ${workerLabel}`;
     chip.title = exe.exists ? `${exe.path}\nCompilado ${fmtDate(exe.mtime)}\n${engine.hardware ? engine.hardware.cpus + ' CPU · ' + engine.hardware.memGB + ' GB RAM' : ''}` : 'Compila el renderer (cargo build --release)';
   }
   const userBtn = document.getElementById('user-btn');
